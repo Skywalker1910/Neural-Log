@@ -1,0 +1,14 @@
+# Production's proxy, with a self-issued certificate. HTTPS is not optional:
+# production cookies are Secure, so over plain HTTP no login would stick.
+#
+# `caddy` is the name the in-network benchmark client uses; `localhost` is for
+# a browser on the host (https://localhost:8443).
+caddy, localhost {
+	encode zstd gzip
+	tls internal
+	reverse_proxy app:8000 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up Host {host}
+	}
+}
