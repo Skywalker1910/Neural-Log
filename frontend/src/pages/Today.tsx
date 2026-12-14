@@ -31,6 +31,9 @@ import { openAssistant } from '../lib/assistantBus'
 import { completionOf, creditFor } from '../lib/checkin'
 import { cn } from '../lib/cn'
 import { shiftISO, todayISO } from '../lib/date'
+import { isLocked } from '../lib/lock'
+import { LockNotice } from '../components/ui/LockNotice'
+import { SeeAllLink } from '../components/ui/SeeAllLink'
 import { scaleIn, slideIn, spring } from '../lib/motion'
 
 function humanDate(iso: string, today: string): string {
@@ -231,6 +234,10 @@ export function Today() {
     setParams(next === today ? {} : { date: next }, { replace: true })
   }
 
+  // Older than the 7-day window: readable, not editable. Shown as the list,
+  // since a deck asking questions that cannot be answered would be a tease.
+  const locked = isLocked(date, today)
+
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [editingDate, setEditingDate] = useState(date)
   const [celebrating, setCelebrating] = useState<BadgeType[]>([])
@@ -322,7 +329,8 @@ export function Today() {
                 Check in by chat
               </Button>
             )}
-            <div className="flex rounded-full border border-line p-0.5" role="group" aria-label="Check-in layout">
+            <SeeAllLink kind="checkins" label="History" />
+            {!locked && <div className="flex rounded-full border border-line p-0.5" role="group" aria-label="Check-in layout">
               {([['cards', GalleryHorizontalEnd, 'Cards'], ['list', List, 'List']] as const).map(([mode, Icon, label]) => (
                 <button
                   key={mode}
@@ -337,7 +345,7 @@ export function Today() {
                   <Icon size={14} aria-hidden /> {label}
                 </button>
               ))}
-            </div>
+            </div>}
             <Button
               size="sm"
               icon={ChevronLeft}
@@ -356,7 +364,7 @@ export function Today() {
       />
 
       <QueryBoundary query={itemsQuery} loading={<SkeletonGrid />}>
-        {() => view === 'cards' ? (
+        {() => view === 'cards' && !locked ? (
           dayQuery.isPending ? <SkeletonGrid /> : (
             <div className="flex flex-col gap-4">
               {/* Keyed by date: a new day is a new deck, starting at its own
@@ -387,6 +395,8 @@ export function Today() {
             </div>
           )
         ) : (
+          <fieldset disabled={locked} className="contents">
+          {locked && <LockNotice className="mb-4" />}
           <RevealGroup className="flex flex-col gap-4" step={0.05}>
             <Reveal>
               <Card bodyClassName="flex flex-wrap items-center gap-6">
@@ -462,6 +472,7 @@ export function Today() {
               </Reveal>
             )}
           </RevealGroup>
+          </fieldset>
         )}
       </QueryBoundary>
 

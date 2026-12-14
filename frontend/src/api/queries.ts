@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { AssistantState } from './assistant'
 import { api } from './client'
 import type {
+  HistoryKind,
+  HistoryPage,
   AnalyticsPeriod,
   OnboardingAnswers,
   OnboardingState,
@@ -87,6 +89,7 @@ export const queryKeys = {
   sleep: ['sleep'] as const,
   profile: ['profile'] as const,
   learning: ['learning'] as const,
+  history: (kind: string, filters: string) => ['history', kind, filters] as const,
   learningAreas: ['learning-areas'] as const,
   learningTopics: ['learning-topics'] as const,
   learningSessions: ['learning-sessions'] as const,
@@ -616,6 +619,20 @@ const LEARNING_SCORE_KEYS = [
   queryKeys.home,
   ['attributes'],
 ]
+
+export function useHistory(kind: HistoryKind, params: { from?: string; to?: string; sort: 'asc' | 'desc'; page: number }) {
+  const search = new URLSearchParams({ sort: params.sort, page: String(params.page), per_page: '20' })
+  if (params.from) search.set('from', params.from)
+  if (params.to) search.set('to', params.to)
+  return useQuery({
+    queryKey: queryKeys.history(kind, search.toString()),
+    queryFn: () => api.get<HistoryPage>(`/api/history/${kind}?${search}`),
+    // Edits happen on other pages, which do not know about this list; always
+    // re-read it when it is opened rather than show a stale row.
+    staleTime: 0,
+    placeholderData: (previous) => previous,
+  })
+}
 
 export function useLearningSummary() {
   return useQuery({

@@ -9,6 +9,7 @@ import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { cn } from '../../lib/cn'
 import { isoDate, todayISO } from '../../lib/date'
+import { editableFrom } from '../../lib/lock'
 import { spring } from '../../lib/motion'
 
 const STORAGE_KEY = 'neurallog:study-timer'
@@ -225,7 +226,7 @@ export function SessionLogger({ open, onClose, topics, topicId }: SessionLoggerP
             <label className="col-span-2 flex flex-col gap-1 sm:col-span-1">
               <span className="text-meta text-ink-muted">Date</span>
               <input
-                type="date" value={date} max={todayISO()}
+                type="date" value={date} max={todayISO()} min={editableFrom(todayISO())}
                 onChange={(event) => setDate(event.target.value)}
                 className="rounded-md border border-line bg-surface-base px-3 py-2 text-label tabular text-ink outline-none focus:border-brand"
               />
