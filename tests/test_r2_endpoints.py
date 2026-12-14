@@ -164,13 +164,16 @@ def test_home_composes_everything_in_one_response(logged_in):
     """Composed server-side so the dashboard has one loading state rather than
     five independent skeletons."""
     _seed(logged_in, 5)
-    data = logged_in.get('/api/home').get_json()
+    data = logged_in.get(f'/api/home?today={TODAY}').get_json()
 
     assert {'level', 'total_xp', 'current_streak', 'daily_score', 'discipline_score',
             'today', 'attributes', 'trend', 'days_logged'} <= set(data)
     assert len(data['attributes']) == 8
     assert data['days_logged'] == 5
-    assert len(data['trend']) == 5
+    # A calendar window ending today, not the logged rows that happen to exist.
+    assert len(data['trend']) == 14
+    assert data['trend'][-1]['date'] == TODAY.isoformat()
+    assert sum(point['logged'] for point in data['trend']) == 5
 
 
 def test_the_home_trend_leaves_unlogged_days_unobserved(logged_in):
@@ -186,25 +189,27 @@ def test_the_home_trend_leaves_unlogged_days_unobserved(logged_in):
 
     # Three days of training with no checklist submitted. The engine scores them,
     # writing daily_score = 0 on each.
-    for date in ('2026-09-10', '2026-09-11', '2026-09-12'):
+    trained = [(TODAY - timedelta(days=n)).isoformat() for n in (4, 3, 2)]
+    checked_in = (TODAY - timedelta(days=1)).isoformat()
+    for date in trained:
         workout = logged_in.post('/api/workouts',
                                  json={'date': date, 'name': 'Push'}).get_json()
         logged_in.put(f"/api/workouts/{workout['id']}", json={'sets': [
             {'exercise_id': bench['id'], 'weight': 80, 'reps': 8}]})
 
     items = logged_in.get('/api/checklist-items').get_json()['items']
-    logged_in.put('/api/days/2026-09-13', json={
+    logged_in.put(f'/api/days/{checked_in}', json={
         'responses': {i['name']: 'Yes' for i in items if i['type'] == 'yes-no'}})
 
-    trend = logged_in.get('/api/home').get_json()['trend']
+    trend = logged_in.get(f'/api/home?today={TODAY}').get_json()['trend']
     by_date = {point['date']: point for point in trend}
 
-    for date in ('2026-09-10', '2026-09-11', '2026-09-12'):
+    for date in trained:
         assert by_date[date]['daily_score'] is None, date
         assert by_date[date]['logged'] is False, date
 
-    assert by_date['2026-09-13']['logged'] is True
-    assert by_date['2026-09-13']['daily_score'] > 0
+    assert by_date[checked_in]['logged'] is True
+    assert by_date[checked_in]['daily_score'] > 0
 
 
 def test_the_home_trend_keeps_the_days_it_cannot_score(logged_in):
@@ -212,12 +217,12 @@ def test_the_home_trend_keeps_the_days_it_cannot_score(logged_in):
     together and draw a continuous run out of a scattered few - the same lie as
     plotting zeros, told by omission."""
     _seed(logged_in, 3)
-    trend = logged_in.get('/api/home').get_json()['trend']
+    trend = logged_in.get(f'/api/home?today={TODAY}').get_json()['trend']
     assert all('daily_score' in point and 'logged' in point for point in trend)
 
 
 def test_home_for_a_new_user_does_not_invent_numbers(logged_in):
-    data = logged_in.get('/api/home').get_json()
+    data = logged_in.get(f'/api/home?today={TODAY}').get_json()
     assert data['days_logged'] == 0
     assert data['daily_score'] is None
     assert data['discipline_score'] is None
@@ -225,9 +230,45 @@ def test_home_for_a_new_user_does_not_invent_numbers(logged_in):
     assert all(a['score'] is None for a in data['attributes'])
 
 
+def test_home_trend_ends_today_even_after_a_break(logged_in):
+    """The old chart ended on the last *logged* day, so after a week away it
+    showed a fortnight ending last week as if it were current."""
+    items = _items(logged_in)
+    for offset in (12, 11, 10):
+        _submit(logged_in, (TODAY - timedelta(days=offset)).isoformat(), items)
+    data = logged_in.get(f'/api/home?today={TODAY}').get_json()
+    dates = [point['date'] for point in data['trend']]
+    assert dates[0] == (TODAY - timedelta(days=13)).isoformat()
+    assert dates[-1] == TODAY.isoformat()
+    assert [p['logged'] for p in data['trend']][-10:] == [False] * 10
+    # The latest score carries its date, so it can never pass for today's.
+    assert data['latest_score']['date'] == (TODAY - timedelta(days=10)).isoformat()
+    assert data['current_streak'] == 0
+    assert data['longest_streak'] == 3
+
+
+def test_longest_streak_outlives_the_current_one(logged_in):
+    items = _items(logged_in)
+    for offset in (9, 8, 7, 6, 1, 0):  # a run of four, a gap, then a run of two
+        _submit(logged_in, (TODAY - timedelta(days=offset)).isoformat(), items)
+    data = logged_in.get(f'/api/home?today={TODAY}').get_json()
+    assert (data['current_streak'], data['longest_streak']) == (2, 4)
+
+
+def test_home_uses_the_browsers_date_only_within_a_day(app_module):
+    from datetime import datetime, timezone
+    server = datetime.now(timezone.utc).date()
+    assert app_module.client_today((server - timedelta(days=1)).isoformat()) == server - timedelta(days=1)
+    assert app_module.client_today((server + timedelta(days=1)).isoformat()) == server + timedelta(days=1)
+    # Further than a timezone can explain, or not a date at all: the server's date.
+    assert app_module.client_today((server - timedelta(days=5)).isoformat()) == server
+    assert app_module.client_today('not-a-date') == server
+    assert app_module.client_today(None) == server
+
+
 def test_home_reports_todays_progress(logged_in):
     _seed(logged_in, 1)
-    data = logged_in.get('/api/home').get_json()
+    data = logged_in.get(f'/api/home?today={TODAY}').get_json()
     assert data['today']['logged'] is True
     assert data['today']['completion_pct'] == 100
     assert data['today']['items_completed'] == data['today']['items_total']

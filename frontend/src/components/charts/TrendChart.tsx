@@ -13,6 +13,8 @@ export interface TrendPoint {
    * plotting it at 0 would draw a crash that never happened.
    */
   value: number | null
+  /** Shown as the tooltip heading instead of `label`, e.g. "Wed, Dec 10". */
+  tooltipLabel?: string
 }
 
 interface TrendChartProps {
@@ -79,7 +81,8 @@ export function TrendChart({
           </linearGradient>
         </defs>
         <CartesianGrid stroke={gridStroke} vertical={false} />
-        <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} />
+        {/* minTickGap thins labels on narrow screens instead of overlapping them. */}
+        <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} minTickGap={16} />
         <YAxis
           tick={axisTick} tickLine={false} axisLine={false} width={44}
           tickFormatter={compact} domain={domain ?? ['auto', 'auto']}
@@ -88,6 +91,8 @@ export function TrendChart({
         <Tooltip
           {...tooltipStyles}
           formatter={(value) => [`${Number(value).toLocaleString()}${unit}`, name]}
+          labelFormatter={(label, payload) =>
+            (payload?.[0]?.payload as TrendPoint | undefined)?.tooltipLabel ?? label}
         />
         <Area
           type="monotone"

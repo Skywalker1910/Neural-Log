@@ -213,10 +213,15 @@ export function usePaths() {
   })
 }
 
-export function useHomeSummary() {
+/**
+ * Home, as of the user's own calendar date. The server runs in UTC, so without
+ * ?today= the dashboard rolled over to an empty day every evening in America.
+ * The date is part of the key, so the page refetches when the day changes.
+ */
+export function useHomeSummary(today: string) {
   return useQuery({
-    queryKey: queryKeys.home,
-    queryFn: () => api.get<HomeSummary>('/api/home'),
+    queryKey: [...queryKeys.home, today],
+    queryFn: () => api.get<HomeSummary>(`/api/home?today=${today}`),
   })
 }
 

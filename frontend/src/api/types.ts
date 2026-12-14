@@ -312,9 +312,15 @@ export interface HomeSummary {
   xp_into_level: number
   xp_for_next_level: number
   current_streak: number
+  /** Longest run of consecutive logged days, ever. Display only. */
+  longest_streak: number
   streak_multiplier_pct: number
   days_logged: number
+  /** The most recent logged score, with the day it belongs to. */
+  latest_score: { date: string; daily_score: number | null; discipline_score: number | null } | null
+  /** @deprecated read latest_score, which says which day the number is from */
   daily_score: number | null
+  /** @deprecated read latest_score */
   discipline_score: number | null
   today: {
     logged: boolean
