@@ -40,6 +40,26 @@ export function shiftISO(iso: string, days: number): string {
   return isoDate(new Date(year, month - 1, day + days))
 }
 
+function localDate(iso: string): Date {
+  const [year, month, day] = iso.split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
+/** "Dec 1" - axis labels that say which month they are in. */
+export function monthDay(iso: string): string {
+  return localDate(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+/** "Wed, Dec 10" - tooltips and "as of" captions. */
+export function weekdayMonthDay(iso: string): string {
+  return localDate(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
+/** "Monday, December 14" - the date a person would say out loud. */
+export function longDate(iso: string): string {
+  return localDate(iso).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+}
+
 /** "09/14" - compact axis and column labels. */
 export function shortDate(iso: string): string {
   const [, month, day] = iso.split('-')

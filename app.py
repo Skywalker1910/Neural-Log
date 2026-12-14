@@ -330,6 +330,58 @@ def calculate_current_streak(conn, user_id, as_of=None):
     return streak
 
 
+def calculate_longest_streak(conn, user_id):
+    """The longest run of consecutive logged days, ever.
+
+    Same definition of a "logged day" as calculate_current_streak - a distinct
+    date in `activities` - so the two numbers can be compared side by side and
+    the current streak can never exceed the longest one. A display statistic
+    only: the XP multiplier reads the current streak, never this.
+    """
+    dates = sorted({
+        datetime.strptime(row['date'], '%Y-%m-%d').date()
+        for row in conn.execute(
+            'SELECT DISTINCT date FROM activities WHERE user_id = ?', (user_id,))
+        if _parses_as_date(row['date'])
+    })
+    longest = run = 0
+    previous = None
+    for day in dates:
+        run = run + 1 if previous and (day - previous).days == 1 else 1
+        longest = max(longest, run)
+        previous = day
+    return longest
+
+
+def _parses_as_date(value):
+    try:
+        datetime.strptime(value, '%Y-%m-%d')
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def client_today(raw):
+    """The user's local date, when the browser sends a believable one.
+
+    The server runs in UTC, so its "today" is tomorrow for an American user every
+    evening - Home would roll over to an empty day at 7 PM Eastern. The browser
+    knows the user's calendar date and sends it as ?today=. Anything more than a
+    day from the server's date is not a timezone difference, so it is ignored
+    rather than letting the dashboard be pointed at an arbitrary day.
+    """
+    server = datetime.now(timezone.utc).date()
+    try:
+        candidate = datetime.strptime(raw or '', '%Y-%m-%d').date()
+    except ValueError:
+        return server
+    return candidate if abs((candidate - server).days) <= 1 else server
+
+
+#: How many calendar days the Home trend covers, ending today.
+HOME_TREND_DAYS = 14
+
+
 def _item_is_completed(item, response_value):
     """Whether a single checklist item counts as 'done' for XP purposes."""
     if response_value is None:
@@ -1621,15 +1673,43 @@ def home_summary():
     one screen. One call, one loading state.
     """
     user_id = session.get('user_id')
-    today = datetime.now().strftime('%Y-%m-%d')
+    today_date = client_today(request.args.get('today'))
+    today = today_date.isoformat()
     conn = get_db_connection()
 
     total_xp = get_user_total_xp(conn, user_id)
     level, xp_into_level, xp_for_next_level = compute_level(total_xp)
-    current_streak = calculate_current_streak(conn, user_id)
+    current_streak = calculate_current_streak(conn, user_id, as_of=today)
+    longest_streak = max(calculate_longest_streak(conn, user_id), current_streak)
 
-    recent = scoring.get_daily_scores(conn, user_id, limit=14)
-    latest = recent[-1] if recent else None
+    # A calendar window ending TODAY, one point per day, rather than "the last 14
+    # rows that happen to exist". The old window ended on the last logged day, so
+    # someone away for a week saw a chart that stopped a week ago, labelled as if
+    # it were current. Days with no row are unobserved (null), not zero.
+    start = today_date - timedelta(days=HOME_TREND_DAYS - 1)
+    scored = {
+        point['date']: point
+        for point in scoring.get_daily_scores(conn, user_id, limit=HOME_TREND_DAYS + 31)
+        if start.isoformat() <= point['date'] <= today
+    }
+    trend = []
+    for offset in range(HOME_TREND_DAYS):
+        day = (start + timedelta(days=offset)).isoformat()
+        trend.append(scored.get(day) or {
+            'date': day, 'daily_score': None, 'discipline_score': None,
+            'completion_pct': None, 'logged': False,
+        })
+
+    # The most recent logged score *with its date*, wherever it falls. Showing
+    # a bare "76" let a ten-day-old number pass for today's.
+    latest_logged = conn.execute(
+        'SELECT daily_log.date AS date, daily_scores.daily_score AS daily_score, '
+        '       daily_scores.discipline_score AS discipline_score '
+        'FROM daily_log JOIN daily_scores ON daily_scores.user_id = daily_log.user_id '
+        '                                AND daily_scores.date = daily_log.date '
+        'WHERE daily_log.user_id = ? AND daily_log.date <= ? '
+        'ORDER BY daily_log.date DESC LIMIT 1', (user_id, today),
+    ).fetchone()
 
     today_row = conn.execute(
         'SELECT completion_pct, items_total, items_completed FROM daily_log '
@@ -1647,12 +1727,19 @@ def home_summary():
         'xp_into_level': xp_into_level,
         'xp_for_next_level': xp_for_next_level,
         'current_streak': current_streak,
+        'longest_streak': longest_streak,
         'streak_multiplier_pct': min(
             current_streak * STREAK_MULTIPLIER_PCT_PER_DAY, STREAK_MULTIPLIER_CAP_PCT
         ),
         'days_logged': days_logged,
-        'daily_score': latest['daily_score'] if latest else None,
-        'discipline_score': latest['discipline_score'] if latest else None,
+        'latest_score': {
+            'date': latest_logged['date'],
+            'daily_score': latest_logged['daily_score'],
+            'discipline_score': latest_logged['discipline_score'],
+        } if latest_logged else None,
+        # Kept for older clients: the latest logged values, as before.
+        'daily_score': latest_logged['daily_score'] if latest_logged else None,
+        'discipline_score': latest_logged['discipline_score'] if latest_logged else None,
         'today': {
             'logged': today_row is not None,
             'completion_pct': today_row['completion_pct'] if today_row else 0,
@@ -1660,7 +1747,7 @@ def home_summary():
             'items_completed': today_row['items_completed'] if today_row else 0,
         },
         'attributes': _attributes_payload(conn, user_id),
-        'trend': recent,
+        'trend': trend,
     }
     conn.close()
     return jsonify(payload)
