@@ -1,0 +1,30 @@
+# A local replica of production, sized like the 1 GB / 2 vCPU Lightsail
+# instance, for scripts/benchmark.py. See docs/BENCHMARKING.md.
+#
+# The app gets 800 MB because on the real box the OS and Caddy share the same
+# 1 GB. The database lives in a named volume, not a bind mount: SQLite on a
+# Windows bind mount is several times slower than on a Linux disk, which would
+# benchmark the file share rather than the app.
+name: neurallog-bench
+services:
+  app:
+    image: ${BENCH_IMAGE:-ghcr.io/skywalker1910/neural-log:latest}
+    env_file: bench.env
+    volumes: ["benchdata:/data"]
+    expose: ["8000"]
+    mem_limit: 800m
+    cpus: 2
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/healthz"]
+      interval: 5s
+      retries: 10
+  caddy:
+    image: caddy:2-alpine
+    ports: ["8443:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    mem_limit: 128m
+    depends_on:
+      app: {condition: service_healthy}
+
+volumes:
+  benchdata:

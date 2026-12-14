@@ -86,8 +86,11 @@ Neural-Log/
 ├── scripts/
 │   ├── build_icons.py      # dev-time icon generation
 │   ├── check_migrations.py # fresh-database migration verification
+│   ├── check_repo_hygiene.py # CI: no personal data or secrets tracked
 │   ├── backup.sh           # verified SQLite backups
-│   └── restore.sh          # database restore tool
+│   ├── restore.sh          # database restore tool
+│   ├── synthetic_accounts.py # tagged test cohort with months of history
+│   └── benchmark.py        # load ramp + registered-account scaling
 ├── tests/                  # pytest smoke tests
 └── docs/
     ├── ARCHITECTURE.md     # how it's built, and why
@@ -104,6 +107,7 @@ Neural-Log/
     ├── ASSISTANT.md        # the chat assistant: tools, proposals, and what it costs
     ├── SECURITY.md         # what had to be true before the app was public
     ├── BACKUPS.md          # what stands behind one disk on one instance
+    ├── BENCHMARKING.md     # how many people one instance holds, measured
     ├── DEPLOYMENT.md       # where it runs, what it costs, and why
     ├── ROADMAP.md          # the ten redesign phases, in order
     └── CHANGELOG.md        # what changed, newest first

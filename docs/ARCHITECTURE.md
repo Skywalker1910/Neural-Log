@@ -121,13 +121,6 @@ runtime dependency). Every default-Path checklist item carries an `icon` key
 
 ## Known rough edges (tracked, not yet fixed)
 
-- **Personal data in the repo.** `artifacts/paths/AdityaMore.json` and
-  `artifacts/checklist_items/AdityaMore.json` are tracked in git from before the
-  project had a rule about it. Daily submissions (`artifacts/checklists/`) are now
-  gitignored, but those two files are still committed. If this repo is public or
-  shared, `git rm --cached` them (the local files stay put) - and remember that
-  removing them from the current tree doesn't remove them from history.
-
 - `artifacts/checklist_items/` is orphaned - current code reads from
   `artifacts/paths/` and `artifacts/checklists/` only. Left in place rather than
   deleted since it's real (if stale) user data; worth a manual cleanup pass.

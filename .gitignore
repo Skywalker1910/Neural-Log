@@ -69,3 +69,6 @@ frontend/dist/
 artifacts/checklists/
 artifacts/paths/
 artifacts/checklist_items/
+
+# Benchmark replica secrets (see deploy/bench/bench.env.example)
+deploy/bench/bench.env
