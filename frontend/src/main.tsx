@@ -33,8 +33,8 @@ createRoot(document.getElementById('root')!).render(
         carries no features of its own, so the feature set is registered once
         here rather than pulled in at every call site, and `strict` makes an
         accidental `motion.*` import throw rather than quietly pulling the full
-        build back in. domAnimation covers everything used here - enter/exit,
-        variants, springs.
+        build back in. domMax covers everything used here - enter/exit,
+        variants, springs, and drag for Today's swipeable check-in cards.
 
         What this does NOT do, despite how it reads: defer the features past
         first paint. `motion/react` is statically imported by ~20 components, so
