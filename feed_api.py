@@ -235,57 +235,69 @@ def create_feed_post():
     except (ValueError, TypeError):
         return jsonify({'error': 'Choose a completed week ending on a Sunday.'}), 400
     conn = _get_db()
-    user_id = session['user_id']
     try:
-        existing = conn.execute(
-            'SELECT * FROM weekly_posts WHERE user_id = ? AND week_end = ?',
-            (user_id, end.isoformat()),
-        ).fetchone()
-        refresh = data.get('refresh') is True
-        if existing and existing['report'] and not refresh:
-            return jsonify(_post(existing))
-        if not config.is_configured():
-            return jsonify({'error': 'Weekly AI reviews are not configured on this instance.'}), 503
-        allowed, message = usage.check_budget(conn, user_id)
-        if not allowed:
-            return jsonify({'error': message}), 429
-        if usage.rate_limited(conn, user_id):
-            return jsonify({'error': 'Give the assistant a moment before requesting another review.'}), 429
-        snapshot = _snapshot(conn, user_id, end)
-        if not _has_observations(snapshot['days']):
-            return jsonify({'error': 'There are no recorded observations for this week yet.'}), 422
-        claimed = conn.execute(
-            "INSERT INTO weekly_posts (user_id, week_end) VALUES (?, ?) "
-            "ON CONFLICT(user_id, week_end) DO UPDATE SET status = 'pending', requested_at = datetime('now') "
-            "WHERE (weekly_posts.report IS NULL OR ? = 1) AND "
-            "(weekly_posts.status != 'pending' OR weekly_posts.requested_at < datetime('now', '-180 seconds'))",
-            (user_id, end.isoformat(), int(refresh)),
-        ).rowcount
-        conn.commit()
-        if not claimed:
-            completed = conn.execute('SELECT * FROM weekly_posts WHERE user_id = ? AND week_end = ?',
-                                     (user_id, end.isoformat())).fetchone()
-            if completed and completed['report'] and not refresh:
-                return jsonify(_post(completed))
-            return jsonify({'error': 'A review for this week is already being written. Try again shortly.'}), 409
-        try:
-            report = weekly.generate(conn, user_id, snapshot)
-        except Exception:
-            conn.execute("UPDATE weekly_posts SET status = 'failed' WHERE user_id = ? AND week_end = ?",
-                         (user_id, end.isoformat()))
-            conn.commit()
-            return jsonify({'error': 'The weekly review could not be written. Please try again.'}), 503
-        conn.execute(
-            "UPDATE weekly_posts SET status = 'ready', generated_at = datetime('now'), "
-            'snapshot = ?, report = ?, model = ? WHERE user_id = ? AND week_end = ?',
-            (json.dumps(snapshot), json.dumps(report), config.CHAT_MODEL, user_id, end.isoformat()),
-        )
-        conn.commit()
-        row = conn.execute('SELECT * FROM weekly_posts WHERE user_id = ? AND week_end = ?',
-                           (user_id, end.isoformat())).fetchone()
-        return jsonify(_post(row)), 201
+        status, body = write_review(conn, session['user_id'], end, refresh=data.get('refresh') is True)
     finally:
         conn.close()
+    return jsonify(body), status
+
+
+def write_review(conn, user_id, end, refresh=False, scheduled=False):
+    """Write (or return) one account's review of the week ending `end`.
+
+    Returns `(http_status, body)`. Shared by the Feed's request and the Sunday
+    scheduler (weekly_reviews.py), so a review written at 9 PM on Sunday is the
+    same review the Feed would have written when opened - same budget check,
+    same evidence, and the same claim on the row, so the two cannot both write
+    it at once. `scheduled` skips only the per-person rate limit, which exists
+    to stop someone hammering a button nobody pressed here.
+    """
+    existing = conn.execute(
+        'SELECT * FROM weekly_posts WHERE user_id = ? AND week_end = ?',
+        (user_id, end.isoformat()),
+    ).fetchone()
+    if existing and existing['report'] and not refresh:
+        return 200, _post(existing)
+    if not config.is_configured():
+        return 503, {'error': 'Weekly AI reviews are not configured on this instance.'}
+    allowed, message = usage.check_budget(conn, user_id)
+    if not allowed:
+        return 429, {'error': message}
+    if not scheduled and usage.rate_limited(conn, user_id):
+        return 429, {'error': 'Give the assistant a moment before requesting another review.'}
+    snapshot = _snapshot(conn, user_id, end)
+    if not _has_observations(snapshot['days']):
+        return 422, {'error': 'There are no recorded observations for this week yet.'}
+    claimed = conn.execute(
+        "INSERT INTO weekly_posts (user_id, week_end) VALUES (?, ?) "
+        "ON CONFLICT(user_id, week_end) DO UPDATE SET status = 'pending', requested_at = datetime('now') "
+        "WHERE (weekly_posts.report IS NULL OR ? = 1) AND "
+        "(weekly_posts.status != 'pending' OR weekly_posts.requested_at < datetime('now', '-180 seconds'))",
+        (user_id, end.isoformat(), int(refresh)),
+    ).rowcount
+    conn.commit()
+    if not claimed:
+        completed = conn.execute('SELECT * FROM weekly_posts WHERE user_id = ? AND week_end = ?',
+                                 (user_id, end.isoformat())).fetchone()
+        if completed and completed['report'] and not refresh:
+            return 200, _post(completed)
+        return 409, {'error': 'A review for this week is already being written. Try again shortly.'}
+    try:
+        report = weekly.generate(conn, user_id, snapshot)
+    except Exception:
+        conn.execute("UPDATE weekly_posts SET status = 'failed' WHERE user_id = ? AND week_end = ?",
+                     (user_id, end.isoformat()))
+        conn.commit()
+        return 503, {'error': 'The weekly review could not be written. Please try again.'}
+    conn.execute(
+        "UPDATE weekly_posts SET status = 'ready', generated_at = datetime('now'), "
+        'snapshot = ?, report = ?, model = ? WHERE user_id = ? AND week_end = ?',
+        (json.dumps(snapshot), json.dumps(report), config.CHAT_MODEL, user_id, end.isoformat()),
+    )
+    conn.commit()
+    row = conn.execute('SELECT * FROM weekly_posts WHERE user_id = ? AND week_end = ?',
+                       (user_id, end.isoformat())).fetchone()
+    return 201, _post(row)
 
 
 @feed_bp.route('/api/journal/entries')
