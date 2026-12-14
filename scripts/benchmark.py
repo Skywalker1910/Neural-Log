@@ -35,6 +35,7 @@ import http.cookiejar
 import json
 import os
 import random
+import ssl
 import sqlite3
 import statistics
 import subprocess
@@ -63,11 +64,17 @@ READS = [
 class Client:
     """One browser: a cookie jar, the CSRF dance and a timer around each call."""
 
+    #: Set by --insecure: accept a self-signed certificate (a local Caddy with
+    #: `tls internal`). Production cookies are Secure, so a local replica has to
+    #: speak HTTPS for login to work at all.
+    ssl_context = None
+
     def __init__(self, base_url, timeout):
         self.base = base_url.rstrip('/')
         self.timeout = timeout
         self.jar = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar),
+                                                  urllib.request.HTTPSHandler(context=Client.ssl_context))
 
     def csrf(self):
         return next((c.value for c in self.jar if c.name == 'csrf_token'), '')
@@ -246,6 +253,8 @@ def command_load(args):
     if args.production_ok is False and not any(h in args.base_url for h in ('127.0.0.1', 'localhost')):
         sys.exit('Refusing to load-test a non-local URL without --i-understand-this-is-live. '
                  'A ramp to 100 users will slow the site down for real people while it runs.')
+    if args.insecure:
+        Client.ssl_context = ssl._create_unverified_context()
     levels = [int(x) for x in args.levels.split(',')]
     scenarios = SCENARIOS if args.scenario == 'all' else (args.scenario,)
     foods = food_ids(args, accounts)
@@ -351,6 +360,7 @@ def main():
     load.add_argument('--cooldown', type=float, default=3)
     load.add_argument('--container', help='docker container to sample CPU/memory from')
     load.add_argument('--out')
+    load.add_argument('--insecure', action='store_true', help='accept a self-signed certificate (local replica only)')
     load.add_argument('--i-understand-this-is-live', dest='production_ok', action='store_true', default=False)
     scale = sub.add_parser('scale', help='grow the registered-account count in a scratch database')
     scale.add_argument('--database', required=True)
