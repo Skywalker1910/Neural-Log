@@ -36,6 +36,7 @@ export interface AdminUser {
   is_admin: boolean
   is_active: boolean
   leaderboard_opt_out: boolean
+  is_synthetic: boolean
   created_at: string
   activity_count: number
   logged_days: number
@@ -46,6 +47,7 @@ export interface AdminUser {
 export interface AdminOverview {
   accounts: {
     total: number
+    synthetic: number
     active: number
     admins: number
     active_this_week: number

@@ -60,5 +60,8 @@ frontend/vite.pid
 .claude/
 .codex/
 .agents/
+.ops/
+.tmp/
+.aws/
 .DS_Store
 Thumbs.db

@@ -47,6 +47,8 @@ exports/*.xlsx
 .claude/
 .codex/
 .aws/
+.ops/
+.tmp/
 deploy/known_hosts
 backups/
 

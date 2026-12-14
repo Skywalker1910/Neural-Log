@@ -178,6 +178,8 @@ function UserManagement() {
       render: (user) => (
         <div className="min-w-[10rem]">
           <p className="font-medium text-ink">{user.username}</p>
+          {/* The Access column, where this badge normally sits, is hidden on phones. */}
+          {user.is_synthetic && <Badge tone="warning" className="mt-1 sm:hidden">Synthetic</Badge>}
           <p className="mt-0.5 truncate text-meta text-ink-subtle">{user.email || 'No email provided'}</p>
         </div>
       ),
@@ -190,6 +192,7 @@ function UserManagement() {
         <div className="flex flex-wrap gap-1.5">
           <Badge tone={user.is_admin ? 'brand' : 'neutral'}>{user.is_admin ? 'Admin' : 'Member'}</Badge>
           <Badge tone={user.is_active ? 'success' : 'danger'}>{user.is_active ? 'Active' : 'Suspended'}</Badge>
+          {user.is_synthetic && <Badge tone="warning">Synthetic</Badge>}
         </div>
       ),
     },
@@ -630,7 +633,9 @@ export function Admin() {
             <RevealGroup className="flex flex-col gap-4" step={0.05}>
               <Reveal>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  <StatCard label="Accounts" value={data.accounts.total} icon={Users} accent="brand" hint={`${data.accounts.active} active`} />
+                  <StatCard label="Accounts" value={data.accounts.total} icon={Users} accent="brand" hint={data.accounts.synthetic
+                    ? `${data.accounts.total - data.accounts.synthetic} real · ${data.accounts.synthetic} synthetic`
+                    : `${data.accounts.active} active`} />
                   <StatCard label="Active this week" value={data.accounts.active_this_week} icon={UserCheck} accent="lifestyle" hint="Logged a daily check-in" />
                   <StatCard label="Logged days" value={data.logging.days.toLocaleString()} icon={Activity} accent="discipline" hint={`${data.logging.activities.toLocaleString()} classic entries`} />
                   <StatCard label="Active admins" value={data.accounts.admins} icon={ShieldCheck} accent="brand" hint="At least one is always protected" />

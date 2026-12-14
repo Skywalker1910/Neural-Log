@@ -239,6 +239,7 @@ def test_admin_overview_reports_account_and_workspace_state(client):
     payload = overview.get_json()
     assert payload["accounts"] == {
         "total": 1,
+        "synthetic": 0,
         "active": 1,
         "admins": 1,
         "active_this_week": 0,

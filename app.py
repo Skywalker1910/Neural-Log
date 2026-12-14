@@ -1847,7 +1847,7 @@ def get_all_users():
     conn = get_db_connection()
     users = conn.execute('''
         SELECT users.id, users.username, users.email, users.is_admin, users.is_active,
-               users.leaderboard_opt_out, users.created_at,
+               users.leaderboard_opt_out, users.is_synthetic, users.created_at,
                (SELECT COUNT(*) FROM activities WHERE user_id = users.id) AS activity_count,
                (SELECT COUNT(*) FROM daily_log WHERE user_id = users.id) AS logged_days,
                (SELECT MAX(date) FROM daily_log WHERE user_id = users.id) AS last_logged_on,
@@ -1863,6 +1863,7 @@ def get_all_users():
         user['is_admin'] = bool(user['is_admin'])
         user['is_active'] = bool(user['is_active'])
         user['leaderboard_opt_out'] = bool(user['leaderboard_opt_out'])
+        user['is_synthetic'] = bool(user['is_synthetic'])
         payload.append(user)
 
     return jsonify(payload)
@@ -2108,6 +2109,9 @@ def admin_stats():
     """Get overall system statistics (admin only)"""
     conn = get_db_connection()
     total_users = conn.execute('SELECT COUNT(*) AS count FROM users').fetchone()['count']
+    synthetic_users = conn.execute(
+        'SELECT COUNT(*) AS count FROM users WHERE is_synthetic = 1'
+    ).fetchone()['count']
     active_accounts = conn.execute(
         'SELECT COUNT(*) AS count FROM users WHERE is_active = 1'
     ).fetchone()['count']
@@ -2137,6 +2141,8 @@ def admin_stats():
     return jsonify({
         'accounts': {
             'total': total_users,
+            # Seeded test fixtures, counted inside `total`; real = total - synthetic.
+            'synthetic': synthetic_users,
             'active': active_accounts,
             'admins': total_admins,
             'active_this_week': active_this_week,
