@@ -10,6 +10,7 @@ import json
 
 from flask import Blueprint, jsonify, request, session
 
+import locks
 import scoring
 from scoring.units import VOLUME_KG_SQL, normalise_unit, volume_kg_sql, weight_kg_sql
 
@@ -232,6 +233,10 @@ def workouts():
         if not date:
             conn.close()
             return jsonify({'error': 'date is required'}), 400
+        locked = locks.locked_response(date)
+        if locked:
+            conn.close()
+            return locked
 
         # A session started from a routine inherits its name unless told otherwise,
         # so "Push" beats "Workout" in the history without the client restating it.
@@ -285,6 +290,11 @@ def workout_detail(workout_id):
         payload = _session_payload(conn, row)
         conn.close()
         return jsonify(payload)
+
+    locked = locks.locked_response(row['date'])
+    if locked:
+        conn.close()
+        return locked
 
     if request.method == 'DELETE':
         conn.execute('DELETE FROM exercise_sets WHERE session_id = ?', (workout_id,))
@@ -558,6 +568,10 @@ def measurements():
         if not metric or not date or data.get('value') is None:
             conn.close()
             return jsonify({'error': 'metric, date and value are required'}), 400
+        locked = locks.locked_response(date)
+        if locked:
+            conn.close()
+            return locked
 
         conn.execute(
             'INSERT INTO body_measurements (user_id, date, metric, value, unit, notes) '

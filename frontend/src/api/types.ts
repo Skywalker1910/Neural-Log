@@ -1065,3 +1065,27 @@ export interface OnboardingState {
   baselines: Baselines
   targets: NutritionTargets
 }
+
+/** GET /api/history/<kind>: every logged entry of one kind, paged. */
+export type HistoryKind = 'workouts' | 'meals' | 'sleep' | 'lifestyle' | 'study' | 'measurements' | 'checkins'
+
+export interface HistoryItem {
+  id: number
+  date: string
+  title: string
+  detail: string
+  /** Where the entry is edited. */
+  href: string
+  /** By the server's rule; the client also applies its own, stricter one. */
+  locked: boolean
+}
+
+export interface HistoryPage {
+  kind: HistoryKind
+  items: HistoryItem[]
+  total: number
+  page: number
+  per_page: number
+  editable_from: string
+  lock_days: number
+}

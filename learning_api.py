@@ -8,6 +8,7 @@ from datetime import date as _date, timedelta as _timedelta
 
 from flask import Blueprint, jsonify, request, session
 
+import locks
 from scoring import producers
 from scoring.config import DEFAULT_CONFIG
 
@@ -232,6 +233,10 @@ def sessions():
         if not day:
             conn.close()
             return jsonify({'error': 'date is required'}), 400
+        locked = locks.locked_response(day)
+        if locked:
+            conn.close()
+            return locked
 
         topic_id = data.get('topic_id')
         if not _owns(conn, 'learning_topics', topic_id, user_id):
@@ -293,6 +298,10 @@ def session_detail(session_id):
     if row is None:
         conn.close()
         return jsonify({'error': 'not found'}), 404
+    locked = locks.locked_response(row['date'])
+    if locked:
+        conn.close()
+        return locked
 
     if request.method == 'DELETE':
         conn.execute('DELETE FROM learning_sessions WHERE id = ?', (session_id,))

@@ -47,6 +47,7 @@ const Settings = page(() => import('./pages/Settings'), 'Settings')
 const Welcome = page(() => import('./pages/Welcome'), 'Welcome')
 const DesignSystem = page(() => import('./pages/DesignSystem'), 'DesignSystem')
 const Admin = page(() => import('./pages/Admin'), 'Admin')
+const History = page(() => import('./pages/History'), 'History')
 
 /**
  * One Suspense boundary around the whole outlet rather than one per route.
@@ -92,6 +93,8 @@ export default function App() {
         <Route path="/goals" element={<Lazy><Goals /></Lazy>} />
         <Route path="/achievements" element={<Lazy><Achievements /></Lazy>} />
         <Route path="/analytics" element={<Lazy><Analytics /></Lazy>} />
+        <Route path="/history" element={<Navigate to="/history/checkins" replace />} />
+        <Route path="/history/:kind" element={<Lazy><History /></Lazy>} />
         <Route path="/profile" element={<Lazy><Profile /></Lazy>} />
         <Route path={SETTINGS_SECTION.path} element={<Lazy><Settings /></Lazy>} />
         <Route path={DESIGN_SECTION.path} element={<Lazy><DesignSystem /></Lazy>} />

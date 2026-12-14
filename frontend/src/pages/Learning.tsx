@@ -26,7 +26,9 @@ import { Reveal, RevealGroup } from '../components/ui/Reveal'
 import { SkeletonGrid } from '../components/ui/Skeleton'
 import { StatCard } from '../components/ui/StatCard'
 import { cn } from '../lib/cn'
-import { shiftISO, shortDate } from '../lib/date'
+import { shiftISO, shortDate, todayISO } from '../lib/date'
+import { isLocked } from '../lib/lock'
+import { RECENT_ROWS, SeeAllLink } from '../components/ui/SeeAllLink'
 import { spring } from '../lib/motion'
 import { accentStroke, accentText, type Accent } from '../navigation'
 
@@ -222,7 +224,8 @@ export function Learning() {
       key: 'actions',
       header: '',
       align: 'right',
-      render: (row) => (
+      // Past the 7-day window a session is kept as recorded.
+      render: (row) => isLocked(row.date, todayISO()) ? null : (
         <Button
           size="sm" variant="ghost" icon={Trash2}
           aria-label={`Delete session on ${row.date}`}
@@ -340,10 +343,10 @@ export function Learning() {
                 </Reveal>
 
                 <Reveal>
-                  <Card title="Recent sessions" icon={BookOpen} accent="learning">
+                  <Card title="Recent sessions" icon={BookOpen} accent="learning" action={<SeeAllLink kind="study" />}>
                     <DataTable
                       columns={sessionColumns}
-                      rows={data.recent}
+                      rows={data.recent.slice(0, RECENT_ROWS)}
                       rowKey={(row) => row.id}
                       empty="No sessions yet."
                     />

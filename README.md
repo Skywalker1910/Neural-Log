@@ -16,6 +16,7 @@ The scoring system follows that goal. Logged sets, study time, sleep, and comple
 - **Learning and goals** - study areas, timed sessions, milestones, tasks, and linked habits.
 - **Progression** - eight attributes, XP transactions, levels, achievements, and privacy-aware leaderboards.
 - **Analytics** - comparisons, calendar heatmaps, and honest handling of unobserved days.
+- **History** - every log, searchable by date and sortable, editable for 7 days and then locked so scores stay honest. [How it works](docs/HISTORY-AND-LOCKS.md).
 - **Weekly feed** - private, newsletter-style AI reviews with strengths, opportunities, charts, and a reading list of past editions.
 - **Personal library** - recipe, exercise, and journal books on one shelf, also available in Nutrition, Training, and Lifestyle. Illustrated covers expand into readers with drag/swipe page turns and chapter indexes. [How they work](docs/BOOKS-AND-FEED.md).
 - **Classic tools** - Excel export and milestone insights remain available at `/classic`.
@@ -103,6 +104,7 @@ Neural-Log/
     ├── LEARNING.md         # areas, topics, study sessions, block depth
     ├── HABITS.md           # the Paths-to-Habits migration, schedules, goals
     ├── XP.md               # the XP ledger, caps, and achievements
+    ├── HISTORY-AND-LOCKS.md # see-all history and the 7-day edit lock
     ├── CI.md               # what runs on a PR, and what main enforces
     ├── ASSISTANT.md        # the chat assistant: tools, proposals, and what it costs
     ├── SECURITY.md         # what had to be true before the app was public

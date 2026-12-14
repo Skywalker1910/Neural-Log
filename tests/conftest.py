@@ -47,6 +47,21 @@ class CsrfClient(FlaskClient):
         return super().open(*args, **kwargs)
 
 
+@pytest.fixture(autouse=True)
+def _edit_window(request, monkeypatch):
+    """Keep the 7-day edit lock out of tests that are not about it.
+
+    Much of the suite logs on fixed dates (a known week, a known Monday), which
+    the lock would refuse the moment those dates are more than a week old - so
+    the suite would start failing on a calendar date rather than on a change.
+    Tests that *are* about the lock opt back in with @pytest.mark.edit_lock.
+    """
+    if request.node.get_closest_marker("edit_lock"):
+        return
+    import locks
+    monkeypatch.setattr(locks, "editable_from", lambda today=None: "0001-01-01")
+
+
 @pytest.fixture(scope="session")
 def database_template(tmp_path_factory):
     """One fully migrated, fully seeded database, built once for the whole run.

@@ -20,6 +20,7 @@ import security
 import xp
 import xp_config
 import achievements
+import locks
 
 load_dotenv()
 
@@ -1301,6 +1302,10 @@ def activities():
     
     if request.method == 'POST':
         data = request.json
+        locked = locks.locked_response(data.get('date'))
+        if locked:
+            conn.close()
+            return locked
         cursor = conn.cursor()
         cursor.execute('''
             INSERT INTO activities (user_id, date, activity_name, description, duration, progress_score, notes)
@@ -1349,6 +1354,12 @@ def delete_activity(activity_id):
     """Delete a specific activity"""
     user_id = session.get('user_id')
     conn = get_db_connection()
+    row = conn.execute('SELECT date FROM activities WHERE id = ? AND user_id = ?',
+                       (activity_id, user_id)).fetchone()
+    locked = locks.locked_response(row['date']) if row else None
+    if locked:
+        conn.close()
+        return locked
     conn.execute('DELETE FROM activities WHERE id = ? AND user_id = ?', (activity_id, user_id))
     conn.commit()
     conn.close()
@@ -1580,6 +1591,10 @@ def save_day(date):
         datetime.strptime(date, '%Y-%m-%d')
     except (TypeError, ValueError):
         return jsonify({'error': 'date must be YYYY-MM-DD'}), 400
+
+    locked = locks.locked_response(date)
+    if locked:
+        return locked
 
     conn = get_db_connection()
     try:
@@ -2321,6 +2336,7 @@ from onboarding_api import init_onboarding  # noqa: E402
 from survey_api import init_survey  # noqa: E402
 from assistant_api import init_assistant  # noqa: E402
 from feed_api import init_feed  # noqa: E402
+from history_api import init_history  # noqa: E402
 
 init_training(app, get_db_connection, login_required, recompute_after_change)
 
@@ -2339,6 +2355,8 @@ init_learning(app, get_db_connection, login_required, recompute_after_change)
 init_habits(app, get_db_connection, login_required)
 init_goals(app, get_db_connection, login_required)
 init_analytics(app, get_db_connection, login_required)
+# Read-only, like analytics: the "see all" list behind each workspace.
+init_history(app, get_db_connection, login_required)
 init_onboarding(app, get_db_connection, login_required, recompute_after_change)
 init_survey(app, get_db_connection, login_required, recompute_after_change)
 

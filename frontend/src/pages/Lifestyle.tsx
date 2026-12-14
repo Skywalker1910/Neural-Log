@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { m } from 'motion/react'
 import {
   BedDouble, Droplets, Footprints, Info, NotebookPen, Smile, Timer,
@@ -20,6 +21,9 @@ import { StatCard } from '../components/ui/StatCard'
 import { BookWorkspace } from '../components/ui/BookPreview'
 import { cn } from '../lib/cn'
 import { shortDate, todayISO } from '../lib/date'
+import { isLocked } from '../lib/lock'
+import { LockNotice } from '../components/ui/LockNotice'
+import { SeeAllLink } from '../components/ui/SeeAllLink'
 import { spring } from '../lib/motion'
 
 function hoursMinutes(minutes: number | null | undefined) {
@@ -221,7 +225,12 @@ function MoodChart({ days }: { days: LifestyleDay[] }) {
 }
 
 export function Lifestyle() {
-  const [date] = useState(todayISO)
+  // Today by default; History links to a past day with ?date=.
+  const [params] = useSearchParams()
+  const requested = params.get('date')
+  const today = todayISO()
+  const date = requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested < today ? requested : today
+  const locked = isLocked(date, today)
   const summary = useLifestyleSummary()
   const day = useLifestyleDay(date)
   const save = useSaveLifestyle(date)
@@ -239,6 +248,7 @@ export function Lifestyle() {
         title="Lifestyle"
         storyKind="lifestyle"
         accent="recovery"
+        actions={<SeeAllLink kind="lifestyle" label="History" />}
       />
 
       <QueryBoundary query={summary} loading={<SkeletonGrid />}>
@@ -275,8 +285,26 @@ export function Lifestyle() {
 
             </BookWorkspace>
 
+            {date !== today && (
+              <Reveal className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-card px-4 py-3">
+                  <p className="text-label text-ink">
+                    Showing{' '}
+                    {new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+                  </p>
+                  <Link to="/lifestyle" className="text-meta text-ink-muted hover:text-ink">Back to today</Link>
+                </div>
+                {locked && <LockNotice />}
+              </Reveal>
+            )}
+
+            {/* A disabled fieldset disables every control inside it, so a locked
+                day can still be read in the same layout without a second one.
+                Keyed by date and load, because these inputs take their initial
+                value once. */}
+            <fieldset key={`${date}:${day.data ? 'loaded' : 'loading'}`} disabled={locked} className="contents">
             <Reveal className="grid gap-4 lg:grid-cols-2">
-              <Card title="Last night" icon={BedDouble} accent="recovery">
+              <Card title={date === today ? 'Last night' : 'Sleep'} icon={BedDouble} accent="recovery">
                 <SleepForm date={date} />
               </Card>
 
@@ -295,7 +323,7 @@ export function Lifestyle() {
                 <div className="flex flex-col gap-3">
                   <label className="flex flex-col gap-1">
                     <span className="text-meta text-ink-muted">
-                      Steps today (target {targets?.steps.toLocaleString() ?? '8,000'})
+                      Steps (target {targets?.steps.toLocaleString() ?? '8,000'})
                     </span>
                     <input
                       type="number" min="0" inputMode="numeric"
@@ -355,6 +383,7 @@ export function Lifestyle() {
                 </div>
               </Card>
             </Reveal>
+            </fieldset>
 
             <Reveal className="grid gap-4 lg:grid-cols-2">
               <Card title="Sleep, recent nights" icon={BedDouble} accent="recovery">
