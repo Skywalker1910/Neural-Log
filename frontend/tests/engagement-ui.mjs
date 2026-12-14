@@ -40,7 +40,7 @@ async function setup({ username = 'Alex Morgan', empty = false, unavailable = fa
       if (unavailable) { status = 503; body = { error: 'Temporarily unavailable' } }
     }
     else if (path === '/api/gamification/ledger') body = { entries: [], by_source: [], evidence: { measured: 0, claimed: 0 } }
-    else if (path === '/api/home') body = { ...summary, date: '2026-09-23', days_logged: empty ? 0 : 12, daily_score: null, discipline_score: null, today: { logged: false, completion_pct: 0, items_total: 10, items_completed: 0 }, attributes: [], trend: [] }
+    else if (path === '/api/home') body = { ...summary, date: '2026-09-23', days_logged: empty ? 0 : 12, daily_score: null, discipline_score: null, latest_score: null, longest_streak: empty ? 0 : 9, today: { logged: false, completion_pct: 0, items_total: 10, items_completed: 0 }, attributes: [], trend: [] }
     else if (path === '/api/onboarding') body = onboarding
     else if (path === '/api/attributes') body = { attributes: [] }
     else if (path === '/api/assistant/state') body = { configured: false }
@@ -98,10 +98,10 @@ try {
   await page.getByRole('combobox', { name: 'Achievement status' }).selectOption('locked')
   await page.getByRole('article', { name: 'Opened the Book' }).waitFor()
   await page.goto(baseURL)
-  await page.getByRole('heading', { name: 'Small steps. A story worth building.' }).waitFor()
+  await page.getByRole('heading', { name: 'Daily score' }).waitFor()
   await page.waitForTimeout(700)
   await page.screenshot({ path: resolve(artifacts, 'home-desktop.png'), fullPage: true })
-  assert.equal(await page.getByRole('link', { name: 'Start your day', exact: true }).getAttribute('href'), '/today')
+  assert.equal(await page.getByRole('link', { name: 'Start check-in', exact: true }).getAttribute('href'), '/today')
   await context.close()
 
   for (const width of [390, 320]) {
@@ -123,7 +123,7 @@ try {
     await mobile.waitForTimeout(900)
     await mobile.screenshot({ path: resolve(artifacts, `achievements-${width}.png`), fullPage: true })
     await mobile.goto(baseURL)
-    await mobile.getByRole('heading', { name: 'Small steps. A story worth building.' }).waitFor()
+    await mobile.getByRole('heading', { name: 'Daily score' }).waitFor()
     await noOverflow(mobile)
     await mobile.waitForTimeout(900)
     await mobile.screenshot({ path: resolve(artifacts, `home-${width}.png`), fullPage: true })
@@ -137,7 +137,9 @@ try {
   assert.equal(await reduced.locator('.profile-identity').evaluate(element => getComputedStyle(element).transform), 'none')
   assert.equal(await reduced.locator('.profile-spark').evaluate(element => getComputedStyle(element).animationName), 'none')
   await reduced.goto(baseURL)
-  await reduced.getByRole('heading', { name: 'Every good story starts somewhere.' }).waitFor()
+  await reduced.getByText('No check-ins in the last two weeks').waitFor()
+  await reduced.goto(`${baseURL}/profile`)
+  await reduced.locator('.illustration-float').first().waitFor({ state: 'attached' })
   assert.equal(await reduced.locator('.illustration-float').evaluate(element => getComputedStyle(element).animationName), 'none')
   await reducedContext.close()
 
