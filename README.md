@@ -86,6 +86,7 @@ Neural-Log/
 ├── scripts/
 │   ├── build_icons.py      # dev-time icon generation
 │   ├── check_migrations.py # fresh-database migration verification
+│   ├── check_repo_hygiene.py # CI: no personal data or secrets tracked
 │   ├── backup.sh           # verified SQLite backups
 │   ├── restore.sh          # database restore tool
 │   ├── synthetic_accounts.py # tagged test cohort with months of history
