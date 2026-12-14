@@ -48,10 +48,35 @@ instructions supply the exercise-specific setup.
 
 ## Weekly posts
 
-The feed is private to the signed-in user. On the first visit after a completed
-Monday–Sunday week, it requests a review if that week contains recorded data.
-This is generated on opening the feed, not by a background scheduler. Older
-weeks can be requested from the date picker.
+The feed is private to the signed-in user. **Every Sunday at 9 PM US Eastern**
+the app writes the review of the week just ending (Monday to Sunday evening)
+for every active account with something recorded that week, synthetic accounts
+included. Nobody has to open the Feed or ask. Opening the Feed still requests a
+missing review as a fallback, and older weeks can be requested from the date
+picker.
+
+### The Sunday scheduler
+
+`weekly_reviews.py`. There is no cron in the container and no job queue, so a
+daemon thread in each Gunicorn worker (started from `post_fork` in
+`gunicorn.conf.py`, never in the dev server or tests) checks once a minute
+whether a week is due and not yet done.
+
+- **Due**: the most recent Sunday at 21:00 `America/New_York`, so daylight
+  saving moves the UTC hour, not the local one. If the box was down at 9 PM,
+  the run happens when it comes back, for that week only, never a backlog.
+- **Once**: `weekly_review_runs` (migration 025) records each finished week and
+  its tally: accounts, written, already written, no activity, failed.
+- **One worker**: a lease in `job_leases`, renewed per account and expiring
+  after five minutes, so a recycled worker hands over instead of blocking.
+- **One review per account**: it calls the same `write_review()` as the Feed,
+  with the same row claim, budget check and evidence. The per-person rate
+  limit is skipped, since no button was pressed.
+
+Without an OpenAI key nothing runs and nothing is recorded, so configuring the
+assistant midweek still gets that week written. To run the due week by hand:
+`docker compose exec app python weekly_reviews.py`. Set
+`NEURAL_LOG_WEEKLY_REVIEWS=0` to turn the scheduler off.
 
 Reviews read like a personal newsletter: a dated masthead, headline, short
 introduction, two editorial columns, and an interactive data inset. The reading

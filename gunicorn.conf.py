@@ -58,3 +58,17 @@ loglevel = os.environ.get('LOG_LEVEL', 'info')
 # the request came from Caddy.
 forwarded_allow_ips = '*'
 access_log_format = '%({x-forwarded-for}i)s %(m)s %(U)s %(s)s %(L)ss'
+
+
+def post_fork(server, worker):
+    """Start the Sunday-review scheduler in each worker.
+
+    Here rather than at import: with preload_app the app is imported once in the
+    master and then forked, and a thread started in the master does not survive
+    the fork. Every worker runs one; a lease in SQLite lets exactly one of them
+    do the work (see weekly_reviews.py).
+    """
+    import app
+    import weekly_reviews
+
+    weekly_reviews.start(app.get_db_connection)
