@@ -33,6 +33,7 @@ surface - they should describe the jobs, not the routes.
 import json
 from datetime import date as _date
 
+import locks
 from scoring.units import VOLUME_KG_SQL, to_kg
 
 TOOLS = {}
@@ -306,6 +307,11 @@ def get_survey_questions(ctx):
 # None of them touch a table.
 
 def _queue(ctx, action, summary):
+    # Refused here, while the model can still tell the person why, rather than
+    # queued and then failing at confirm. apply_action checks again because the
+    # person can edit the date on the card, and a day can lock overnight.
+    if action.get('date') and locks.is_locked(action['date'], ctx.today):
+        raise ToolError(str(locks.EntryLocked(action['date'])))
     ctx.queued.append({'type': action.pop('type'), 'summary': summary, **action})
     return {
         'queued': True,
@@ -502,6 +508,8 @@ def apply_action(ctx, action, recompute=None):
     handler = _APPLIERS.get(kind)
     if handler is None:
         raise ToolError(f'Unknown action type "{kind}".')
+    if action.get('date'):
+        locks.ensure_editable(action['date'])
     return handler(ctx, action, recompute)
 
 

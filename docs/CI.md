@@ -17,7 +17,7 @@ to find that out.
 
 ## What runs on a pull request
 
-Three jobs, in `.github/workflows/ci.yml`. They run in parallel and all three
+Four jobs, in `.github/workflows/ci.yml`. They run in parallel and all four
 must pass before `main` will accept a merge.
 
 | Job | What it does | What it catches |
@@ -25,6 +25,7 @@ must pass before `main` will accept a merge.
 | **Backend tests** | `pytest` against an isolated temp database | Logic regressions, scoring changes, API contract breaks |
 | **Frontend checks** | `npm ci`, typecheck, lint, `npm test`, build | Type errors, lint violations, detector arithmetic, a build that does not compile |
 | **Migration ledger** | `scripts/check_migrations.py` | Migrations that only work on *your* database |
+| **Repository hygiene** | `scripts/check_repo_hygiene.py` | Real user data, databases, env files or credentials tracked in a public repo |
 
 ### Why there are frontend tests at all now
 
@@ -190,6 +191,7 @@ itself.
 ```bash
 python -m pytest -q                 # backend
 python scripts/check_migrations.py  # migrations
+python scripts/check_repo_hygiene.py # no personal data or secrets tracked
 cd frontend && npm ci && npm run typecheck && npm run lint && npm run build
 ```
 

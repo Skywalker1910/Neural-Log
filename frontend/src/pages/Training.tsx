@@ -27,6 +27,8 @@ import { SkeletonGrid } from '../components/ui/Skeleton'
 import { StatCard } from '../components/ui/StatCard'
 import { BookWorkspace } from '../components/ui/BookPreview'
 import { shortDate, todayISO } from '../lib/date'
+import { editableFrom, isLocked } from '../lib/lock'
+import { RECENT_ROWS, SeeAllLink } from '../components/ui/SeeAllLink'
 import { spring } from '../lib/motion'
 
 const METRICS = [
@@ -119,7 +121,7 @@ function MeasurementForm({ open, onClose }: { open: boolean; onClose: () => void
         <label className="flex flex-col gap-1">
           <span className="text-meta text-ink-muted">Date</span>
           <input
-            type="date" value={date} max={todayISO()}
+            type="date" value={date} max={todayISO()} min={editableFrom(todayISO())}
             onChange={(event) => setDate(event.target.value)}
             className="rounded-md border border-line bg-surface-base px-3 py-2 text-label tabular text-ink outline-none focus:border-brand"
           />
@@ -209,9 +211,12 @@ export function Training() {
           <Button size="sm" variant="ghost" onClick={() => navigate(`/training/${row.id}`)}>
             Open
           </Button>
-          <Button size="sm" variant="danger" onClick={() => setPendingDelete(row)}>
-            Delete
-          </Button>
+          {/* Past the 7-day window a session is kept as recorded. */}
+          {!isLocked(row.date, todayISO()) && (
+            <Button size="sm" variant="danger" onClick={() => setPendingDelete(row)}>
+              Delete
+            </Button>
+          )}
         </div>
       ),
     },
@@ -350,10 +355,10 @@ export function Training() {
                 </Reveal>
 
                 <Reveal>
-                  <Card title="Recent sessions" icon={CalendarDays} accent="fitness">
+                  <Card title="Recent sessions" icon={CalendarDays} accent="fitness" action={<SeeAllLink kind="workouts" />}>
                     <DataTable
                       columns={sessionColumns}
-                      rows={summary.recent}
+                      rows={summary.recent.slice(0, RECENT_ROWS)}
                       rowKey={(row) => row.id}
                       empty="No sessions yet."
                     />

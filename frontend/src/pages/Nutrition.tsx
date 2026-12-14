@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { m } from 'motion/react'
 import {
   ChefHat, ChevronLeft, ChevronRight, Flame, Info, Plus, ScanLine, Trash2,
@@ -26,6 +27,9 @@ import { SkeletonGrid } from '../components/ui/Skeleton'
 import { cn } from '../lib/cn'
 import { amountLabel } from '../lib/foodUnits'
 import { shiftISO, todayISO } from '../lib/date'
+import { isLocked } from '../lib/lock'
+import { LockNotice } from '../components/ui/LockNotice'
+import { SeeAllLink } from '../components/ui/SeeAllLink'
 import { spring } from '../lib/motion'
 
 const MEALS: Meal[] = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -149,12 +153,13 @@ function CustomFoodForm({ open, onClose }: { open: boolean; onClose: () => void 
 }
 
 function MealSection({
-  meal, entries, onAdd, onRemove,
+  meal, entries, onAdd, onRemove, locked,
 }: {
   meal: Meal
   entries: FoodEntry[]
   onAdd: (meal: Meal) => void
   onRemove: (id: number) => void
+  locked: boolean
 }) {
   const calories = entries.reduce((total, entry) => total + entry.macros.calories, 0)
 
@@ -164,10 +169,10 @@ function MealSection({
       subtitle={entries.length ? `${Math.round(calories)} kcal` : 'Nothing logged'}
       icon={UtensilsCrossed}
       accent="lifestyle"
-      action={
+      action={locked ? undefined : (
         <Button size="sm" variant="ghost" icon={Plus} onClick={() => onAdd(meal)}
                 aria-label={`Add to ${meal}`} />
-      }
+      )}
     >
       {entries.length === 0 ? (
         <p className="text-label text-ink-subtle">Nothing yet.</p>
@@ -191,14 +196,16 @@ function MealSection({
               <span className="tabular shrink-0 text-label text-ink">
                 {Math.round(entry.macros.calories)}
               </span>
-              <button
-                type="button"
-                onClick={() => onRemove(entry.id)}
-                aria-label={`Remove ${entry.name}`}
-                className="shrink-0 text-ink-subtle transition-colors hover:text-danger"
-              >
-                <Trash2 size={14} />
-              </button>
+              {!locked && (
+                <button
+                  type="button"
+                  onClick={() => onRemove(entry.id)}
+                  aria-label={`Remove ${entry.name}`}
+                  className="shrink-0 text-ink-subtle transition-colors hover:text-danger"
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
             </m.div>
           ))}
         </div>
@@ -244,7 +251,12 @@ function EnergyBalance({ totals, targets }: { totals: NutritionDay['totals']; ta
 export function Nutrition() {
   const assistant = useAssistantState()
   const [scanning, setScanning] = useState(false)
-  const [date, setDate] = useState(todayISO)
+  // The day lives in the URL so History can link straight to it.
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('date')
+  const date = requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested <= todayISO() ? requested : todayISO()
+  const setDate = (next: string) => setParams(next === todayISO() ? {} : { date: next }, { replace: true })
+  const locked = isLocked(date, todayISO())
   const query = useNutritionDay(date)
   const recipes = useRecipes()
   const logFood = useLogFood(date)
@@ -283,7 +295,7 @@ export function Nutrition() {
             <Button size="sm" icon={ChefHat} onClick={() => setEditingRecipe(null)}>
               Build a dish
             </Button>
-            <Button size="sm" variant="primary" icon={Plus} onClick={() => setPicking('snack')}>
+            <Button size="sm" variant="primary" icon={Plus} onClick={() => setPicking('snack')} disabled={locked}>
               Add food
             </Button>
           </div>
@@ -299,7 +311,9 @@ export function Nutrition() {
         <Button size="sm" variant="ghost" icon={ChevronRight}
                 aria-label="Next day" disabled={isToday}
                 onClick={() => setDate(shiftISO(date, 1))} />
+        <span className="ml-auto"><SeeAllLink kind="meals" label="History" /></span>
       </div>
+      {locked && <LockNotice className="mb-4" />}
 
       <LabelScanner open={scanning && assistant.data?.configured === true} onClose={() => setScanning(false)} />
       <Modal open={scanning && assistant.data?.configured !== true} onClose={() => setScanning(false)} title="Scan a nutrition label" size="sm">
@@ -389,6 +403,7 @@ export function Nutrition() {
                   entries={day.by_meal[meal] ?? []}
                   onAdd={setPicking}
                   onRemove={(id) => removeEntry.mutate(id)}
+                  locked={locked}
                 />
               ))}
             </Reveal>

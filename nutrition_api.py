@@ -11,6 +11,7 @@ from datetime import date as _date
 
 from flask import Blueprint, jsonify, request, session
 
+import locks
 import scoring
 from scoring import nutrition as nut
 from scoring.units import normalise_unit
@@ -492,6 +493,9 @@ def add_entry(date):
     grams = data.get('grams')
     if not food_id or not grams:
         return jsonify({'error': 'food_id and grams are required'}), 400
+    locked = locks.locked_response(date)
+    if locked:
+        return locked
 
     conn = _get_db()
     food = conn.execute(
@@ -530,6 +534,10 @@ def entry_detail(entry_id):
     if row is None:
         conn.close()
         return jsonify({'error': 'not found'}), 404
+    locked = locks.locked_response(row['date'])
+    if locked:
+        conn.close()
+        return locked
 
     if request.method == 'DELETE':
         conn.execute('DELETE FROM food_entries WHERE id = ?', (entry_id,))
@@ -577,6 +585,10 @@ def sleep():
         if not day:
             conn.close()
             return jsonify({'error': 'date is required'}), 400
+        locked = locks.locked_response(day)
+        if locked:
+            conn.close()
+            return locked
 
         duration = data.get('duration_minutes')
         if duration is None:
@@ -619,6 +631,10 @@ def lifestyle_day(date):
     conn = _get_db()
 
     if request.method == 'PUT':
+        locked = locks.locked_response(date)
+        if locked:
+            conn.close()
+            return locked
         data = request.json or {}
         fields = ('water_ml', 'steps', 'sunlight_minutes', 'mood', 'stress',
                   'energy', 'journal')

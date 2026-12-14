@@ -8,4 +8,6 @@
  * immediately, decoration arrives a moment later.
  */
 export const loadDomAnimation = () =>
-  import('motion/react').then((module) => module.domAnimation)
+  // domMax rather than domAnimation: Today's check-in cards are dragged to be
+  // skipped, and drag (with layout) is only in the larger feature set.
+  import('motion/react').then((module) => module.domMax)

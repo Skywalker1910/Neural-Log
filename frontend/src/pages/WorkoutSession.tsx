@@ -18,6 +18,9 @@ import { QueryBoundary } from '../components/ui/QueryBoundary'
 import { Reveal, RevealGroup } from '../components/ui/Reveal'
 import { SkeletonGrid } from '../components/ui/Skeleton'
 import { cn } from '../lib/cn'
+import { todayISO } from '../lib/date'
+import { isLocked } from '../lib/lock'
+import { LockNotice } from '../components/ui/LockNotice'
 import { slideIn, spring } from '../lib/motion'
 import { asUnit, toKg, type WeightUnit } from '../lib/units'
 
@@ -381,6 +384,9 @@ export function WorkoutSession() {
     )
   }
 
+  // Past the 7-day window the session is kept as recorded: shown, not editable.
+  const locked = query.data ? isLocked(query.data.date, todayISO()) : false
+
   return (
     <>
       <PageHeader
@@ -394,7 +400,7 @@ export function WorkoutSession() {
             <Button size="sm" icon={Timer} onClick={() => setRestOpen(true)}>Rest</Button>
             <Button
               size="sm" variant="primary" onClick={finish}
-              loading={save.isPending} disabled={logged.length === 0}
+              loading={save.isPending} disabled={logged.length === 0 || locked}
             >
               Finish
             </Button>
@@ -404,6 +410,8 @@ export function WorkoutSession() {
 
       <QueryBoundary query={query} loading={<SkeletonGrid />}>
         {(workout: Workout) => (
+          <fieldset disabled={locked} className="contents">
+          {locked && <LockNotice what="This session" className="mb-4" />}
           <RevealGroup className="flex flex-col gap-4" step={0.05}>
             <Reveal>
               <Card bodyClassName="flex flex-wrap items-center gap-6">
@@ -469,6 +477,7 @@ export function WorkoutSession() {
               </p>
             </Reveal>
           </RevealGroup>
+          </fieldset>
         )}
       </QueryBoundary>
 

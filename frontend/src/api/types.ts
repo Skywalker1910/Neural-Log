@@ -312,9 +312,15 @@ export interface HomeSummary {
   xp_into_level: number
   xp_for_next_level: number
   current_streak: number
+  /** Longest run of consecutive logged days, ever. Display only. */
+  longest_streak: number
   streak_multiplier_pct: number
   days_logged: number
+  /** The most recent logged score, with the day it belongs to. */
+  latest_score: { date: string; daily_score: number | null; discipline_score: number | null } | null
+  /** @deprecated read latest_score, which says which day the number is from */
   daily_score: number | null
+  /** @deprecated read latest_score */
   discipline_score: number | null
   today: {
     logged: boolean
@@ -1058,4 +1064,28 @@ export interface OnboardingState {
   answers: OnboardingAnswers
   baselines: Baselines
   targets: NutritionTargets
+}
+
+/** GET /api/history/<kind>: every logged entry of one kind, paged. */
+export type HistoryKind = 'workouts' | 'meals' | 'sleep' | 'lifestyle' | 'study' | 'measurements' | 'checkins'
+
+export interface HistoryItem {
+  id: number
+  date: string
+  title: string
+  detail: string
+  /** Where the entry is edited. */
+  href: string
+  /** By the server's rule; the client also applies its own, stricter one. */
+  locked: boolean
+}
+
+export interface HistoryPage {
+  kind: HistoryKind
+  items: HistoryItem[]
+  total: number
+  page: number
+  per_page: number
+  editable_from: string
+  lock_days: number
 }

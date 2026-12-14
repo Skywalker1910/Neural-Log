@@ -176,6 +176,43 @@ That arrangement is on purpose. A test about recipe servings should be about
 recipe servings; the day it also has to thread a security token through by hand
 is the day someone disables the token in tests.
 
+## Real data never enters git
+
+The repository is public, and the app holds people's training, meals, sleep,
+habits and daily check-ins. The rule is simple: **nothing a real person entered,
+and nothing that unlocks the deployment, is ever tracked by git.** That covers
+databases and their backups, exports, the per-user files under `artifacts/`,
+`.env` files, keys, and the credential manifests `synthetic_accounts.py`
+writes.
+
+`.gitignore` lists all of these, but it is advice: `git add -f` ignores it, and a
+file tracked before the rule existed stays tracked. So `scripts/check_repo_hygiene.py`
+enforces it. It runs in CI as **Repository hygiene**, and the container image is
+not built until it passes, so a violation cannot reach production. It fails on
+any tracked file in those places, and on any tracked content shaped like a live
+credential: cloud keys, private keys, tokens, or a real-looking `SECRET_KEY`,
+`OPENAI_API_KEY` or `REGISTRATION_CODE`.
+
+### What history already holds
+
+An audit of every commit on every branch in December 2026 found:
+
+| What | Finding |
+|---|---|
+| Credentials | None. No API, cloud or private keys, tokens, or real secret values, ever. Nothing to rotate. |
+| Databases, backups, exports, daily check-in logs, `.env` | Never committed. |
+| Personal data | Two habit-settings files, `artifacts/paths/<user>.json` and `artifacts/checklist_items/<user>.json`: checklist questions, answer options, the selected Path and two custom habit names. No answers or logs. Tracked from the first commit until `7b04329` (2026-09-13). |
+| Commit metadata | Author email on early commits. Commits now use a GitHub noreply address. |
+
+The two files were left in history deliberately. They hold settings, not
+activity. Rewriting would change every commit ID and break the links from pull
+requests, release tags and the commit-tagged images the deploy relies on. And it
+would not finish the job: GitHub keeps pull request #1's commits, which only
+GitHub Support can purge. If something sensitive is ever pushed, the order is:
+**rotate first** (a pushed secret is public the moment it lands), then rewrite
+with `git filter-repo`, then ask GitHub Support to purge cached views and
+pull-request refs.
+
 ## What is still not done
 
 Honest list, in rough order of how much it would matter:
