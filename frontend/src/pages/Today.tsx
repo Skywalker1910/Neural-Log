@@ -6,6 +6,8 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  GalleryHorizontalEnd,
+  List,
   MessageSquare,
   PartyPopper,
   X,
@@ -14,6 +16,7 @@ import {
 import type { Badge as BadgeType, ChecklistItem } from '../api/types'
 import { useAssistantState, useChecklistItems, useDay, useSaveDay } from '../api/queries'
 import { PageHeader } from '../components/layout/PageHeader'
+import { CheckInDeck } from '../components/today/CheckInDeck'
 import { AnimatedNumber } from '../components/ui/AnimatedNumber'
 import { ItemIcon } from '../components/ui/ItemIcon'
 import { iconForItem } from '../lib/itemIcons'
@@ -25,6 +28,7 @@ import { QueryBoundary } from '../components/ui/QueryBoundary'
 import { Reveal, RevealGroup } from '../components/ui/Reveal'
 import { SkeletonGrid } from '../components/ui/Skeleton'
 import { openAssistant } from '../lib/assistantBus'
+import { completionOf, creditFor } from '../lib/checkin'
 import { cn } from '../lib/cn'
 import { shiftISO, todayISO } from '../lib/date'
 import { scaleIn, slideIn, spring } from '../lib/motion'
@@ -38,21 +42,6 @@ function humanDate(iso: string, today: string): string {
     day: 'numeric',
     month: 'long',
   })
-}
-
-/** How much of an item's weight a given answer earns. Mirrors item_credit() in
- *  scoring/engine.py so the progress ring matches what the server will score. */
-function creditFor(item: ChecklistItem, answer: string | undefined): number {
-  if (!answer) return 0
-  if (item.type === 'rating') return 0
-  if (item.type === 'yes-no') return answer.toLowerCase().startsWith('yes') ? 1 : 0
-  if (item.type === 'time') {
-    const index = (item.options ?? []).indexOf(answer)
-    const ladder = [1, 0.8, 0.55, 0.3]
-    if (index < 0) return 0.5
-    return ladder[index] ?? ladder[ladder.length - 1]
-  }
-  return 1
 }
 
 interface ItemRowProps {
@@ -219,6 +208,8 @@ function BadgeCelebration({ badges, onDismiss }: { badges: BadgeType[]; onDismis
   )
 }
 
+const VIEW_KEY = 'neurallog.today.view'
+
 export function Today() {
   const today = todayISO()
 
@@ -243,6 +234,15 @@ export function Today() {
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [editingDate, setEditingDate] = useState(date)
   const [celebrating, setCelebrating] = useState<BadgeType[]>([])
+
+  // Cards by default; the list stays for reviewing or correcting a whole day at
+  // a glance. Remembered per browser, since it is a habit more than a setting.
+  const [view, setViewState] = useState<'cards' | 'list'>(() =>
+    localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'cards')
+  const setView = (next: 'cards' | 'list') => {
+    localStorage.setItem(VIEW_KEY, next)
+    setViewState(next)
+  }
 
   const assistant = useAssistantState()
   const itemsQuery = useChecklistItems()
@@ -276,21 +276,7 @@ export function Today() {
     setEdits({})
   }
 
-  const { completion, answered } = useMemo(() => {
-    let total = 0
-    let earned = 0
-    let count = 0
-    for (const item of items) {
-      if (item.type === 'rating') continue
-      total += item.weight
-      earned += item.weight * creditFor(item, answers[item.name])
-      if (answers[item.name]) count += 1
-    }
-    return {
-      completion: total ? Math.round((earned / total) * 100) : 0,
-      answered: count,
-    }
-  }, [items, answers])
+  const { completion, answered } = useMemo(() => completionOf(items, answers), [items, answers])
 
   const scorable = items.filter((item) => item.type !== 'rating').length
   const ratingItem = items.find((item) => item.type === 'rating')
@@ -336,6 +322,22 @@ export function Today() {
                 Check in by chat
               </Button>
             )}
+            <div className="flex rounded-full border border-line p-0.5" role="group" aria-label="Check-in layout">
+              {([['cards', GalleryHorizontalEnd, 'Cards'], ['list', List, 'List']] as const).map(([mode, Icon, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setView(mode)}
+                  aria-pressed={view === mode}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-meta transition-colors',
+                    view === mode ? 'bg-surface-raised text-ink' : 'text-ink-subtle hover:text-ink',
+                  )}
+                >
+                  <Icon size={14} aria-hidden /> {label}
+                </button>
+              ))}
+            </div>
             <Button
               size="sm"
               icon={ChevronLeft}
@@ -354,7 +356,37 @@ export function Today() {
       />
 
       <QueryBoundary query={itemsQuery} loading={<SkeletonGrid />}>
-        {() => (
+        {() => view === 'cards' ? (
+          dayQuery.isPending ? <SkeletonGrid /> : (
+            <div className="flex flex-col gap-4">
+              {/* Keyed by date: a new day is a new deck, starting at its own
+                  first unanswered question. */}
+              <CheckInDeck
+                key={date}
+                items={items}
+                answers={answers}
+                onAnswer={(name, value) => setEdits((current) => ({ ...current, [name]: value }))}
+                completion={completion}
+                answered={answered}
+                scorable={scorable}
+                logged={Boolean(dayQuery.data?.logged)}
+                saving={save.isPending}
+                onSave={handleSave}
+                onShowList={() => setView('list')}
+              />
+              {save.isError && (
+                <p className="text-center text-label text-danger">
+                  Could not save this day. Your answers are still here — try again.
+                </p>
+              )}
+              {save.isSuccess && !save.isPending && (
+                <p className="text-center text-meta text-ink-subtle">
+                  Saved. Home and your attributes have been updated.
+                </p>
+              )}
+            </div>
+          )
+        ) : (
           <RevealGroup className="flex flex-col gap-4" step={0.05}>
             <Reveal>
               <Card bodyClassName="flex flex-wrap items-center gap-6">
