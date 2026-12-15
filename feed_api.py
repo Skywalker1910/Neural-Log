@@ -4,6 +4,7 @@ from datetime import date as _date, datetime, timedelta
 
 from flask import Blueprint, jsonify, request, session
 
+import weekly_template
 from assistant import agent, config, usage, weekly
 
 feed_bp = Blueprint('feed', __name__)
@@ -184,6 +185,7 @@ def _post(row):
     return {
         'id': row['id'], 'week_end': row['week_end'], 'generated_at': row['generated_at'],
         'snapshot': json.loads(row['snapshot']), 'report': json.loads(row['report']),
+        'source': 'template' if row['model'] == weekly_template.TEMPLATE_MODEL else 'assistant',
     }
 
 
@@ -251,6 +253,11 @@ def write_review(conn, user_id, end, refresh=False, scheduled=False):
     same evidence, and the same claim on the row, so the two cannot both write
     it at once. `scheduled` skips only the per-person rate limit, which exists
     to stop someone hammering a button nobody pressed here.
+
+    A week with fewer than weekly_template.SPARSE_DAYS recorded days is printed
+    from a template instead (no AI call, so no key, budget or rate limit is
+    involved). A week with nothing recorded gets a "quiet week" edition, unless
+    it ended before the account existed: that week has nothing to report.
     """
     existing = conn.execute(
         'SELECT * FROM weekly_posts WHERE user_id = ? AND week_end = ?',
@@ -258,6 +265,11 @@ def write_review(conn, user_id, end, refresh=False, scheduled=False):
     ).fetchone()
     if existing and existing['report'] and not refresh:
         return 200, _post(existing)
+    snapshot = _snapshot(conn, user_id, end)
+    if weekly_template.is_sparse(snapshot['days']):
+        if not _has_observations(snapshot['days']) and _before_account(conn, user_id, end):
+            return 422, {'error': 'There are no recorded observations for this week yet.'}
+        return _print_template(conn, user_id, end, snapshot)
     if not config.is_configured():
         return 503, {'error': 'Weekly AI reviews are not configured on this instance.'}
     allowed, message = usage.check_budget(conn, user_id)
@@ -265,9 +277,6 @@ def write_review(conn, user_id, end, refresh=False, scheduled=False):
         return 429, {'error': message}
     if not scheduled and usage.rate_limited(conn, user_id):
         return 429, {'error': 'Give the assistant a moment before requesting another review.'}
-    snapshot = _snapshot(conn, user_id, end)
-    if not _has_observations(snapshot['days']):
-        return 422, {'error': 'There are no recorded observations for this week yet.'}
     claimed = conn.execute(
         "INSERT INTO weekly_posts (user_id, week_end) VALUES (?, ?) "
         "ON CONFLICT(user_id, week_end) DO UPDATE SET status = 'pending', requested_at = datetime('now') "
@@ -295,6 +304,30 @@ def write_review(conn, user_id, end, refresh=False, scheduled=False):
         (json.dumps(snapshot), json.dumps(report), config.CHAT_MODEL, user_id, end.isoformat()),
     )
     conn.commit()
+    row = conn.execute('SELECT * FROM weekly_posts WHERE user_id = ? AND week_end = ?',
+                       (user_id, end.isoformat())).fetchone()
+    return 201, _post(row)
+
+
+def _before_account(conn, user_id, end):
+    row = conn.execute('SELECT created_at FROM users WHERE id = ?', (user_id,)).fetchone()
+    return bool(row and row['created_at'] and str(row['created_at'])[:10] > end.isoformat())
+
+
+def _print_template(conn, user_id, end, snapshot):
+    """Save the template edition for a sparse week. Same row, same claim rules."""
+    report = weekly_template.build(snapshot)
+    saved = conn.execute(
+        "INSERT INTO weekly_posts (user_id, week_end, status, generated_at, snapshot, report, model) "
+        "VALUES (?, ?, 'ready', datetime('now'), ?, ?, ?) "
+        "ON CONFLICT(user_id, week_end) DO UPDATE SET status = 'ready', generated_at = excluded.generated_at, "
+        'snapshot = excluded.snapshot, report = excluded.report, model = excluded.model '
+        "WHERE weekly_posts.status != 'pending' OR weekly_posts.requested_at < datetime('now', '-180 seconds')",
+        (user_id, end.isoformat(), json.dumps(snapshot), json.dumps(report), weekly_template.TEMPLATE_MODEL),
+    ).rowcount
+    conn.commit()
+    if not saved:
+        return 409, {'error': 'A review for this week is already being written. Try again shortly.'}
     row = conn.execute('SELECT * FROM weekly_posts WHERE user_id = ? AND week_end = ?',
                        (user_id, end.isoformat())).fetchone()
     return 201, _post(row)

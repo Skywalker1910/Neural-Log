@@ -615,6 +615,8 @@ export interface WeeklyPost {
   id: number
   week_end: string
   generated_at: string
+  /** 'template' when the week was too sparse for a written review (no AI call). */
+  source?: 'assistant' | 'template'
   snapshot: { start: string; end: string; days: WeeklyFeedDay[]; previous_days: WeeklyFeedDay[] }
   report: {
     title: string

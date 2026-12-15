@@ -44,12 +44,13 @@ AFTER_SUMMER_SUNDAY = utc(2026, 9, 21, 1, 5)
 
 @pytest.fixture
 def accounts(client, app_module, monkeypatch):
-    """Three accounts: two logged something that week, one did not."""
+    """Three accounts: two logged three days that week; one, created after it, nothing."""
     monkeypatch.setattr(config, 'is_configured', lambda: True)
     for name, logged in (('active_one', True), ('active_two', True), ('quiet', False)):
         register(client, username=name)
         if logged:
-            client.post('/api/sleep', json={'date': '2026-09-18', 'duration_minutes': 450})
+            for day in ('2026-09-16', '2026-09-17', '2026-09-18'):
+                client.post('/api/sleep', json={'date': day, 'duration_minutes': 450})
         client.post('/logout')
     return app_module
 
@@ -118,8 +119,91 @@ def test_one_failing_account_does_not_stop_the_rest(accounts, monkeypatch):
     provider(monkeypatch, text='not json')
     tally = weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY)
     assert (tally['failed'], tally['no_activity']) == (2, 1)
-    # Recorded as done: the Feed still offers "Try again" for those two.
-    assert weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY) is None
+    assert tally['finished'] is False
+
+
+# --- retries ------------------------------------------------------------------
+
+def _run_row(app_module):
+    conn = app_module.get_db_connection()
+    try:
+        return dict(conn.execute("SELECT * FROM weekly_review_runs WHERE week_end = '2026-09-20'").fetchone())
+    finally:
+        conn.close()
+
+
+def test_failed_accounts_are_retried_after_a_wait(accounts, monkeypatch):
+    """The Dec 13, 2026 run: an expired key failed ten accounts and none was ever retried."""
+    from datetime import timedelta
+    broken = provider(monkeypatch, text=RuntimeError('Your API key has expired'))
+    first = weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY)
+    assert (first['failed'], first['attempt'], first['finished']) == (2, 1, False)
+    assert _run_row(accounts)['finished_at'] is None
+
+    # Not every minute: the next try waits 15 minutes.
+    assert weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY + timedelta(minutes=14)) is None
+    assert len(broken.requests) == 2
+
+    fixed = provider(monkeypatch)
+    second = weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY + timedelta(minutes=15))
+    assert (second['written'], second['failed'], second['attempt'], second['finished']) == (2, 0, 2, True)
+    assert len(fixed.requests) == 2
+    assert [r['status'] for r in _posts(accounts)] == ['ready', 'ready']
+    assert weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY + timedelta(hours=9)) is None
+
+
+def test_a_retry_only_calls_the_ai_for_accounts_that_failed(accounts, client, monkeypatch):
+    from datetime import timedelta
+    provider(monkeypatch)
+    login(client, username='active_one')
+    assert client.post('/api/feed/posts', json={'end': '2026-09-20'}).status_code == 201
+    failing = provider(monkeypatch, text='not json')
+    assert weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY)['failed'] == 1
+    fixed = provider(monkeypatch)
+    tally = weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY + timedelta(minutes=20))
+    assert (tally['written'], tally['already_written']) == (1, 1)
+    assert (len(failing.requests), len(fixed.requests)) == (1, 1)
+
+
+def test_retries_back_off_and_stop_after_the_last_attempt(accounts, monkeypatch):
+    from datetime import timedelta
+    assert [weekly_reviews.retry_delay(n) for n in range(1, 8)] == [
+        timedelta(minutes=m) for m in (15, 30, 60, 120, 240, 360, 360)]
+    provider(monkeypatch, text='not json')
+    when, tallies = AFTER_SUMMER_SUNDAY, []
+    while (tally := weekly_reviews.run_due(accounts.get_db_connection, now=when)) is not None:
+        tallies.append(tally)
+        when += weekly_reviews.retry_delay(tally['attempt'])
+    assert len(tallies) == weekly_reviews.MAX_ATTEMPTS
+    assert tallies[-1]['finished'] is True and tallies[-1]['failed'] == 2
+    row = _run_row(accounts)
+    assert row['attempts'] == weekly_reviews.MAX_ATTEMPTS and row['finished_at']
+
+
+def test_a_forced_run_reopens_a_finished_week(accounts, monkeypatch):
+    provider(monkeypatch)
+    assert weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY)['finished']
+    fake = provider(monkeypatch)
+    tally = weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY, force=True)
+    assert (tally['already_written'], tally['written']) == (2, 0)
+    assert fake.requests == []
+
+
+# --- sparse weeks -------------------------------------------------------------
+
+def test_sparse_and_quiet_weeks_get_the_template_without_an_ai_call(accounts, client, monkeypatch):
+    register(client, username='one_day')
+    client.post('/api/sleep', json={'date': '2026-09-18', 'duration_minutes': 450})
+    register(client, username='old_quiet')
+    conn = accounts.get_db_connection()
+    conn.execute("UPDATE users SET created_at = '2026-01-01 00:00:00' WHERE username = 'old_quiet'")
+    conn.commit()
+    conn.close()
+    fake = provider(monkeypatch)
+    tally = weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY)
+    assert (tally['written'], tally['templated'], tally['no_activity'], tally['failed']) == (2, 2, 1, 0)
+    assert len(fake.requests) == 2
+    assert _run_row(accounts)['templated'] == 2
 
 
 def test_nothing_runs_or_is_recorded_without_the_assistant(accounts, monkeypatch):

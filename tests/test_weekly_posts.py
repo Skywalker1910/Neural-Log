@@ -40,7 +40,9 @@ class Provider:
 def reader(client, monkeypatch):
     register(client, username='reader')
     monkeypatch.setattr(config, 'is_configured', lambda: True)
-    client.post('/api/sleep', json={'date': '2026-09-18', 'duration_minutes': 480})
+    # Three recorded days: enough for a written review (fewer get the template).
+    for day in ('2026-09-16', '2026-09-17', '2026-09-18'):
+        client.post('/api/sleep', json={'date': day, 'duration_minutes': 480})
     return client
 
 
