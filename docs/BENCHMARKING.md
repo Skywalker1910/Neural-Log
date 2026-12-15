@@ -312,7 +312,7 @@ sh deploy/bench/run.sh load --base-url https://caddy --insecure \
     --out .ops/bench/results.json
 
 # 4. More registered accounts, then repeat step 3 with --scenario read
-sh deploy/bench/scale.sh 1000 synthetic_may2026_
+sh deploy/bench/scale.sh 1000 test_user_
 
 # 5. Clean up (the 10,000-account volume is ~16 GB)
 (cd deploy/bench && docker compose down -v)

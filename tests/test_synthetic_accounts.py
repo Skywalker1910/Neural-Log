@@ -17,8 +17,8 @@ def test_cohort_is_diverse_private_and_does_not_change_real_accounts(app_module,
     assert len({entry['password'] for entry in accounts}) == 10
     for index, account in enumerate(accounts):
         account['user_id'] = synthetic.seed_account(connection, account, index, days=7, end=date(2026, 12, 14))
-    rows = connection.execute("SELECT * FROM users WHERE username LIKE 'synthetic_%'").fetchall()
-    assert len(rows) == 10
+    rows = connection.execute("SELECT * FROM users WHERE username LIKE 'test_user_%' ORDER BY id").fetchall()
+    assert [row['username'] for row in rows] == [f'test_user_{n:03d}' for n in range(1, 11)]
     assert all(not row['is_admin'] and row['leaderboard_opt_out'] for row in rows)
     assert all(row['is_synthetic'] == 1 for row in rows)
     assert all(row['email'].endswith('@example.invalid') for row in rows)
@@ -110,3 +110,16 @@ def test_history_longer_than_a_year_is_refused(app_module, monkeypatch, tmp_path
                                      '--start', '2020-01-01', '--end', '2026-12-10', '--manifest', str(tmp_path / 'a.json')])
     with pytest.raises(SystemExit):
         synthetic.main()
+
+
+def test_a_new_batch_continues_the_test_user_numbers(app_module):
+    connection = app_module.get_db_connection()
+    assert synthetic.next_number(connection) == 1
+    for account in synthetic.plan('first', count=2):
+        connection.execute("INSERT INTO users (username, password_hash, is_synthetic) VALUES (?, 'x', 1)",
+                           (account['username'],))
+    connection.execute("INSERT INTO users (username, password_hash) VALUES ('test_user_notes', 'x')")
+    connection.commit()
+    assert synthetic.next_number(connection) == 3
+    assert [a['username'] for a in synthetic.plan('second', count=2, first=3)] == ['test_user_003', 'test_user_004']
+    connection.close()

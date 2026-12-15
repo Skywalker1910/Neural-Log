@@ -28,7 +28,7 @@ Examples:
       --manifest .ops/synthetic-local.json --scenario all --out .ops/bench.json
 
   python scripts/benchmark.py scale --database .ops/bench/data/neural_log.db \\
-      --template-prefix synthetic_bench_ --total 1000
+      --template-prefix test_user_ --total 1000
 """
 import argparse
 import http.cookiejar
@@ -364,7 +364,7 @@ def main():
     load.add_argument('--i-understand-this-is-live', dest='production_ok', action='store_true', default=False)
     scale = sub.add_parser('scale', help='grow the registered-account count in a scratch database')
     scale.add_argument('--database', required=True)
-    scale.add_argument('--template-prefix', default='synthetic_')
+    scale.add_argument('--template-prefix', default='test_user_')
     scale.add_argument('--total', type=int, required=True)
     scale.add_argument('--on-leaderboard', action='store_true', help='make the clones visible on the leaderboard (worst case)')
     args = parser.parse_args()

@@ -20,7 +20,7 @@ import { SkeletonGrid } from '../components/ui/Skeleton'
 import { cn } from '../lib/cn'
 import { todayISO } from '../lib/date'
 import { isLocked } from '../lib/lock'
-import { LockNotice } from '../components/ui/LockNotice'
+import { LockBadge } from '../components/ui/LockBadge'
 import { slideIn, spring } from '../lib/motion'
 import { asUnit, toKg, type WeightUnit } from '../lib/units'
 
@@ -411,10 +411,9 @@ export function WorkoutSession() {
       <QueryBoundary query={query} loading={<SkeletonGrid />}>
         {(workout: Workout) => (
           <fieldset disabled={locked} className="contents">
-          {locked && <LockNotice what="This session" className="mb-4" />}
           <RevealGroup className="flex flex-col gap-4" step={0.05}>
             <Reveal>
-              <Card bodyClassName="flex flex-wrap items-center gap-6">
+              <Card bodyClassName="flex flex-wrap items-center gap-6" badge={locked ? <LockBadge what="This session" /> : undefined}>
                 <div>
                   <p className="tabular text-metric text-ink">{workingSets}</p>
                   <p className="text-label text-ink-muted">working sets</p>

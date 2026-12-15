@@ -22,7 +22,7 @@ import { BookWorkspace } from '../components/ui/BookPreview'
 import { cn } from '../lib/cn'
 import { shortDate, todayISO } from '../lib/date'
 import { isLocked } from '../lib/lock'
-import { LockNotice } from '../components/ui/LockNotice'
+import { LockBadge } from '../components/ui/LockBadge'
 import { SeeAllLink } from '../components/ui/SeeAllLink'
 import { spring } from '../lib/motion'
 
@@ -292,9 +292,11 @@ export function Lifestyle() {
                     Showing{' '}
                     {new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
                   </p>
-                  <Link to="/lifestyle" className="text-meta text-ink-muted hover:text-ink">Back to today</Link>
+                  <span className="flex items-center gap-3">
+                    <Link to="/lifestyle" className="text-meta text-ink-muted hover:text-ink">Back to today</Link>
+                    {locked && <LockBadge />}
+                  </span>
                 </div>
-                {locked && <LockNotice />}
               </Reveal>
             )}
 
