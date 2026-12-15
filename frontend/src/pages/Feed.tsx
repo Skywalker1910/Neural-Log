@@ -75,15 +75,20 @@ function FrontPage({ post, number }: { post: WeeklyPost; number: number }) {
   const [metricIndex, setMetricIndex] = useState(0)
   const metric = METRICS[metricIndex]
   const report = post.report
+  const recorded = post.snapshot.days.some((day) => day.sessions || day.study_minutes ||
+    [day.calories, day.sleep_minutes, day.water_ml, day.steps, day.mood].some((value) => value !== null))
   return <article className="np-page" aria-label={report.title}>
     <Dateline post={post} number={number} />
     <p className="np-kicker">Personal progress · Weekly perspective</p>
     <h2 className="np-headline">{report.title}</h2>
     <p className={`np-deck ${report.summary.length > 320 ? 'np-deck-columns' : ''}`}>{report.summary}</p>
     <div className="np-byline">
-      <span><Sparkles size={12} aria-hidden /> By your AI assistant</span>
+      {post.source === 'template'
+        ? <span><Newspaper size={12} aria-hidden /> From the editor’s desk · printed from your records, no AI</span>
+        : <span><Sparkles size={12} aria-hidden /> By your AI assistant</span>}
       <span>{readingMinutes(report)} min read</span>
     </div>
+    {!recorded ? <p className="np-figure np-figure-empty">No numbers to chart this week. They will be here once something is recorded.</p> : <>
     <figure className="np-figure">
       <figcaption><span>Your week in numbers</span><em>{metric.label}, {monthDay(post.snapshot.start)} – {monthDay(post.week_end)}</em></figcaption>
       <div className="np-chips" role="group" aria-label="Chart metric">
@@ -110,6 +115,7 @@ function FrontPage({ post, number }: { post: WeeklyPost; number: number }) {
         </table>
       </div>
     </details>
+    </>}
   </article>
 }
 

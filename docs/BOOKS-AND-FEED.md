@@ -50,8 +50,7 @@ instructions supply the exercise-specific setup.
 
 The feed is private to the signed-in user. **Every Sunday at 9 PM US Eastern**
 the app writes the review of the week just ending (Monday to Sunday evening)
-for every active account with something recorded that week, synthetic accounts
-included. Nobody has to open the Feed or ask. Opening the Feed still requests a
+for every active account, synthetic accounts included. Nobody has to open the Feed or ask. Opening the Feed still requests a
 missing review as a fallback, and older weeks can be requested from the date
 picker.
 
@@ -66,7 +65,15 @@ whether a week is due and not yet done.
   saving moves the UTC hour, not the local one. If the box was down at 9 PM,
   the run happens when it comes back, for that week only, never a backlog.
 - **Once**: `weekly_review_runs` (migration 025) records each finished week and
-  its tally: accounts, written, already written, no activity, failed.
+  the tally of its latest attempt: accounts, written, templated, already
+  written, no activity, failed.
+- **Retried**: a run where any account failed (an expired key, the provider
+  down, a budget reached) is not finished. It runs again after 15 minutes, then
+  30 minutes, 1, 2, 4 and 6 hours, for up to 8 attempts (migration 026 adds
+  `attempts` and `last_attempt_at`). Accounts already written are skipped
+  without an AI call, so a retry costs only what the failed accounts cost.
+  This was added after the Dec 13, 2026 run: an expired key failed ten
+  accounts, and the week was recorded as done anyway.
 - **One worker**: a lease in `job_leases`, renewed per account and expiring
   after five minutes, so a recycled worker hands over instead of blocking.
 - **One review per account**: it calls the same `write_review()` as the Feed,
@@ -75,7 +82,29 @@ whether a week is due and not yet done.
 
 Without an OpenAI key nothing runs and nothing is recorded, so configuring the
 assistant midweek still gets that week written. To run the due week by hand:
-`docker compose exec app python weekly_reviews.py`. Set
+`docker compose exec app python weekly_reviews.py`. Add `--retry` to rerun a
+week that is finished or waiting for its next retry, e.g. right after replacing
+a key.
+
+### Sparse weeks: the template edition
+
+A week with **fewer than three recorded days** is not sent to the AI. With so
+little to go on, a written review mostly says it cannot say much, and it
+costs a call to say it. `weekly_template.py` prints the edition instead, in the
+same report shape (`assistant/weekly.py`'s `validate()` accepts both):
+
+- **Nothing recorded:** "A quiet week on the record". A short note, a nod to
+  last week if it had entries, and the three easiest first logs (sleep, a
+  meal, a session). Not written for a week that ended before the account
+  existed.
+- **One or two days:** "One day / Two days on the record". It lists what was
+  recorded, which areas had nothing, and where to add them. It doesn't read
+  trends into two data points.
+
+Template editions need no key, budget or rate limit. They are stored with
+`model = 'template'`, the API marks them `source: 'template'`, and the
+newspaper byline says "printed from your records, no AI". "Update with latest
+logs" on a template edition asks the AI once the week has three recorded days. Set
 `NEURAL_LOG_WEEKLY_REVIEWS=0` to turn the scheduler off.
 
 Reviews are printed as a newspaper, **The Weekly Letter**, and turned with the
