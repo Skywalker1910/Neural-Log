@@ -10,7 +10,13 @@ export interface BookPage {
   title: string
   chapter: string
   content: ReactNode
+  /** Render the content edge to edge, without the book's chapter header. */
+  bare?: boolean
+  /** Leave the page out of the contents (it is still turned through). */
+  listed?: boolean
 }
+
+export type BookKind = 'recipe' | 'exercise' | 'journal' | 'newspaper'
 
 interface Turn {
   target: number
@@ -20,13 +26,17 @@ interface Turn {
   commit: boolean
 }
 
-export function PersonalBook({ title, subtitle, pages, kind = 'journal', activeId, onPageChange }: {
+export function PersonalBook({ title, subtitle, pages, kind = 'journal', activeId, onPageChange, cover, labels, emptyIndex }: {
   title: string
   subtitle: string
   pages: BookPage[]
-  kind?: 'recipe' | 'exercise' | 'journal'
+  kind?: BookKind
   activeId?: string
   onPageChange?: (id: string) => void
+  /** Replaces the cloth cover, e.g. a newspaper's front page. */
+  cover?: ReactNode
+  labels?: { cover?: string; index?: string; hint?: string; contents?: string }
+  emptyIndex?: string
 }) {
   const [selected, setSelected] = useState('cover')
   const [wide, setWide] = useState(false)
@@ -34,21 +44,23 @@ export function PersonalBook({ title, subtitle, pages, kind = 'journal', activeI
   const stage = useRef<HTMLDivElement>(null)
   const gesture = useRef<{ pointer: number; x: number; y: number; started: number; width: number } | null>(null)
   const reduced = usePrefersReducedMotion()
-  const indexCount = Math.max(1, Math.ceil(pages.length / 10))
-  const indexPages = Array.from({ length: indexCount }, (_, index) => ({
-    id: `contents-${index}`, title: index ? 'Contents, continued' : 'Contents', chapter: 'Find your page',
-    content: <nav aria-label={`Contents ${index + 1}`} className="book-index">
-      {pages.slice(index * 10, index * 10 + 10).map((entry, offset, group) => <div key={entry.id}>
+  const listed = pages.filter((entry) => entry.listed !== false)
+  const indexCount = Math.max(1, Math.ceil(listed.length / 10))
+  const contentsTitle = labels?.contents ?? 'Contents'
+  const indexPages: BookPage[] = Array.from({ length: indexCount }, (_, index) => ({
+    id: `contents-${index}`, title: index ? `${contentsTitle}, continued` : contentsTitle, chapter: 'Find your page',
+    content: <nav aria-label={`${contentsTitle} ${index + 1}`} className="book-index">
+      {listed.slice(index * 10, index * 10 + 10).map((entry, offset, group) => <div key={entry.id}>
         {(offset === 0 || group[offset - 1].chapter !== entry.chapter) && <h3>{entry.chapter}</h3>}
         <button type="button" onClick={() => navigate(entry.id)}>
-          <span>{entry.title}</span><i /><span>{1 + indexCount + index * 10 + offset}</span>
+          <span>{entry.title}</span><i /><span>{1 + indexCount + pages.indexOf(entry)}</span>
         </button>
       </div>)}
-      {pages.length === 0 && <p>Your first entry will begin this volume.</p>}
+      {listed.length === 0 && <p>{emptyIndex ?? 'Your first entry will begin this volume.'}</p>}
     </nav>,
   }))
   const leaves: BookPage[] = [
-    { id: 'cover', title, chapter: subtitle, content: <BookCover kind={kind} title={title} subtitle={subtitle} /> },
+    { id: 'cover', title, chapter: subtitle, content: cover ?? <BookCover kind={kind === 'newspaper' ? 'journal' : kind} title={title} subtitle={subtitle} /> },
     ...indexPages, ...pages,
   ]
   const requestedId = activeId ?? selected
@@ -136,7 +148,10 @@ export function PersonalBook({ title, subtitle, pages, kind = 'journal', activeI
     const entry = index === null ? undefined : leaves[index]
     return <div className={`book-paper ${side} ${index === null ? 'book-absent' : ''} ${entry?.id === 'cover' ? 'book-cover-paper' : ''}`} inert={hidden || !entry} aria-hidden={hidden || !entry || undefined}>
       {!entry && index !== null && <div className="book-endpaper"><BookOpen size={32} /><p>Room for what comes next.</p><span>Your collection keeps growing.</span></div>}
-      {entry && (entry.id === 'cover' ? entry.content : <>
+      {entry && (entry.id === 'cover' ? entry.content : entry.bare ? <>
+        <div className="book-paper-content">{entry.content}</div>
+        <footer><span>{title}</span><span>{index}</span></footer>
+      </> : <>
         <header><span>{entry.chapter}</span><h2>{entry.title}</h2></header>
         <div className="book-paper-content">{entry.content}</div>
         <footer><span>{title}</span><span>{index}</span></footer>
@@ -155,9 +170,9 @@ export function PersonalBook({ title, subtitle, pages, kind = 'journal', activeI
 
   return <section className={`personal-book book-${kind}`} aria-label={title}>
     <div className="book-toolbar">
-      <button type="button" disabled={Boolean(turn)} onClick={() => navigate('cover')}><BookOpen size={15} /> Cover</button>
-      <button type="button" disabled={Boolean(turn)} onClick={() => navigate('contents-0')}><List size={15} /> Index</button>
-      <span>Drag a page · swipe to turn</span>
+      <button type="button" disabled={Boolean(turn)} onClick={() => navigate('cover')}><BookOpen size={15} /> {labels?.cover ?? 'Cover'}</button>
+      <button type="button" disabled={Boolean(turn)} onClick={() => navigate('contents-0')}><List size={15} /> {labels?.index ?? 'Index'}</button>
+      <span>{labels?.hint ?? 'Drag a page · swipe to turn'}</span>
     </div>
     <div ref={stage} className="book-stage">
       <div className={`book-spread ${wide ? 'book-wide' : 'book-single'} ${spread === 0 && !turn ? 'book-closed' : ''} ${turningCover ? 'book-cover-turn' : ''} ${turn?.released ? 'book-positioning' : ''}`}
@@ -186,7 +201,7 @@ export function PersonalBook({ title, subtitle, pages, kind = 'journal', activeI
     </div>
     <div className="book-controls">
       <button type="button" aria-label="Previous pages" disabled={spread === 0 || Boolean(turn)} onClick={() => flip(-1)}><ChevronLeft size={18} /> Previous</button>
-      <span aria-live="polite">{page === 0 ? 'Cover' : `Page ${spread}${wide && spread + 1 < leaves.length ? `–${spread + 1}` : ''} of ${leaves.length - 1}`}</span>
+      <span aria-live="polite">{page === 0 ? (labels?.cover ?? 'Cover') : `Page ${spread}${wide && spread + 1 < leaves.length ? `–${spread + 1}` : ''} of ${leaves.length - 1}`}</span>
       <button type="button" aria-label="Next pages" disabled={spread >= last || Boolean(turn)} onClick={() => flip(1)}>Next <ChevronRight size={18} /></button>
     </div>
   </section>

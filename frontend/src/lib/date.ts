@@ -65,3 +65,13 @@ export function shortDate(iso: string): string {
   const [, month, day] = iso.split('-')
   return `${month}/${day}`
 }
+
+/** "December 2026" - chapter headings in long archives. */
+export function monthYear(iso: string): string {
+  return localDate(iso).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+}
+
+/** "December 13, 2026" - datelines. */
+export function fullDate(iso: string): string {
+  return localDate(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })
+}
