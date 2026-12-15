@@ -78,10 +78,28 @@ assistant midweek still gets that week written. To run the due week by hand:
 `docker compose exec app python weekly_reviews.py`. Set
 `NEURAL_LOG_WEEKLY_REVIEWS=0` to turn the scheduler off.
 
-Reviews read like a personal newsletter: a dated masthead, headline, short
-introduction, two editorial columns, and an interactive data inset. The reading
-list links to saved editions. This changes presentation, not generation or
-privacy settings.
+Reviews are printed as a newspaper, **The Weekly Letter**, and turned with the
+same page engine as the books (`PersonalBook`, with `kind="newspaper"`). That
+way dragging, swiping, the arrow keys, reduced motion and the contents page
+behave the same in both places. Every edition is one spread:
+
+- **Front page:** a dateline with the edition number and the week, the
+  headline, the summary with a drop cap, the byline, the "Your week in numbers"
+  chart with its metric chips, and the recorded data table.
+- **Inside page:** "What's working" and "Room to grow" side by side, then
+  "Take one small step", the coverage note, and "Update with latest logs".
+
+Editions run oldest to newest, and the paper opens on the latest one. The cover
+is the nameplate, with this week's lead and the three previous headlines. The
+**Editions** contents lists every front page by month. On a wide screen the
+front page has to sit on the left of its spread. When the contents take an odd
+number of pages, an "editor's desk" page fills the gap so the front page stays
+on the left.
+
+Pages are newsprint, so `feed.css` points the app's colour variables
+(`--color-ink`, `--color-line`, the surfaces) to ink-on-paper inside each page.
+The chart, its tooltip and the utility classes follow without knowing about it.
+This changes presentation only, not generation or privacy settings.
 
 The existing OpenAI chat model writes a headline, a short review, strengths,
 opportunities, and practical next steps. It receives seven days of recorded
