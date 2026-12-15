@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { AnimatePresence, m } from 'motion/react'
 
@@ -10,18 +10,12 @@ import { BottomNav } from './BottomNav'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 
-const COLLAPSE_KEY = 'neurallog:sidebar-collapsed'
-
 export function AppShell() {
-  const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem(COLLAPSE_KEY) === 'true',
-  )
+  // The app always opens with the icon rail, so the page gets the room. The
+  // toggle at the bottom of the rail expands it for the rest of the visit.
+  const [collapsed, setCollapsed] = useState(true)
   const location = useLocation()
   const reduced = usePrefersReducedMotion()
-
-  useEffect(() => {
-    localStorage.setItem(COLLAPSE_KEY, String(collapsed))
-  }, [collapsed])
 
   return (
     <div className="flex min-h-dvh bg-surface-base" data-page-theme={location.pathname.split('/')[1] || 'home'}>

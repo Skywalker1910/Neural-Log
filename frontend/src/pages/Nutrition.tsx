@@ -28,7 +28,7 @@ import { cn } from '../lib/cn'
 import { amountLabel } from '../lib/foodUnits'
 import { shiftISO, todayISO } from '../lib/date'
 import { isLocked } from '../lib/lock'
-import { LockNotice } from '../components/ui/LockNotice'
+import { LockBadge } from '../components/ui/LockBadge'
 import { SeeAllLink } from '../components/ui/SeeAllLink'
 import { spring } from '../lib/motion'
 
@@ -313,7 +313,6 @@ export function Nutrition() {
                 onClick={() => setDate(shiftISO(date, 1))} />
         <span className="ml-auto"><SeeAllLink kind="meals" label="History" /></span>
       </div>
-      {locked && <LockNotice className="mb-4" />}
 
       <LabelScanner open={scanning && assistant.data?.configured === true} onClose={() => setScanning(false)} />
       <Modal open={scanning && assistant.data?.configured !== true} onClose={() => setScanning(false)} title="Scan a nutrition label" size="sm">
@@ -331,7 +330,7 @@ export function Nutrition() {
       <QueryBoundary query={query} loading={<SkeletonGrid />}>
         {(day) => (
           <RevealGroup className="flex flex-col gap-4">
-            <BookWorkspace kind="recipe">
+            <BookWorkspace kind="recipe" badge={locked ? <LockBadge /> : undefined}>
             <Reveal>
               <section className="nutrition-totals" aria-labelledby="nutrition-totals-title">
                 <header className="nutrition-totals-heading"><Flame size={22} aria-hidden /><h2 id="nutrition-totals-title">Today's totals</h2></header>

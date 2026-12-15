@@ -48,10 +48,24 @@ def insert(connection, table, **values):
     return connection.execute(f'INSERT INTO {table} ({columns}) VALUES ({placeholders})', tuple(values.values())).lastrowid
 
 
-def plan(batch, count=10):
+#: Synthetic accounts are test_user_001, test_user_002, ... The name carries no
+#: batch or persona: users.is_synthetic is what marks them, and the manifest
+#: records which batch and persona each one is.
+USERNAME_PREFIX = 'test_user_'
+
+
+def next_number(connection):
+    """The first free test_user_ number, so a new batch continues the series."""
+    numbers = [int(match.group(1)) for (name,) in connection.execute(
+        "SELECT username FROM users WHERE username LIKE 'test\\_user\\_%' ESCAPE '\\'")
+        if (match := re.fullmatch(rf'{USERNAME_PREFIX}(\d+)', name))]
+    return max(numbers, default=0) + 1
+
+
+def plan(batch, count=10, first=1):
     if not re.fullmatch(r'[a-z0-9_]{1,20}', batch):
         raise ValueError('Batch must contain 1–20 lowercase letters, digits, or underscores.')
-    return [dict(username=f'synthetic_{batch}_{index + 1:02d}_{PERSONAS[index % 10][0]}',
+    return [dict(username=f'{USERNAME_PREFIX}{first + index:03d}',
                  persona=PERSONAS[index % 10][0], password=secrets.token_urlsafe(24))
             for index in range(count)]
 
@@ -222,12 +236,12 @@ def main():
     production = args.production or os.environ.get('NEURAL_LOG_ENV') == 'production'
     if production and args.apply and (not args.production or args.confirm_database is None or args.confirm_database.resolve() != args.database.resolve()):
         parser.error('Production writes require --production and --confirm-database matching --database.')
-    accounts = plan(args.batch)
     # award_xp imports the app, which opens DATABASE at import. Point it at the
     # database being seeded so the two can never disagree.
     os.environ['DATABASE'] = str(args.database.resolve())
     connection = connect(args.database)
     try:
+        accounts = plan(args.batch, first=next_number(connection))
         validate(connection, accounts)
         if args.manifest.exists():
             parser.error('Manifest already exists; refusing to overwrite credentials or repeat a batch.')

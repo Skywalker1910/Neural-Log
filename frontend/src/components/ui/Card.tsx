@@ -13,6 +13,8 @@ interface CardProps {
   action?: ReactNode
   className?: string
   bodyClassName?: string
+  /** Pinned to the top-right corner, e.g. a LockBadge on a locked day. */
+  badge?: ReactNode
   children?: ReactNode
 }
 
@@ -25,6 +27,7 @@ export function Card({
   action,
   className,
   bodyClassName,
+  badge,
   children,
 }: CardProps) {
   const hasHeader = Boolean(title || subtitle || action || Icon)
@@ -32,7 +35,7 @@ export function Card({
   return (
     <section
       className={cn(
-        'rounded-lg border border-line bg-surface-card shadow-card',
+        'relative rounded-lg border border-line bg-surface-card shadow-card',
         // min-w-0 because a grid or flex item defaults to min-width:auto, which
         // means "never shrink below your content". A Card holding a DataTable
         // then widens past the viewport and scrolls the whole page sideways -
@@ -69,6 +72,7 @@ export function Card({
         </header>
       )}
       <div className={cn('px-6 py-5', bodyClassName)}>{children}</div>
+      {badge && <div className="absolute right-3 top-3 z-10">{badge}</div>}
     </section>
   )
 }

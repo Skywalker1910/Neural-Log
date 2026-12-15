@@ -69,6 +69,7 @@ export function BookPreview({ kind }: { kind: BookKind }) {
   </>
 }
 
-export function BookWorkspace({ kind, children }: { kind: BookKind; children: ReactNode }) {
-  return <div className="book-workspace"><div className="min-w-0">{children}</div><BookPreview kind={kind} /></div>
+export function BookWorkspace({ kind, children, badge }: { kind: BookKind; children: ReactNode; badge?: ReactNode }) {
+  return <div className="book-workspace relative"><div className="min-w-0">{children}</div><BookPreview kind={kind} />
+    {badge && <div className="absolute right-3 top-3 z-10">{badge}</div>}</div>
 }

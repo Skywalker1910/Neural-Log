@@ -32,7 +32,7 @@ import { completionOf, creditFor } from '../lib/checkin'
 import { cn } from '../lib/cn'
 import { shiftISO, todayISO } from '../lib/date'
 import { isLocked } from '../lib/lock'
-import { LockNotice } from '../components/ui/LockNotice'
+import { LockBadge } from '../components/ui/LockBadge'
 import { SeeAllLink } from '../components/ui/SeeAllLink'
 import { scaleIn, slideIn, spring } from '../lib/motion'
 
@@ -396,10 +396,9 @@ export function Today() {
           )
         ) : (
           <fieldset disabled={locked} className="contents">
-          {locked && <LockNotice className="mb-4" />}
           <RevealGroup className="flex flex-col gap-4" step={0.05}>
             <Reveal>
-              <Card bodyClassName="flex flex-wrap items-center gap-6">
+              <Card bodyClassName="flex flex-wrap items-center gap-6" badge={locked ? <LockBadge /> : undefined}>
                 <ProgressRing
                   value={completion}
                   size={104}
