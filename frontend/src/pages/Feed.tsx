@@ -195,6 +195,21 @@ function WeeklyPaper({ posts, active, onActive }: { posts: WeeklyPost[]; active:
   />
 }
 
+/** The paper on its own, for the Library's reader. Writing reviews stays on the Feed. */
+export function WeeklyLetterBook() {
+  const feed = useFeedPosts()
+  const [active, setActive] = useState<string | null>(null)
+  return <QueryBoundary query={feed} loading={<SkeletonGrid />}>{(response) => response.posts.length
+    ? <WeeklyPaper posts={response.posts} active={active} onActive={setActive} />
+    : <div className="rounded-2xl border border-line bg-surface-card p-8 text-center">
+        <Newspaper size={32} className="mx-auto text-brand" />
+        <h2 className="mt-5 font-serif text-2xl text-ink">The first edition is on its way.</h2>
+        <p className="mx-auto mt-3 max-w-md text-label leading-7 text-ink-muted">A new edition is filed every Sunday at 9 PM Eastern, from the days you recorded.</p>
+        <Link to="/feed" className="mt-5 inline-block text-label text-brand">Open the Feed →</Link>
+      </div>}
+  </QueryBoundary>
+}
+
 export function Feed() {
   const feed = useFeedPosts()
   const write = useWriteWeeklyPost()

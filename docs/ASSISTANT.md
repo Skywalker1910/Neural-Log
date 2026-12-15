@@ -42,6 +42,16 @@ you                 "bowl of oats and a banana, slept 11:30 to 6:45"
 
 Four requests to the provider, one card, one tap.
 
+### The panel, and what it remembers
+
+The assistant opens from the **Ask Neural Log** button, bottom right: just the sparkle on phones, the sparkle and its label on wide screens. It slides in over whatever page you were on.
+
+The server keeps a free chat going for six hours (`CHAT_RESUME_HOURS`), and a check-in for its date. So the panel loads that history from `GET /api/assistant/conversation?kind=&date=` and shows it, rather than an empty screen the model would still answer with context from. A check-in that is already under way picks up where it was, instead of starting over with "Let's run through today."
+
+- **New chat** (the pencil-on-square in the header) calls `POST /api/assistant/conversation/reset`. That closes the open conversation without deleting it, so the next message starts with no history.
+- **An empty chat offers starters.** Log a meal, last night's sleep, a workout or a study session. Each one puts a sentence opener in the composer ("For breakfast I had …") for you to finish, because free chat saves what it hears and a sample meal sent with one tap would be logged as eaten. Only the question "What have I logged today?" is sent straight away.
+- **The composer** grows to a few lines. Enter sends and Shift+Enter adds a line. Escape closes the panel.
+
 ### Why it asks about the right things
 
 The first call is always `get_day`, and it returns `still_missing`. Anything

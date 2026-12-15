@@ -36,6 +36,46 @@ from . import config, tools
 CHAT_RESUME_HOURS = 6
 
 
+def find_conversation(conn, user_id, kind='general', subject_date=None):
+    """The live conversation open_conversation() would resume, or None.
+
+    Read-only, so the panel can show what the assistant remembers before
+    anything is said, without creating an empty conversation by looking.
+    """
+    if kind == 'today':
+        if not subject_date:
+            return None
+        row = conn.execute(
+            "SELECT id FROM ai_conversations WHERE user_id = ? AND kind = 'today' "
+            "AND subject_date = ? AND status = 'open' ORDER BY id DESC LIMIT 1",
+            (user_id, subject_date),
+        ).fetchone()
+    else:
+        row = conn.execute(
+            "SELECT id FROM ai_conversations WHERE user_id = ? AND kind = ? "
+            "AND status = 'open' AND updated_at >= datetime('now', ?) "
+            'ORDER BY id DESC LIMIT 1',
+            (user_id, kind, f'-{CHAT_RESUME_HOURS} hours'),
+        ).fetchone()
+    return row['id'] if row else None
+
+
+def close_conversations(conn, user_id, kind='general', subject_date=None):
+    """Start over: the next message opens a fresh conversation with no history.
+
+    Closed, not deleted - the messages stay, like everything else the assistant
+    did, so a "why did it log that" question still has an answer.
+    """
+    query = "UPDATE ai_conversations SET status = 'closed' WHERE user_id = ? AND kind = ? AND status = 'open'"
+    params = [user_id, kind]
+    if kind == 'today' and subject_date:
+        query += ' AND subject_date = ?'
+        params.append(subject_date)
+    closed = conn.execute(query, params).rowcount
+    conn.commit()
+    return closed
+
+
 def open_conversation(conn, user_id, kind='general', subject_date=None):
     """The person's live conversation of this kind, created if there is none.
 
@@ -48,23 +88,9 @@ def open_conversation(conn, user_id, kind='general', subject_date=None):
     being asked about breakfast twice is the fastest way to make this not worth
     using. Free chat resumes by recency.
     """
-    if kind == 'today' and subject_date:
-        row = conn.execute(
-            "SELECT id FROM ai_conversations WHERE user_id = ? AND kind = 'today' "
-            "AND subject_date = ? AND status = 'open' ORDER BY id DESC LIMIT 1",
-            (user_id, subject_date),
-        ).fetchone()
-        if row:
-            return row['id']
-    elif kind != 'today':
-        row = conn.execute(
-            "SELECT id FROM ai_conversations WHERE user_id = ? AND kind = ? "
-            "AND status = 'open' AND updated_at >= datetime('now', ?) "
-            'ORDER BY id DESC LIMIT 1',
-            (user_id, kind, f'-{CHAT_RESUME_HOURS} hours'),
-        ).fetchone()
-        if row:
-            return row['id']
+    existing = find_conversation(conn, user_id, kind, subject_date)
+    if existing:
+        return existing
 
     cursor = conn.cursor()
     cursor.execute(

@@ -84,11 +84,33 @@
 .collection-heading > span { font-size: 10px; text-transform: uppercase; letter-spacing: .22em; color: var(--color-ink-subtle); }
 .collection-heading h2 { margin: 18px 0; font: 42px/1.12 Georgia, serif; color: var(--color-ink); }
 .collection-heading p, .collection-footnote { font-size: 13px; line-height: 1.8; color: var(--color-ink-muted); }
-.collection-shelf { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 5vw, 70px); padding: 48px 12px 28px; }
+.collection-shelf { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(20px, 3.5vw, 52px); padding: 48px 12px 28px; }
 .collection-shelf::after { content: ''; position: absolute; bottom: 64px; left: 0; right: 0; height: 9px; background: linear-gradient(#a18d6b55, #443a2e66); box-shadow: 0 12px 18px #0005; pointer-events: none; }
 .collection-shelf > * { z-index: 1; animation: collection-arrive 650ms both; }
 .collection-shelf > :nth-child(2) { animation-delay: 90ms; }
 .collection-shelf > :nth-child(3) { animation-delay: 180ms; }
+.collection-shelf > :nth-child(4) { animation-delay: 270ms; }
+
+/* The weekly letter on the shelf: a folded broadsheet among the cloth books. */
+.book-preview.book-newspaper { --book-cloth: #2a2824; --book-foil: #efe9dc; }
+.book-newspaper .book-miniature { box-shadow: 3px 2px 0 #d9d2c2, 5px 4px 0 #c7bfae, 7px 6px 0 #b3ab9a, 14px 20px 28px #0005; border-radius: 2px; transform: rotate(-1.2deg); }
+.book-preview.book-newspaper:hover .book-miniature, .book-preview.book-newspaper:focus-visible .book-miniature { transform: translateY(-9px) rotate(-1.2deg); }
+.news-mini { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 5%; padding: 9% 8%; overflow: hidden; border-radius: inherit; color: #1b1915; font-family: Georgia, serif;
+  background: radial-gradient(#1b19150c 1px, transparent 1px) 0 0 / 3px 3px, linear-gradient(90deg, #00000010, transparent 8%, transparent 50%, #0000000d 50.5%, transparent 53%), #f1ede3; }
+.news-mini-ears, .news-mini-strip { display: flex; justify-content: space-between; font: 600 clamp(4px, .55vw, 7px)/1.2 system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+.news-mini-title { text-align: center; font: 700 clamp(15px, 2vw, 26px)/1 Georgia, serif; letter-spacing: -.02em; }
+.news-mini-strip { padding: 3px 0; border-top: 3px double #1b1915; border-bottom: 1px solid #1b1915; opacity: .85; }
+.news-mini-headline { font: 700 clamp(9px, 1.15vw, 15px)/1.1 Georgia, serif; }
+.news-mini-body { display: grid; grid-template-columns: 1.3fr 1fr; gap: 8%; }
+.news-mini-columns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10%; }
+.news-mini-columns > div { display: flex; flex-direction: column; gap: 4px; }
+.news-mini-columns i { display: block; height: 2px; border-radius: 1px; background: #1b191566; }
+.news-mini-chart { width: 100%; height: auto; border-top: 1.5px solid #1b1915; padding-top: 4px; }
+.news-mini-chart path { fill: none; stroke: #9b2c2c; stroke-width: 2.4; stroke-linejoin: round; }
+.news-mini-chart .news-mini-axis { stroke: #1b191555; stroke-width: 1; }
+.news-mini-foot { grid-template-columns: repeat(3, 1fr); margin-top: auto; padding-top: 5%; border-top: 1px solid #1b191540; }
+@media (min-width: 541px) and (max-width: 900px) { .collection-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; } .collection-shelf::after { display: none; } }
+@media (prefers-reduced-motion: reduce) { .book-preview.book-newspaper:hover .book-miniature, .book-preview.book-newspaper:focus-visible .book-miniature { transform: rotate(-1.2deg); } }
 .collection-footnote { margin-top: 20px; text-align: center; font-size: 11px; }
 .book-reader { padding: 0; width: min(1320px, 96vw); max-width: 96vw; height: 94dvh; max-height: 94dvh; margin: auto; color: var(--color-ink); background: var(--color-surface-base); border: 1px solid var(--color-line); border-radius: 18px; overflow: auto; overscroll-behavior: contain; box-shadow: 0 35px 100px #0009; }
 .book-reader[open] { animation: reader-expand 520ms cubic-bezier(.16,.8,.24,1) both; }

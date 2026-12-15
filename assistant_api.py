@@ -103,6 +103,45 @@ def state():
     })
 
 
+# --- the conversation on screen -------------------------------------------------
+
+def _conversation_key():
+    kind = 'today' if (request.values.get('kind') or (request.get_json(silent=True) or {}).get('kind')) == 'today' else 'general'
+    raw = request.values.get('date') or (request.get_json(silent=True) or {}).get('date') or ''
+    return kind, (raw.strip() or _today()) if kind == 'today' else None
+
+
+@assistant_bp.route('/api/assistant/conversation')
+@_auth
+def conversation():
+    """The turns the assistant will remember on the next message.
+
+    The server resumes a recent chat (and a check-in by date), so the panel
+    shows that history rather than an empty screen that is not really empty.
+    """
+    kind, subject_date = _conversation_key()
+    conn = _get_db()
+    try:
+        conversation_id = store.find_conversation(conn, session.get('user_id'), kind, subject_date)
+        turns = store.history(conn, conversation_id, limit=50) if conversation_id else []
+    finally:
+        conn.close()
+    return jsonify({'messages': [{'role': turn['role'], 'text': turn['content']} for turn in turns]})
+
+
+@assistant_bp.route('/api/assistant/conversation/reset', methods=['POST'])
+@_auth
+def reset_conversation():
+    """New chat: the next message starts without the previous turns."""
+    kind, subject_date = _conversation_key()
+    conn = _get_db()
+    try:
+        store.close_conversations(conn, session.get('user_id'), kind, subject_date)
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
 # --- talking -------------------------------------------------------------------
 
 
