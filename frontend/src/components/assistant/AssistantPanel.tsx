@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bot, CheckCircle2, Pencil, Send, Sparkles, X } from 'lucide-react'
+import {
+  ArrowUp, BedDouble, CalendarCheck, CheckCircle2, Dumbbell, GraduationCap, Loader2, Pencil,
+  Sparkles, SquarePen, UtensilsCrossed, X, type LucideIcon,
+} from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 
 import { api } from '../../api/client'
@@ -12,6 +15,10 @@ import {
 import { useAssistantState } from '../../api/queries'
 import { Button } from '../ui/Button'
 import { cn } from '../../lib/cn'
+import { todayISO, weekdayMonthDay } from '../../lib/date'
+import { usePrefersReducedMotion } from '../../lib/usePrefersReducedMotion'
+import { accentBg, accentText, type Accent } from '../../navigation'
+import './assistant.css'
 import { ProposalCard } from './ProposalCard'
 import { InputCard } from './InputCard'
 
@@ -54,6 +61,34 @@ const TOOL_LABELS: Record<string, string> = {
  *  so sending it as their first turn is honest rather than a puppet string. */
 const CHECKIN_OPENER = "Let's run through today."
 
+/**
+ * Ways to start, on an empty chat. Most put a sentence opener in the composer
+ * rather than sending it: free chat saves what it hears, and a sample meal
+ * sent with one tap would be logged as if it had been eaten.
+ */
+const STARTERS: { icon: LucideIcon; accent: Accent; label: string; text: string; send?: boolean }[] = [
+  { icon: UtensilsCrossed, accent: 'lifestyle', label: 'Log a meal', text: 'For breakfast I had ' },
+  { icon: BedDouble, accent: 'recovery', label: 'Log last night’s sleep', text: 'Last night I slept from ' },
+  { icon: Dumbbell, accent: 'fitness', label: 'Log a workout', text: 'Today I trained ' },
+  { icon: GraduationCap, accent: 'learning', label: 'Log a study session', text: 'I studied ' },
+  { icon: CalendarCheck, accent: 'discipline', label: 'What have I logged today?', text: 'What have I logged today?', send: true },
+]
+
+/** The assistant's mark: the same sparkle the app uses for everything AI-written. */
+function AssistantMark({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'assistant-mark flex shrink-0 items-center justify-center rounded-full text-white',
+        size === 'lg' ? 'size-14' : 'size-7',
+      )}
+    >
+      <Sparkles size={size === 'lg' ? 24 : 14} />
+    </span>
+  )
+}
+
 export function AssistantPanel({
   onClose,
   request,
@@ -72,8 +107,12 @@ export function AssistantPanel({
   const [applied, setApplied] = useState<{ actions: ProposedAction[]; result: string[]; failed: string | null } | null>(null)
   const [savingProposal, setSavingProposal] = useState(false)
 
+  const [historyLoaded, setHistoryLoaded] = useState(false)
+  const reduced = usePrefersReducedMotion()
+  const subjectDate = request.date ?? todayISO()
+
   const scrollRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
   // A proposal left over from a previous visit. Somebody who closed the tab
   // mid-conversation should find their Save button where they left it.
@@ -92,18 +131,73 @@ export function AssistantPanel({
     inputRef.current?.focus()
   }, [])
 
+  // The server resumes a recent chat (and a check-in by date), so show what it
+  // remembers instead of an empty panel that is not really empty.
+  useEffect(() => {
+    const query = new URLSearchParams({ kind: request.kind, date: subjectDate })
+    void api
+      .get<{ messages: Turn[] }>(`/api/assistant/conversation?${query}`)
+      .then((history) => setTurns((current) => (current.length ? current : history.messages)))
+      .catch(() => {})
+      .finally(() => setHistoryLoaded(true))
+  }, [request.kind, subjectDate])
+
   // A check-in starts itself. Somebody who pressed "check in by chat" has
   // already said what they want; making them type "hello" first is friction for
-  // its own sake.
+  // its own sake. Not when one is already under way: that picks up where it was.
   const started = useRef(false)
   useEffect(() => {
-    if (request.kind !== 'today' || started.current) return
+    if (request.kind !== 'today' || started.current || !historyLoaded || turns.length) return
     started.current = true
     void send(CHECKIN_OPENER)
-    // Once, on mount, for a check-in. `send` is recreated every render and
+    // Once, after the history is known. `send` is recreated every render and
     // depending on it would re-fire the opener on each keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [request.kind])
+  }, [request.kind, historyLoaded])
+
+  // The composer grows with what is typed, up to a few lines.
+  useEffect(() => {
+    const box = inputRef.current
+    if (!box) return
+    box.style.height = 'auto'
+    box.style.height = `${Math.min(box.scrollHeight, 144)}px`
+  }, [input])
+
+  async function newChat() {
+    try {
+      await api.post('/api/assistant/conversation/reset', { kind: request.kind, date: subjectDate })
+    } catch {
+      setError('Could not start a new chat. Try again.')
+      return
+    }
+    setTurns([])
+    setInput('')
+    setError(null)
+    setInputCard(null)
+    setApplied(null)
+    if (request.kind === 'today') void send(CHECKIN_OPENER)
+    else inputRef.current?.focus()
+  }
+
+  function startWith(starter: (typeof STARTERS)[number]) {
+    if (starter.send) {
+      void send(starter.text)
+      return
+    }
+    setInput(starter.text)
+    window.requestAnimationFrame(() => {
+      const box = inputRef.current
+      box?.focus()
+      box?.setSelectionRange(starter.text.length, starter.text.length)
+    })
+  }
+
+  function composerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      void send()
+    }
+  }
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -184,6 +278,9 @@ export function AssistantPanel({
     }
   }
 
+  const checkIn = request.kind === 'today'
+  const empty = turns.length === 0 && !proposal && !busy
+
   return (
     <m.aside
       initial={{ x: '100%' }}
@@ -192,128 +289,177 @@ export function AssistantPanel({
       transition={{ type: 'spring', stiffness: 380, damping: 38 }}
       role="dialog"
       aria-label="Assistant"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !(event.target as HTMLElement).closest('[role="listbox"]')) onClose()
+      }}
       className={cn(
-        'material-chrome fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-line',
-        'bg-surface-base sm:max-w-md',
+        'assistant-panel material-chrome fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-line',
+        'bg-surface-base sm:max-w-[420px]',
       )}
     >
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
-        <span className="flex min-w-0 items-center gap-2">
-          <Bot size={18} className="shrink-0 text-brand" aria-hidden />
-          <span className="truncate text-label font-semibold text-ink">
-            {request.kind === 'today' ? 'Daily check-in' : 'Assistant'}
-          </span>
-        </span>
-        <Button variant="ghost" size="sm" icon={X} onClick={onClose} aria-label="Close assistant" />
+      <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3">
+        <AssistantMark />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-label font-semibold text-ink">{checkIn ? 'Daily check-in' : 'Assistant'}</p>
+          <p className="truncate text-caption text-ink-subtle">
+            {checkIn ? `For ${weekdayMonthDay(subjectDate)}` : 'Meals, sleep, training and study, in your words'}
+          </p>
+        </div>
+        {turns.length > 0 && (
+          <Button variant="ghost" size="sm" icon={SquarePen} onClick={() => void newChat()}
+                  disabled={busy} aria-label="New chat" title="New chat" />
+        )}
+        <Button variant="ghost" size="sm" icon={X} onClick={onClose} aria-label="Close assistant" title="Close" />
       </header>
 
-      <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-        {turns.length === 0 && !proposal && request.kind !== 'today' && (
-          <div className="rounded-lg border border-line bg-surface-card p-4">
-            <p className="text-label text-ink">Tell me about your day.</p>
-            <p className="mt-1 text-meta text-ink-subtle">
-              &ldquo;Two eggs and toast for breakfast&rdquo;, &ldquo;slept 11:30 to 6:45&rdquo;,
-              &ldquo;studied ML for an hour&rdquo;. I&rsquo;ll write it up and you decide whether
-              to save it.
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5" aria-live="polite">
+        {empty && !checkIn && historyLoaded && (
+          <div className="assistant-welcome flex flex-col items-center pt-4 text-center">
+            <AssistantMark size="lg" />
+            <h2 className="mt-4 text-section font-semibold text-ink">How was your day?</h2>
+            <p className="mt-1.5 max-w-[300px] text-meta leading-relaxed text-ink-muted">
+              Tell me in your own words. I&rsquo;ll write it up and show you what was added.
             </p>
-          </div>
-        )}
-
-        {turns.map((message, index) => (
-          <div
-            key={index}
-            className={cn(
-              'max-w-[85%] rounded-lg px-3 py-2 text-label',
-              message.role === 'user'
-                ? 'ml-auto bg-brand/15 text-ink'
-                : 'mr-auto bg-surface-card text-ink',
-            )}
-          >
-            {message.text}
-          </div>
-        ))}
-
-        {status && (
-          <p className="flex items-center gap-2 text-meta text-ink-subtle">
-            <Sparkles size={14} className="animate-pulse" aria-hidden />
-            {status}…
-          </p>
-        )}
-
-        {proposal && (
-          <ProposalCard
-            /*
-              Remounted whenever the queued set changes, which resets the
-              editable draft inside.
-
-              ProposalCard seeds that draft with `useState(() => ...)`, and an
-              initialiser runs once - so without this, a check-in that queues
-              sleep on one turn and training on the next kept rendering the
-              first card forever while the server accumulated behind it. The
-              person saves what looks right and loses the rest.
-
-              The cost is that an edit in progress is discarded when a new turn
-              queues something. That is the correct way round: the newest
-              conversation is the better information, and a lost edit is visible
-              where a missing action is not.
-            */
-            key={`${proposal.id}:${proposal.actions.length}`}
-            actions={proposal.actions}
-            saving={savingProposal}
-            error={error}
-            onSave={(actions) => void resolveProposal(true, actions)}
-            onDiscard={() => void resolveProposal(false)}
-          />
-        )}
-
-        {applied && (
-          <section className="mr-auto max-w-[94%] rounded-xl border border-success/35 bg-success/10 p-3">
-            <div className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2 text-label font-semibold text-ink">
-                <CheckCircle2 size={16} className="text-success" aria-hidden /> Changes added
-              </span>
-              <Button size="sm" variant="secondary" icon={Pencil} onClick={() => {
-                setInput(`I need to correct: ${applied.actions.map((action) => action.summary).join('; ')}`)
-                inputRef.current?.focus()
-              }}>
-                Edit
-              </Button>
+            <div className="mt-6 grid w-full gap-2 text-left">
+              {STARTERS.map((starter) => (
+                <button key={starter.label} type="button" onClick={() => startWith(starter)}
+                        className="assistant-starter group flex w-full items-center gap-3 rounded-md border border-line bg-surface-card px-3 py-2.5 text-left">
+                  <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', accentBg[starter.accent], accentText[starter.accent])}>
+                    <starter.icon size={16} aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-label text-ink">{starter.label}</span>
+                    {!starter.send && <span className="block truncate text-caption text-ink-subtle">&ldquo;{starter.text}…&rdquo;</span>}
+                  </span>
+                </button>
+              ))}
             </div>
-            <ul className="mt-2 space-y-1 text-meta text-ink-muted">
-              {applied.actions.map((action, index) => <li key={index}>{action.summary}</li>)}
-            </ul>
-            {applied.failed && <p className="mt-2 text-meta text-danger">Partly added: {applied.failed}</p>}
-          </section>
+          </div>
         )}
 
-        {inputCard && !proposal && (
-          <InputCard card={inputCard} disabled={busy} onSend={(message, autoApply, structured) => void send(message, autoApply, structured)} />
-        )}
+        <div className="space-y-3">
+          {turns.map((message, index) => (
+            <m.div
+              key={index}
+              initial={reduced ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2 }}
+              className={cn('flex items-end gap-2', message.role === 'user' ? 'justify-end' : 'justify-start')}
+            >
+              {message.role === 'assistant' && <AssistantMark />}
+              <div
+                className={cn(
+                  'max-w-[82%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-label leading-relaxed',
+                  message.role === 'user'
+                    ? 'assistant-bubble-user rounded-br-md text-ink'
+                    : 'rounded-bl-md border border-line bg-surface-card text-ink',
+                )}
+              >
+                {message.text}
+              </div>
+            </m.div>
+          ))}
 
-        {error && !proposal && <p className="text-label text-danger">{error}</p>}
+          {status && (
+            <div className="flex items-end gap-2" role="status">
+              <AssistantMark />
+              <div className="flex items-center gap-2.5 rounded-2xl rounded-bl-md border border-line bg-surface-card px-3.5 py-2.5">
+                <span className="assistant-typing" aria-hidden><i /><i /><i /></span>
+                <span className="text-meta text-ink-subtle">{status}…</span>
+              </div>
+            </div>
+          )}
+
+          {proposal && (
+            <ProposalCard
+              /*
+                Remounted whenever the queued set changes, which resets the
+                editable draft inside.
+
+                ProposalCard seeds that draft with `useState(() => ...)`, and an
+                initialiser runs once - so without this, a check-in that queues
+                sleep on one turn and training on the next kept rendering the
+                first card forever while the server accumulated behind it. The
+                person saves what looks right and loses the rest.
+
+                The cost is that an edit in progress is discarded when a new turn
+                queues something. That is the correct way round: the newest
+                conversation is the better information, and a lost edit is visible
+                where a missing action is not.
+              */
+              key={`${proposal.id}:${proposal.actions.length}`}
+              actions={proposal.actions}
+              saving={savingProposal}
+              error={error}
+              onSave={(actions) => void resolveProposal(true, actions)}
+              onDiscard={() => void resolveProposal(false)}
+            />
+          )}
+
+          {applied && (
+            <section className="ml-9 max-w-[88%] rounded-md border border-success/35 bg-success/10 p-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2 text-label font-semibold text-ink">
+                  <CheckCircle2 size={16} className="text-success" aria-hidden /> Changes added
+                </span>
+                <Button size="sm" variant="secondary" icon={Pencil} onClick={() => {
+                  setInput(`I need to correct: ${applied.actions.map((action) => action.summary).join('; ')}`)
+                  inputRef.current?.focus()
+                }}>
+                  Edit
+                </Button>
+              </div>
+              <ul className="mt-2 space-y-1 text-meta text-ink-muted">
+                {applied.actions.map((action, index) => <li key={index}>{action.summary}</li>)}
+              </ul>
+              {applied.failed && <p className="mt-2 text-meta text-danger">Partly added: {applied.failed}</p>}
+            </section>
+          )}
+
+          {inputCard && !proposal && (
+            <InputCard card={inputCard} disabled={busy} onSend={(message, autoApply, structured) => void send(message, autoApply, structured)} />
+          )}
+
+          {error && !proposal && (
+            <p role="alert" className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-meta text-danger">{error}</p>
+          )}
+        </div>
       </div>
 
       <form
-        className="flex shrink-0 items-center gap-2 border-t border-line px-4 py-3"
+        className="shrink-0 border-t border-line px-3 pb-3 pt-3"
         onSubmit={(event) => {
           event.preventDefault()
           void send()
         }}
       >
-        <input
-          ref={inputRef}
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          placeholder="What did you have for lunch?"
-          aria-label="Message the assistant"
-          maxLength={2000}
-          className={cn(
-            'min-w-0 flex-1 rounded-md border border-line bg-surface-card px-3 py-2',
-            'text-label text-ink outline-none transition-colors focus:border-brand',
-          )}
-        />
-        <Button type="submit" variant="primary" size="sm" icon={Send} loading={busy}
-                disabled={!input.trim()} aria-label="Send" />
+        <div className="assistant-composer flex items-end gap-2 rounded-2xl border border-line bg-surface-card py-1.5 pl-3.5 pr-1.5">
+          <textarea
+            ref={inputRef}
+            rows={1}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={composerKey}
+            placeholder={checkIn ? 'Answer, or tell me anything else about today' : 'What did you have for lunch?'}
+            aria-label="Message the assistant"
+            maxLength={2000}
+            className="max-h-36 min-w-0 flex-1 resize-none bg-transparent py-2 text-label leading-relaxed text-ink outline-none placeholder:text-ink-subtle"
+          />
+          <button
+            type="submit"
+            aria-label="Send"
+            title="Send"
+            disabled={!input.trim() || busy}
+            className={cn(
+              'assistant-send flex size-9 shrink-0 items-center justify-center rounded-full',
+              'transition-colors duration-200 ease-apple',
+              input.trim() && !busy ? 'bg-brand text-white hover:bg-brand-hover' : 'bg-surface-overlay text-ink-subtle',
+            )}
+          >
+            {busy ? <Loader2 size={17} className="animate-spin" aria-hidden /> : <ArrowUp size={18} strokeWidth={2.2} aria-hidden />}
+          </button>
+        </div>
+        <p className="mt-1.5 hidden px-1 text-caption text-ink-subtle sm:block">Enter to send · Shift + Enter for a new line</p>
       </form>
     </m.aside>
   )
@@ -341,13 +487,17 @@ export function AssistantLauncher() {
           type="button"
           onClick={() => setRequest({ kind: 'general' })}
           aria-label="Open the assistant"
+          title="Ask the assistant"
           className={cn(
-            'fixed bottom-20 right-4 z-40 flex size-12 items-center justify-center rounded-full lg:bottom-6',
-            'border border-line bg-surface-raised text-brand shadow-lg',
-            'transition-transform duration-200 ease-apple hover:scale-105',
+            'assistant-launcher fixed bottom-20 right-4 z-40 flex h-12 items-center gap-2.5 rounded-full lg:bottom-6 lg:right-6',
+            'border border-line-strong bg-surface-raised/90 p-1.5 backdrop-blur-md lg:pr-4',
+            'transition-[transform,border-color] duration-200 ease-apple hover:-translate-y-0.5 hover:border-brand/50',
           )}
         >
-          <Bot size={22} aria-hidden />
+          <span className="assistant-mark flex size-9 items-center justify-center rounded-full text-white">
+            <Sparkles size={18} aria-hidden />
+          </span>
+          <span className="hidden text-label font-medium text-ink lg:inline">Ask Neural Log</span>
         </button>
       )}
 

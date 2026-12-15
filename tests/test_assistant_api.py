@@ -598,3 +598,56 @@ def test_spend_is_broken_down_by_feature(client, app_module):
     assert payload['estimated'] is True
     assert payload['days'] == 7
     assert {row['feature'] for row in payload['by_feature']} == {'today', 'label'}
+
+
+# --- the conversation on screen -----------------------------------------------
+
+def test_the_panel_can_show_what_the_assistant_remembers(client, monkeypatch):
+    register(client)
+    assert client.get('/api/assistant/conversation').get_json() == {'messages': []}
+    use_fake(monkeypatch, turn(text='Morning! What did you have?'))
+    sse(client.post('/api/assistant/chat', json={'message': 'hello'}))
+
+    messages = client.get('/api/assistant/conversation').get_json()['messages']
+    assert messages == [{'role': 'user', 'text': 'hello'},
+                        {'role': 'assistant', 'text': 'Morning! What did you have?'}]
+    # A check-in is its own conversation, by date.
+    assert client.get('/api/assistant/conversation?kind=today&date=2026-12-15').get_json() == {'messages': []}
+
+
+def test_looking_does_not_open_a_conversation(client, app_module):
+    register(client)
+    client.get('/api/assistant/conversation')
+    client.get('/api/assistant/conversation?kind=today')
+    conn = app_module.get_db_connection()
+    try:
+        assert conn.execute('SELECT COUNT(*) FROM ai_conversations').fetchone()[0] == 0
+    finally:
+        conn.close()
+
+
+def test_new_chat_starts_without_the_previous_turns(client, app_module, monkeypatch):
+    register(client)
+    use_fake(monkeypatch, turn(text='Noted.'), turn(text='Fresh start.'))
+    sse(client.post('/api/assistant/chat', json={'message': 'I had oats'}))
+
+    assert client.post('/api/assistant/conversation/reset', json={'kind': 'general'}).get_json() == {'success': True}
+    assert client.get('/api/assistant/conversation').get_json() == {'messages': []}
+
+    fake = use_fake(monkeypatch, turn(text='Fresh start.'))
+    sse(client.post('/api/assistant/chat', json={'message': 'hi again'}))
+    sent = json.dumps(fake.last_request['input'])
+    assert 'I had oats' not in sent and 'hi again' in sent
+    conn = app_module.get_db_connection()
+    try:
+        # Closed, not deleted.
+        statuses = [row[0] for row in conn.execute('SELECT status FROM ai_conversations ORDER BY id')]
+        assert statuses == ['closed', 'open']
+        assert conn.execute('SELECT COUNT(*) FROM ai_messages').fetchone()[0] == 4
+    finally:
+        conn.close()
+
+
+def test_conversation_endpoints_need_login_and_csrf(client, raw_client):
+    assert client.get('/api/assistant/conversation').status_code == 302
+    assert raw_client.post('/api/assistant/conversation/reset', json={}).status_code in (302, 403)
