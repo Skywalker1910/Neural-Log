@@ -10,22 +10,6 @@ export function toAccent(value: string | null | undefined): Accent {
   return KNOWN_ACCENTS.has(value ?? '') ? (value as Accent) : 'learning'
 }
 
-export function hoursMinutes(minutes: number | null | undefined) {
-  if (!minutes) return '0m'
-  const h = Math.floor(minutes / 60)
-  const mins = Math.round(minutes % 60)
-  return h > 0 ? `${h}h ${mins}m` : `${mins}m`
-}
-
-/** Shorter than hoursMinutes for whole hours: "3h", "3h 20m", "45m". */
-export function duration(minutes: number | null | undefined) {
-  if (!minutes) return '0m'
-  const hours = Math.floor(minutes / 60)
-  const rest = Math.round(minutes % 60)
-  if (!hours) return `${rest}m`
-  return rest ? `${hours}h ${rest}m` : `${hours}h`
-}
-
 export const PACE: Record<StudyPlan['pace'], string> = {
   thorough: 'Thorough',
   crash: 'Crash course',

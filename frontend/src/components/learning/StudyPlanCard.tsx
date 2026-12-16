@@ -10,7 +10,8 @@ import { spring } from '../../lib/motion'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
-import { PACE, duration, planWhen } from './format'
+import { duration } from '../../lib/duration'
+import { PACE, planWhen } from './format'
 
 const KIND: Record<StudyPlanItem['kind'], string> = {
   learn: 'Learn',

@@ -26,7 +26,8 @@ import { LockBadge } from '../components/ui/LockBadge'
 import { SeeAllLink } from '../components/ui/SeeAllLink'
 import { spring } from '../lib/motion'
 
-function hoursMinutes(minutes: number | null | undefined) {
+/** Sleep length with padded minutes, "7h 05m", so the figures line up. */
+function sleepLength(minutes: number | null | undefined) {
   if (!minutes) return '—'
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
 }
@@ -179,7 +180,7 @@ function SleepForm({ date }: { date: string }) {
         </label>
       </div>
 
-      <p className="tabular text-section text-ink">{hoursMinutes(duration)}</p>
+      <p className="tabular text-section text-ink">{sleepLength(duration)}</p>
 
       <Scale1to5
         label="Quality" value={quality} onChange={setQuality}
@@ -258,9 +259,9 @@ export function Lifestyle() {
             <Reveal className="grid grid-cols-2 gap-3">
               <StatCard
                 label="Average sleep"
-                value={hoursMinutes(data.averages.sleep_minutes)}
+                value={sleepLength(data.averages.sleep_minutes)}
                 icon={BedDouble} accent="recovery"
-                hint={`target ${hoursMinutes(data.targets.sleep_minutes)}`}
+                hint={`target ${sleepLength(data.targets.sleep_minutes)}`}
               />
               <StatCard
                 label="Schedule"

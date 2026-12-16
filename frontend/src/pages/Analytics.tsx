@@ -16,6 +16,7 @@ import { Reveal, RevealGroup } from '../components/ui/Reveal'
 import { SkeletonGrid } from '../components/ui/Skeleton'
 import { cn } from '../lib/cn'
 import { shortDate } from '../lib/date'
+import { duration } from '../lib/duration'
 
 const PERIODS: { value: AnalyticsPeriod; label: string }[] = [
   { value: '7', label: '7 days' },
@@ -34,11 +35,7 @@ const PERIODS: { value: AnalyticsPeriod; label: string }[] = [
  */
 function format(metric: AnalyticsMetric, raw: number | null): string {
   if (raw === null) return '—'
-  if (metric.key === 'sleep_minutes' || metric.key === 'study_minutes') {
-    const hours = Math.floor(raw / 60)
-    const minutes = Math.round(raw % 60)
-    return hours ? `${hours}h ${minutes ? `${minutes}m` : ''}`.trim() : `${minutes}m`
-  }
+  if (metric.key === 'sleep_minutes' || metric.key === 'study_minutes') return duration(raw)
   return raw.toLocaleString(undefined, { maximumFractionDigits: 1 }) + metric.unit
 }
 
