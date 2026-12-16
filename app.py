@@ -1147,7 +1147,6 @@ border-radius:6px}a{color:#2997ff}</style></head><body>
 <a href="http://localhost:5173/">localhost:5173</a></p>
 <p>Or build it once so Flask can serve it from here:</p>
 <p><code>cd frontend &amp;&amp; npm run build</code></p>
-<p><a href="/classic">Back to the classic dashboard</a></p>
 </body></html>"""
 
 # Prefixes Flask owns. Werkzeug already prefers a specific rule over the
