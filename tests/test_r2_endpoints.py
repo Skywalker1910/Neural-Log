@@ -28,15 +28,7 @@ def _submit(client, day, items, strong=True):
             responses[item['name']] = 'Yes' if (strong or index % 3 == 0) else 'No'
         elif item['type'] == 'rating':
             responses[item['name']] = '4'
-    return client.post('/api/activities', json={
-        'date': day, 'activity_name': 'Daily Checklist', 'description': '',
-        'duration': 0, 'progress_score': 8, 'notes': '',
-        'checklist_data': {
-            'date': day, 'checklist': {}, 'custom_responses': responses,
-            'selected_path_id': 'batman-path', 'selected_path_name': 'Batman Path',
-            'completion_percent': 100, 'notes': '',
-        },
-    })
+    return client.put(f'/api/days/{day}', json={'responses': responses, 'notes': ''})
 
 
 @pytest.fixture()

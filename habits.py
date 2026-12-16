@@ -8,8 +8,8 @@ payload `load_user_paths()` used to build from JSON:
     {'paths': [{'id', 'name', 'is_default', 'checklist_items': [...]}],
      'selected_path_id': ...}
 
-Twelve call sites across app.py, the Jinja templates, static/js/app.js and the
-SPA's Today page consume that shape. Changing the storage underneath without
+When this moved into SQL, twelve call sites across app.py, the (since retired)
+classic dashboard and the SPA's Today page consumed that shape. Changing the storage underneath without
 changing the shape is what lets the daily checklist - the one feature that is
 actually used every day - keep working while it moves into SQL.
 
@@ -107,10 +107,10 @@ def load_survey(conn, user_id):
 def load_paths(conn, user_id):
     """Compatibility view: the survey, wrapped in the shape Paths used to have.
 
-    The Jinja app, static/js/app.js and the SPA's Today page all read
-    `{paths: [...], selected_path_id}`. Rewriting three clients to drop a concept
-    they only ever used to find "the list of questions" would be a lot of churn
-    for no behaviour change, so they keep getting a list - of one.
+    The SPA's Today page and Pulse's check-in read
+    `{paths: [...], selected_path_id}`. Rewriting them to drop a concept they
+    only ever used to find "the list of questions" would be churn for no
+    behaviour change, so they keep getting a list - of one.
 
     Returns None when there are no questions at all, which now only happens if
     the core set were deleted outright. Callers treat that as "seed something".

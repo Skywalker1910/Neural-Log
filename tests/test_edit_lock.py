@@ -58,14 +58,6 @@ def test_a_check_in_older_than_a_week_cannot_be_saved(user):
     assert _locked(user.put(f'/api/days/{OLD}', json={'responses': {}}))
 
 
-def test_the_legacy_activity_endpoints_respect_the_lock(user, app_module):
-    payload = {'date': OLD, 'activity_name': 'Reading', 'description': ''}
-    assert _locked(user.post('/api/activities', json=payload))
-    old_id = _insert(app_module, 'INSERT INTO activities (user_id, date, activity_name) VALUES (1, ?, ?)',
-                     (OLD, 'Reading'))
-    assert _locked(user.delete(f'/api/activities/{old_id}'))
-
-
 def test_workouts_lock_on_create_edit_and_delete(user, app_module):
     assert _locked(user.post('/api/workouts', json={'date': OLD, 'name': 'Push'}))
     assert user.post('/api/workouts', json={'date': RECENT, 'name': 'Push'}).status_code == 201

@@ -518,13 +518,10 @@ def propose_study(ctx, date=None, topic='', duration_minutes=0):
 # `propose_checkin` is deliberately absent.
 #
 # Answering the daily check-in has to go through the same path the Today page
-# uses - `save_day()` in app.py, which writes the activity row, the daily_log
-# row, and runs `score_checklist_day()`. Its own docstring says a day logged
-# there must be indistinguishable from one logged by the legacy wizard, and a
-# second implementation here would be exactly the drift it warns about.
-#
-# So the check-in waits for the phase that extracts that function properly,
-# which is also the phase that needs it: the guided Today conversation.
+# uses - `record_checklist_day()` in app.py, which writes the activity row, the
+# daily_log row, and runs `score_checklist_day()`. A second implementation here
+# would be exactly the drift that function exists to prevent, so the guided
+# check-in calls it, through the `record_checklist` this context is handed.
 
 # --- applying -----------------------------------------------------------------
 

@@ -31,27 +31,18 @@ def _answer_all(path, all_yes=True):
     return responses
 
 
-def _submit_checklist(client, date, path, all_yes=True, completion_percent=100):
-    return client.post(
-        "/api/activities",
-        json={
-            "date": date,
-            "activity_name": "Daily Checklist",
-            "description": "test day",
-            "duration": 0,
-            "progress_score": 10,
-            "notes": "",
-            "checklist_data": {
-                "date": date,
-                "checklist": {},
-                "custom_responses": _answer_all(path, all_yes=all_yes),
-                "selected_path_id": path["id"],
-                "selected_path_name": path["name"],
-                "completion_percent": completion_percent,
-                "notes": "",
-            },
-        },
-    )
+def _submit_checklist(client, date, path, all_yes=True, completion_percent=None):
+    """Log a day through PUT /api/days. `completion_percent` is a client claim
+    the server must ignore; tests pass one to prove it does."""
+    body = {
+        "responses": _answer_all(path, all_yes=all_yes),
+        "path_id": path["id"],
+        "path_name": path["name"],
+        "notes": "",
+    }
+    if completion_percent is not None:
+        body["completion_percent"] = completion_percent
+    return client.put(f"/api/days/{date}", json=body)
 
 
 def test_calculate_daily_xp_weights_completed_items_and_skips_rating(app_module):
@@ -84,7 +75,7 @@ def test_daily_checklist_awards_weighted_xp_and_first_day_badges(client, app_mod
 
     today = datetime.now().strftime("%Y-%m-%d")
     resp = _submit_checklist(client, today, survey)
-    assert resp.status_code == 201
+    assert resp.status_code == 200
 
     newly_earned = {b["code"] for b in resp.get_json()["newly_earned_badges"]}
     assert "first-log" in newly_earned

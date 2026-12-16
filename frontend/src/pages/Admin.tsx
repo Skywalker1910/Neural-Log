@@ -688,7 +688,7 @@ export function Admin() {
                     ? `${data.accounts.total - data.accounts.synthetic} real · ${data.accounts.synthetic} synthetic`
                     : `${data.accounts.active} active`} />
                   <StatCard label="Active this week" value={data.accounts.active_this_week} icon={UserCheck} accent="lifestyle" hint="Logged a daily check-in" />
-                  <StatCard label="Logged days" value={data.logging.days.toLocaleString()} icon={Activity} accent="discipline" hint={`${data.logging.activities.toLocaleString()} classic entries`} />
+                  <StatCard label="Logged days" value={data.logging.days.toLocaleString()} icon={Activity} accent="discipline" hint={`${data.logging.activities.toLocaleString()} check-in rows`} />
                   <StatCard label="Active admins" value={data.accounts.admins} icon={ShieldCheck} accent="brand" hint="At least one is always protected" />
                 </div>
               </Reveal>

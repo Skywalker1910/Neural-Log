@@ -1,21 +1,17 @@
 /**
- * Attach the CSRF token to every write the classic app makes.
+ * Attach the CSRF token to every write the server-rendered pages make.
  *
- * The server now rejects any POST/PUT/PATCH/DELETE that does not echo the
- * `csrf_token` cookie back in an `X-CSRF-Token` header. The classic dashboard
- * makes those writes through about twenty hand-rolled `fetch()` calls scattered
- * across 1,600 lines of app.js, and threading a header through all of them means
- * twenty chances to miss one - where "missed one" shows up as a feature that
- * silently stopped working.
- *
- * So it is done once, here, by wrapping `fetch` itself. The wrapper is
+ * The server rejects any POST/PUT/PATCH/DELETE that does not echo the
+ * `csrf_token` cookie back in an `X-CSRF-Token` header. The sign-in page posts
+ * with `fetch()`, and rather than thread a header through each call (and miss
+ * one later), it is done once, here, by wrapping `fetch` itself. The wrapper is
  * deliberately conservative: it only touches same-origin requests, only
  * state-changing methods, and never overwrites a header the caller set. Anything
  * it does not understand it passes straight through.
  *
  * The SPA does not load this. It has one `request()` function and sets the
  * header there, which is the better arrangement and the reason this file exists
- * only for the older half of the app.
+ * only for the Jinja pages.
  */
 (function () {
     'use strict';

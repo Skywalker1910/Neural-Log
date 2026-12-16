@@ -16,12 +16,11 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': { target: FLASK, changeOrigin: false },
-      // Achievement/attribute artwork still lives on the Flask side.
+      // The sign-in page's csrf.js is served by Flask.
       '/static': { target: FLASK, changeOrigin: false },
       '/login': { target: FLASK, changeOrigin: false },
       '/logout': { target: FLASK, changeOrigin: false },
       '/register': { target: FLASK, changeOrigin: false },
-      '/classic': { target: FLASK, changeOrigin: false },
       '/admin': { target: FLASK, changeOrigin: false },
     },
   },

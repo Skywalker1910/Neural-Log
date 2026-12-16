@@ -95,8 +95,9 @@ def _resolve_user_id(conn, username):
 def load_user_paths(user_row, conn=None):
     """The user's paths, in the shape every caller has always received.
 
-    Storage moved into SQL in R6; the payload did not change, which is what keeps
-    the Jinja app, static/js/app.js and the SPA's Today page working untouched.
+    Storage moved into SQL in R6; the payload did not change, which is what kept
+    every client working untouched. Today, the SPA's Today page and Pulse's
+    check-in read it.
 
     Since migration 011 there is exactly one path in it, synthesised from the
     shared daily survey plus that person's own questions. Four hero Paths became
@@ -431,10 +432,10 @@ def _extract_self_rating(checklist_items, custom_responses):
 def compute_completion_percent(checklist_items, custom_responses):
     """Weight-based completion for one day, computed server-side.
 
-    The client sends its own completion_percent, but it counts *answered*
-    items rather than *completed* ones (static/js/app.js), and the wizard
-    refuses to advance without an answer - so it reports 100 even for a day
-    answered entirely "No". Scoring and badges must not trust it.
+    The retired classic wizard sent its own completion_percent, but it counted
+    *answered* items rather than *completed* ones and refused to advance without
+    an answer - so it reported 100 even for a day answered entirely "No".
+    Scoring and badges never trust a client's figure.
 
     Rating items are excluded, matching calculate_daily_xp.
     """
@@ -869,9 +870,9 @@ def logout():
     rule CSRF protection exists to enforce: a request the user did not make
     should not change their state.
 
-    GET now renders a confirmation instead of a redirect, so the links in the
-    classic app and any old bookmark still lead somewhere sensible rather than
-    404ing. The SPA posts directly and never sees it.
+    GET now renders a confirmation instead of a redirect, so an old bookmark
+    still leads somewhere sensible rather than 404ing. The SPA posts directly
+    and never sees it.
     """
     if request.method == 'GET':
         return render_template('logout.html')
@@ -912,9 +913,8 @@ def current_user():
 def update_privacy():
     """Whether this account appears on the leaderboard.
 
-    Its own endpoint rather than a field on the profile update, because that one
-    renames the account and rewrites path selections - a toggle should not be
-    able to fail because a username is taken.
+    Its own endpoint, so a privacy toggle can never fail for a reason that has
+    nothing to do with privacy.
     """
     data = request.json or {}
     opt_out = 1 if data.get('leaderboard_opt_out') else 0
@@ -928,80 +928,6 @@ def update_privacy():
     conn.close()
 
     return jsonify({'success': True, 'leaderboard_opt_out': bool(opt_out)})
-
-@app.route('/api/user/profile', methods=['PUT'])
-@login_required
-def update_user_profile():
-    """Update current user's profile settings"""
-    user_id = session.get('user_id')
-    data = request.json or {}
-
-    new_username = (data.get('username') or '').strip()
-    selected_path_id = (data.get('selected_path') or '').strip()
-
-    if not new_username:
-        return jsonify({'success': False, 'message': 'Username is required'}), 400
-
-    conn = get_db_connection()
-    current_user_row = conn.execute('SELECT username, selected_path, custom_path_items FROM users WHERE id = ?', (user_id,)).fetchone()
-
-    if not current_user_row:
-        conn.close()
-        return jsonify({'success': False, 'message': 'User not found'}), 404
-
-    old_username = current_user_row['username']
-
-    # Ensure username uniqueness (excluding current user)
-    existing_user = conn.execute(
-        'SELECT id FROM users WHERE username = ? AND id != ?',
-        (new_username, user_id)
-    ).fetchone()
-    if existing_user:
-        conn.close()
-        return jsonify({'success': False, 'message': 'Username already exists'}), 400
-
-    paths_payload = load_user_paths(current_user_row, conn)
-    if selected_path_id and not any(path['id'] == selected_path_id for path in paths_payload['paths']):
-        conn.close()
-        return jsonify({'success': False, 'message': 'Invalid path selection'}), 400
-
-    if selected_path_id:
-        paths_payload['selected_path_id'] = selected_path_id
-
-    selected_path = get_selected_path(paths_payload)
-    selected_path_name = selected_path['name'] if selected_path else 'Batman Path'
-
-    conn.execute(
-        'UPDATE users SET username = ?, selected_path = ? WHERE id = ?',
-        (new_username, selected_path_name, user_id)
-    )
-    conn.commit()
-    conn.close()
-
-    # Keep session in sync with updated username
-    session['username'] = new_username
-
-    # Rename checklist artifact file if username changed
-    if old_username != new_username:
-        old_file = get_checklist_file_path(old_username)
-        new_file = get_checklist_file_path(new_username)
-        if old_file.exists() and not new_file.exists():
-            old_file.rename(new_file)
-
-        old_paths_file = get_user_paths_file_path(old_username)
-        new_paths_file = get_user_paths_file_path(new_username)
-        if old_paths_file.exists() and not new_paths_file.exists():
-            old_paths_file.rename(new_paths_file)
-
-    # Nothing to rewrite. Questions live in SQL keyed by user id, not by name,
-    # so a rename no longer touches them.
-
-    return jsonify({
-        'success': True,
-        'username': new_username,
-        'selected_path': selected_path_name,
-        'selected_path_id': paths_payload.get('selected_path_id')
-    })
 
 @app.route('/api/checklist-items', methods=['GET', 'PUT'])
 @login_required
@@ -1036,10 +962,9 @@ def checklist_items():
 # ---------------------------------------------------------------------------
 # Paths, retired.
 #
-# GET survives as a read-only compatibility view - the Jinja app,
-# static/js/app.js and the SPA's Today page all read
-# `{paths: [...], selected_path_id}`, and all three only ever used it to find the
-# list of questions. It now returns exactly one path: the shared daily survey.
+# GET survives as a read-only compatibility view - the SPA's Today page reads
+# `{paths: [...], selected_path_id}`, and only ever used it to find the list of
+# questions. It now returns exactly one path: the shared daily survey.
 #
 # The write half is gone. Creating, renaming, deleting and selecting a Path are
 # all operations on a concept that no longer exists, and answering them with a
@@ -1087,7 +1012,6 @@ def paths_write_retired(path_id=None):
     return jsonify(PATHS_RETIRED), 410
 
 
-
 @app.route('/api/user/reset-password', methods=['POST'])
 @login_required
 def reset_current_user_password():
@@ -1130,10 +1054,9 @@ def reset_current_user_password():
 # only way to see it was to type the URL. The redesign was invisible to the
 # person it was built for.
 #
-# So / is the SPA, and the classic dashboard keeps its own address at /classic
-# until the last few features that only exist there (notably Excel export) are
-# ported. /app still resolves, because it is in the browser history of everyone
-# who has been testing.
+# So / is the SPA. The classic dashboard that used to live at /classic has been
+# retired; that address and /app both redirect to /, because they are in the
+# browser history of everyone who has been using the app.
 # ---------------------------------------------------------------------------
 
 SPA_NOT_BUILT_HTML = """<!doctype html>
@@ -1154,7 +1077,7 @@ border-radius:6px}a{color:#2997ff}</style></head><body>
 # GET /api/typo would hand back the SPA shell with a 200, and a fetch() would
 # fail somewhere far away trying to parse HTML as JSON.
 SERVER_PREFIXES = ('api/', 'static/', 'assets/', 'login', 'logout', 'register',
-                   'admin', 'classic', 'healthz')
+                   'admin', 'healthz')
 
 
 @app.route('/healthz')
@@ -1238,19 +1161,23 @@ def spa_legacy_redirect(subpath=''):
     return redirect('/' + subpath)
 
 
-@app.route('/classic')
-@login_required
-def classic():
-    """The original Jinja dashboard, kept for Excel export and legacy insights."""
-    return render_template('index.html')
+@app.route('/classic', strict_slashes=False)
+@app.route('/classic/<path:_subpath>')
+def classic_retired(_subpath=''):
+    """The classic Jinja dashboard was retired in favour of the SPA.
+
+    Everything it did has a home there (Excel export is in Settings), so an old
+    bookmark lands on Home rather than on a 404.
+    """
+    return redirect('/')
 
 
 def score_checklist_day(conn, user_id, date, checklist_payload, activity_id=None):
     """Score one logged day: XP, badges, the daily log, and the attribute series.
 
-    Shared by the legacy wizard's POST /api/activities and the SPA's
-    PUT /api/days/<date>, because a day logged from one must score exactly the
-    same as the same day logged from the other.
+    Called by record_checklist_day(), which both the SPA's PUT /api/days/<date>
+    and Pulse's check-in go through, so a day scores the same whichever way it
+    was logged.
 
     Returns (newly_earned_badges, completion_percent).
     """
@@ -1268,10 +1195,9 @@ def score_checklist_day(conn, user_id, date, checklist_payload, activity_id=None
     checklist_items = used_path.get('checklist_items', [])
     custom_responses = checklist_payload.get('custom_responses', {}) or {}
 
-    # Deliberately ignores any completion_percent in the payload: the legacy
-    # client reports answered/total, which is ~always 100 because the wizard
-    # forces an answer to every step. Badges keyed off completion (perfect-day)
-    # need completed/total, weighted, computed here.
+    # Computed here rather than trusted from a client: badges keyed off
+    # completion (perfect-day) need completed/total, weighted, and the retired
+    # classic wizard reported answered/total, which was almost always 100.
     completion_percent = compute_completion_percent(checklist_items, custom_responses)
 
     newly_earned = award_daily_xp(
@@ -1308,78 +1234,6 @@ def score_checklist_day(conn, user_id, date, checklist_payload, activity_id=None
     ]
     return badges, completion_percent
 
-
-@app.route('/api/activities', methods=['GET', 'POST'])
-@login_required
-def activities():
-    """Handle GET and POST requests for activities"""
-    user_id = session.get('user_id')
-    conn = get_db_connection()
-    
-    if request.method == 'POST':
-        data = request.json
-        locked = locks.locked_response(data.get('date'))
-        if locked:
-            conn.close()
-            return locked
-        cursor = conn.cursor()
-        cursor.execute('''
-            INSERT INTO activities (user_id, date, activity_name, description, duration, progress_score, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        ''', (
-            user_id,
-            data['date'],
-            data['activity_name'],
-            data.get('description', ''),
-            data.get('duration', 0),
-            data.get('progress_score', 0),
-            data.get('notes', '')
-        ))
-        conn.commit()
-        activity_id = cursor.lastrowid
-
-        newly_earned_badges = []
-        if data.get('activity_name') == 'Daily Checklist':
-            checklist_payload = data.get('checklist_data') if isinstance(data.get('checklist_data'), dict) else {
-                'date': data.get('date'),
-                'description': data.get('description', ''),
-                'notes': data.get('notes', ''),
-                'progress_score': data.get('progress_score', 0)
-            }
-            save_checklist_to_file(user_id, session.get('username', f'user_{user_id}'), activity_id, checklist_payload)
-
-            newly_earned_badges, _ = score_checklist_day(
-                conn, user_id, data.get('date'), checklist_payload, activity_id
-            )
-
-        conn.close()
-        return jsonify({'success': True, 'id': activity_id, 'newly_earned_badges': newly_earned_badges}), 201
-    
-    # GET request - only return activities for current user
-    activities = conn.execute(
-        'SELECT * FROM activities WHERE user_id = ? ORDER BY date DESC',
-        (user_id,)
-    ).fetchall()
-    conn.close()
-    
-    return jsonify([dict(row) for row in activities])
-
-@app.route('/api/activities/<int:activity_id>', methods=['DELETE'])
-@login_required
-def delete_activity(activity_id):
-    """Delete a specific activity"""
-    user_id = session.get('user_id')
-    conn = get_db_connection()
-    row = conn.execute('SELECT date FROM activities WHERE id = ? AND user_id = ?',
-                       (activity_id, user_id)).fetchone()
-    locked = locks.locked_response(row['date']) if row else None
-    if locked:
-        conn.close()
-        return locked
-    conn.execute('DELETE FROM activities WHERE id = ? AND user_id = ?', (activity_id, user_id))
-    conn.commit()
-    conn.close()
-    return jsonify({'success': True})
 
 @app.route('/api/stats')
 @login_required
@@ -1587,13 +1441,10 @@ def day_detail(date):
 def save_day(date):
     """Log or re-log one day from the SPA.
 
-    The legacy wizard posts to /api/activities and APPENDS a row every time,
-    which is why `activities` accumulates duplicates for a re-submitted day.
-    This updates in place instead - one checklist row per date - so editing
-    today corrects the record rather than logging it twice.
-
-    Scoring goes through the same score_checklist_day() the wizard uses, so a
-    day logged here is indistinguishable from one logged there.
+    The retired classic wizard appended an `activities` row on every submit,
+    which is why older accounts hold duplicates for a re-submitted day. This
+    updates in place instead - one checklist row per date - so editing today
+    corrects the record rather than logging it twice.
     """
     user_id = session.get('user_id')
     username = session.get('username', f'user_{user_id}')
@@ -1637,10 +1488,10 @@ def record_checklist_day(conn, user_id, username, date, responses, *,
     """Write one day's checklist and score it. The only path that does this.
 
     Extracted from save_day() so the assistant can answer the check-in through
-    exactly the same code. That matters more than the deduplication: save_day's
-    own docstring says a day logged there must be indistinguishable from one
-    logged by the legacy wizard, and a second implementation behind a chat
-    window is precisely the drift it warns about - one that writes the
+    exactly the same code. That matters more than the deduplication: a day
+    logged in chat must be indistinguishable from one logged on Today, and a
+    second implementation behind a chat window is precisely the drift that
+    breaks it - one that writes the
     daily_log row but forgets the activity row, or scores without the audit
     trail, and shows up weeks later as a streak that is wrong by a day.
 
@@ -1658,8 +1509,8 @@ def record_checklist_day(conn, user_id, username, date, responses, *,
 
     answered = sum(1 for value in responses.values() if str(value).strip())
     description = f'{answered} of {len(responses)} answered'
-    # Mirrors the legacy client, which sends the 1-5 self-rating doubled. Kept
-    # identical so /api/stats keeps meaning one thing across both writers.
+    # Mirrors the retired classic client, which sent the 1-5 self-rating
+    # doubled. Kept so /api/stats means the same thing for old and new rows.
     progress_score = int(self_rating) * 2 if str(self_rating or '').strip().isdigit() else 0
 
     existing = conn.execute(
@@ -1836,54 +1687,6 @@ def leaderboard(scope):
         # wonder why they are not on a board they are looking at.
         'viewer_hidden': bool(opted_out['leaderboard_opt_out']) if opted_out else False,
     })
-
-@app.route('/api/milestones/<int:days>')
-@login_required
-def get_milestone(days):
-    """Get milestone insights for specific day count"""
-    if days not in [10, 25, 45, 70, 100]:
-        return jsonify({'error': 'Invalid milestone day'}), 400
-    
-    user_id = session.get('user_id')
-    conn = get_db_connection()
-    
-    # Get all activities up to this milestone for current user
-    activities = conn.execute('''
-        SELECT * FROM activities WHERE user_id = ? ORDER BY date
-    ''', (user_id,)).fetchall()
-    
-    # Calculate insights
-    total_activities = len(activities)
-    avg_score = sum(a['progress_score'] for a in activities if a['progress_score']) / max(total_activities, 1)
-    unique_activity_types = len(set(a['activity_name'] for a in activities))
-    total_duration = sum(a['duration'] for a in activities if a['duration'])
-    
-    # Get activity distribution
-    activity_counts = {}
-    for activity in activities:
-        name = activity['activity_name']
-        activity_counts[name] = activity_counts.get(name, 0) + 1
-    
-    insights = {
-        'milestone_day': days,
-        'total_activities': total_activities,
-        'avg_progress_score': round(avg_score, 2),
-        'unique_activity_types': unique_activity_types,
-        'total_duration_hours': round(total_duration / 60, 2),
-        'activity_distribution': activity_counts,
-        'activities': [dict(row) for row in activities]
-    }
-    
-    # Save milestone
-    cursor = conn.cursor()
-    cursor.execute('''
-        INSERT INTO milestones (user_id, milestone_day, insights)
-        VALUES (?, ?, ?)
-    ''', (user_id, days, json.dumps(insights)))
-    conn.commit()
-    conn.close()
-    
-    return jsonify(insights)
 
 @app.route('/api/export/excel')
 @login_required
@@ -2144,18 +1947,6 @@ def reset_user_password(user_id):
     conn.close()
 
     return jsonify({'success': True})
-
-@app.route('/api/admin/users/<int:user_id>/activities')
-@admin_required
-def get_user_activities(user_id):
-    """Get all activities for a specific user (admin only)"""
-    conn = get_db_connection()
-    activities = conn.execute('''
-        SELECT * FROM activities WHERE user_id = ? ORDER BY date DESC
-    ''', (user_id,)).fetchall()
-    conn.close()
-    
-    return jsonify([dict(row) for row in activities])
 
 # A daily timer is only reassuring if somebody would notice it stopping, and
 # nobody runs `systemctl status` on a Tuesday. scripts/backup.sh drops its

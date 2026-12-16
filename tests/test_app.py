@@ -46,84 +46,38 @@ def test_current_user_reports_the_account_after_registration(client):
     assert data["selected_path"] == "Daily survey"
 
 
-def test_activity_create_list_delete_roundtrip(client):
+def test_a_logged_day_is_appended_to_the_audit_trail(client, app_module):
+    """Every check-in is also appended to the per-user JSONL file - an
+    append-only audit trail of submissions, corrections included. daily_log
+    holds the current truth; this keeps the history."""
     register(client)
 
-    created = client.post(
-        "/api/activities",
-        json={
-            "date": "2026-01-01",
-            "activity_name": "Exercise",
-            "description": "Ran 5k",
-            "duration": 30,
-            "progress_score": 8,
-            "notes": "Felt great",
-        },
+    resp = client.put(
+        "/api/days/2026-01-01",
+        json={"responses": {"Did you work out today?": "Yes"}, "notes": ""},
     )
-    assert created.status_code == 201
-    activity_id = created.get_json()["id"]
-
-    listed = client.get("/api/activities").get_json()
-    assert any(a["id"] == activity_id for a in listed)
-
-    deleted = client.delete(f"/api/activities/{activity_id}")
-    assert deleted.status_code == 200
-
-    listed_after = client.get("/api/activities").get_json()
-    assert all(a["id"] != activity_id for a in listed_after)
-
-
-def test_daily_checklist_submission_persists_completion_percent(client, app_module):
-    """Regression test: mirrors the exact payload static/js/app.js posts from
-    handleDailyChecklistSubmit(), including `completion_percent` - the field
-    that used to throw a ReferenceError client-side before it was computed
-    locally (see docs/CHANGELOG.md)."""
-    register(client)
-
-    resp = client.post(
-        "/api/activities",
-        json={
-            "date": "2026-01-01",
-            "activity_name": "Daily Checklist",
-            "description": "1/2 completed",
-            "duration": 0,
-            "progress_score": 6,
-            "notes": "",
-            "checklist_data": {
-                "date": "2026-01-01",
-                "checklist": {"custom_0": "Yes"},
-                "custom_responses": {"Did you work out today?": "Yes"},
-                "selected_path_id": "batman-path",
-                "selected_path_name": "Batman Path",
-                "completion_percent": 50,
-                "notes": "",
-            },
-        },
-    )
-    assert resp.status_code == 201
+    assert resp.status_code == 200
 
     checklist_file = app_module.get_checklist_file_path("alice")
     assert checklist_file.exists()
     saved_line = checklist_file.read_text(encoding="utf-8").strip().splitlines()[-1]
-    assert '"completion_percent": 50' in saved_line
+    assert '"Did you work out today?": "Yes"' in saved_line
 
 
-def test_classic_page_renders_for_logged_in_user(client):
-    """Catches template errors in index.html (Jinja syntax, broken tags, etc.).
-
-    R8 moved this off / - the SPA is the app now - but the classic dashboard is
-    still the only home of the Excel export, so it keeps its own address and
-    keeps being checked."""
+def test_the_retired_classic_address_redirects_home(client):
+    """The classic Jinja dashboard was retired. Old bookmarks land on the SPA
+    rather than on a 404."""
     register(client)
-    resp = client.get("/classic")
-    assert resp.status_code == 200
-    assert b"checklistWizard" in resp.data
+    for url in ("/classic", "/classic/", "/classic/anything"):
+        resp = client.get(url)
+        assert resp.status_code == 302, url
+        assert resp.headers["Location"].endswith("/"), url
 
 
 def test_paths_endpoint_returns_the_one_shared_survey(client):
     """Four hero Paths became one shared survey. The endpoint keeps its shape
-    because the Jinja app, static/js/app.js and the SPA all read it, and all
-    three only ever used it to find the list of questions."""
+    because the SPA's Today page reads it, and only ever used it to find the
+    list of questions."""
     register(client)
     resp = client.get("/api/paths")
     assert resp.status_code == 200
