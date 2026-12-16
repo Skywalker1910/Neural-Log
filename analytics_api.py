@@ -31,6 +31,7 @@ UI renders the aggregate it is told rather than guessing from the unit.
 from datetime import date as _date, datetime, timedelta
 
 from flask import Blueprint, jsonify, request, session
+from api_support import deferred
 
 analytics_bp = Blueprint('analytics', __name__)
 
@@ -45,11 +46,7 @@ def init_analytics(app, get_db_connection, login_required):
     app.register_blueprint(analytics_bp)
 
 
-def _auth(view):
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
 # --- periods ----------------------------------------------------------------

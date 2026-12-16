@@ -13,6 +13,7 @@ from flask import Blueprint, jsonify, request, session
 import locks
 from assistant import actions as action_log
 from scoring.units import VOLUME_KG_SQL, normalise_unit, volume_kg_sql, weight_kg_sql
+from api_support import deferred
 
 training = Blueprint('training', __name__)
 
@@ -31,12 +32,7 @@ def init_training(app, get_db_connection, login_required, recompute):
     app.register_blueprint(training)
 
 
-def _auth(view):
-    """Defers to the app's login_required, which is injected after import."""
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
 def _json_list(value):

@@ -12,6 +12,7 @@ import locks
 from assistant import actions as action_log
 from scoring import producers
 from scoring.config import DEFAULT_CONFIG
+from api_support import deferred, owns as _owns
 
 learning_bp = Blueprint('learning', __name__)
 
@@ -28,11 +29,7 @@ def init_learning(app, get_db_connection, login_required, recompute):
     app.register_blueprint(learning_bp)
 
 
-def _auth(view):
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
 def _duration_from_clock(started_at, ended_at):
@@ -42,15 +39,6 @@ def _duration_from_clock(started_at, ended_at):
     if start is None or end is None:
         return None
     return (end - start) % 1440 or None
-
-
-def _owns(conn, table, row_id, user_id):
-    if not row_id:
-        return True  # nothing referenced is fine; unfiled topics are allowed
-    row = conn.execute(
-        f'SELECT 1 FROM {table} WHERE id = ? AND user_id = ?', (row_id, user_id)
-    ).fetchone()
-    return row is not None
 
 
 # --- areas and topics -------------------------------------------------------

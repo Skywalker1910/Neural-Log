@@ -13,6 +13,7 @@ from datetime import date as _date, timedelta as _timedelta
 
 from flask import Blueprint, jsonify, request, session
 from assistant import actions as action_log
+from api_support import deferred, owns as _owned
 
 goals_bp = Blueprint('goals', __name__)
 
@@ -30,19 +31,7 @@ def init_goals(app, get_db_connection, login_required):
     app.register_blueprint(goals_bp)
 
 
-def _auth(view):
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
-
-
-def _owned(conn, table, row_id, user_id):
-    if not row_id:
-        return True
-    return conn.execute(
-        f'SELECT 1 FROM {table} WHERE id = ? AND user_id = ?', (row_id, user_id)
-    ).fetchone() is not None
+_auth = deferred(lambda: _login_required)
 
 
 def _linkable_habit(conn, habit_id, user_id):

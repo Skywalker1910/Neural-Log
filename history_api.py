@@ -16,6 +16,7 @@ from datetime import date as _date
 from flask import Blueprint, jsonify, request, session
 
 import locks
+from api_support import deferred
 
 history_bp = Blueprint('history', __name__)
 
@@ -33,11 +34,7 @@ def init_history(app, get_db_connection, login_required):
     app.register_blueprint(history_bp)
 
 
-def _auth(view):
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
 def _minutes(value):

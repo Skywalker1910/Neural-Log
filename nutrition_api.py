@@ -16,6 +16,7 @@ from assistant import actions as action_log
 import scoring
 from scoring import nutrition as nut
 from scoring.units import normalise_unit
+from api_support import deferred
 
 nutrition_bp = Blueprint('nutrition', __name__)
 
@@ -32,11 +33,7 @@ def init_nutrition(app, get_db_connection, login_required, recompute):
     app.register_blueprint(nutrition_bp)
 
 
-def _auth(view):
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
 def _slugify(name, prefix=''):

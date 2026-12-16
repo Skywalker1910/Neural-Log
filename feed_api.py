@@ -6,6 +6,7 @@ from flask import Blueprint, jsonify, request, session
 
 import weekly_template
 from assistant import agent, config, usage, weekly
+from api_support import deferred
 
 feed_bp = Blueprint('feed', __name__)
 _get_db = None
@@ -19,11 +20,7 @@ def init_feed(app, get_db_connection, login_required):
     app.register_blueprint(feed_bp)
 
 
-def _auth(view):
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
 def _day(raw=None):
