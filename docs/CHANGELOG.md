@@ -5,6 +5,97 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## v1.2.0 - The weekly letter
+
+v1.1.0 made logging easier. This release is about what you get back. Your
+records now come back as a newspaper every Sunday and as books on a shelf, and
+Home says what kind of day it is. Days settle after a week, so the history you
+read back is a history and not a draft.
+
+It is a minor version because nothing was taken away. Every v1.1.0 screen,
+endpoint and setting still works. The one change in behaviour is the edit lock,
+described below. Six migrations (021-026) apply on startup.
+
+### The weekly letter
+
+Every Sunday at 9 PM Eastern, each account gets a review of the week it just
+finished: what worked, what to work on, one small step, and the week in
+numbers. It is printed as a newspaper you turn like the books, with a front
+page, an inside page of analysis and an index of every edition.
+
+- **It writes itself.** Reviews used to be written on the first Feed visit, so
+  a week you never opened had none. A scheduler now writes them on time, for
+  synthetic accounts too. A failed run retries with backoff (15 minutes,
+  doubling to 6 hours, at most 8 attempts) rather than waiting a week.
+- **Thin weeks are not sent to the model.** A week with fewer than three
+  recorded days is printed from a template, with no AI call. Asking a model
+  to find a story in two data points produces a confident story. The byline
+  says which kind of edition you are reading.
+- **It sits in the Library** next to the exercise book, the recipe book and the
+  journal, so all four live in one place.
+
+### Books
+
+Recipes, exercises and journal entries are books you browse: drag or swipe to
+turn pages, jump by chapter, search. Each book also opens from the workspace
+it belongs to (exercises from Training, recipes from Nutrition). The Library
+holds all of them. Recipes keep their method, and the journal can draft an
+entry from what you recorded that day.
+
+### Today, Home and History
+
+- **Today asks one question at a time.** One card per topic, swipe to skip,
+  in the order the scoring engine says matters most.
+- **Home says what day it is:** a dated trend, your streaks and less noise.
+- **Logs lock 7 days after their date** (`locks.LOCK_DAYS`). This is the
+  behaviour change. Past that, a day is kept as recorded and marked with a
+  small lock in the corner of its card. A streak or a weekly review that
+  could still be rewritten a month later is not a record of anything.
+- **History** lists everything you have logged, with search and sort.
+
+### The assistant, more capable
+
+- **Scan a nutrition label.** Photograph the panel and the product joins your
+  catalogue. The model reads the numbers as printed and names the column they
+  came from; the code converts. Mixing up per-serving and per-100 g gives
+  macros that look right and are wrong in every meal the food is used in.
+  Auto-capture fires once the panel holds steady.
+- **Cards instead of guesswork.** Workouts, meals, sleep, lifestyle and study
+  can be logged through cards in the chat. A session records one row per
+  exercise, with its own sets, reps and weight.
+- **Pounds, everywhere a weight is typed.**
+- **A new panel.** An "Ask Neural Log" button and a header with New chat.
+  Empty chats offer starters, and the composer grows as you type. The panel
+  now shows the conversation the server resumes, so the model is never
+  answering with history you cannot see.
+
+### Looks
+
+The interface was redesigned in one pass:
+
+- Original animated illustrations on each page, and page titles without boxes.
+- Buttons themed to the page they are on.
+- Illustrated bronze, silver and gold badges, and a profile card.
+- The app opens with the navigation collapsed to an icon rail.
+
+### Running it
+
+- **Admin invite codes.** Single-use, revocable, with a record of who
+  redeemed each one.
+- **Synthetic accounts** (`users.is_synthetic`, named `test_user_NNN`). They
+  stay out of stats, exports and the leaderboard. They are seeded with dated
+  history so the app can be exercised in production.
+- **A measured capacity.** One 1 GB instance holds about 20 concurrent people
+  on a realistic mix, and 75 reading. CPU runs out first, never the database.
+  [BENCHMARKING.md](BENCHMARKING.md) has the numbers and a replica to rerun
+  them.
+- **Deploys cannot roll back silently.** The image tag is written to the
+  instance's `.env`, `/healthz` reports the commit, and every deploy fails
+  unless the live commit is the one it built. A manual `docker compose up`
+  once reverted production by weeks with health checks green; it cannot now.
+- **No real user data or credentials in git**, enforced by a CI check.
+- 708 tests, none touching the network.
+
 ## v1.1.0 - The assistant
 
 The first release since the app went live, and the first that costs money to
