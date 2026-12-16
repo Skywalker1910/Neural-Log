@@ -243,12 +243,14 @@ def workouts():
         # so "Push" beats "Workout" in the history without the client restating it.
         routine_id = data.get('routine_id')
         name = (data.get('name') or '').strip()
-        if not name and routine_id:
-            routine = conn.execute(
-                'SELECT name FROM routines WHERE id = ? AND user_id = ?',
-                (routine_id, user_id),
-            ).fetchone()
-            name = routine['name'] if routine else ''
+        routine = conn.execute(
+            'SELECT name FROM routines WHERE id = ? AND user_id = ?',
+            (routine_id, user_id),
+        ).fetchone() if routine_id else None
+        # Somebody else's routine is not one this session was trained from.
+        routine_id = routine_id if routine else None
+        if not name and routine:
+            name = routine['name']
 
         cursor = conn.cursor()
         cursor.execute(

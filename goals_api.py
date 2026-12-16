@@ -45,6 +45,24 @@ def _owned(conn, table, row_id, user_id):
     ).fetchone() is not None
 
 
+def _bad_dates(data, fields):
+    """The first of `fields` in `data` that is set but not YYYY-MM-DD, or None.
+
+    These dates are parsed every time the goal is read. A goal saved with
+    `target_date: "soon"` made every later GET /api/goals a 500, so one request
+    took the person's whole Goals page down until the row was fixed by hand.
+    """
+    for field in fields:
+        value = data.get(field)
+        if value in (None, ''):
+            continue
+        try:
+            _date.fromisoformat(str(value))
+        except ValueError:
+            return field
+    return None
+
+
 def _linkable_habit(conn, habit_id, user_id):
     """A goal may be linked to your own question or to a shared core one.
 
@@ -192,6 +210,10 @@ def goals():
         if not title:
             conn.close()
             return jsonify({'error': 'title is required'}), 400
+        bad = _bad_dates(data, ('target_date', 'started_on'))
+        if bad:
+            conn.close()
+            return jsonify({'error': f'{bad} must be YYYY-MM-DD'}), 400
 
         category = data.get('category')
         if category not in CATEGORIES:
@@ -252,6 +274,12 @@ def goal_detail(goal_id):
     if row is None:
         conn.close()
         return jsonify({'error': 'not found'}), 404
+
+    if request.method == 'PUT':
+        bad = _bad_dates(request.json or {}, ('target_date',))
+        if bad:
+            conn.close()
+            return jsonify({'error': f'{bad} must be YYYY-MM-DD'}), 400
 
     if request.method in ('PUT', 'DELETE'):
         action_log.note_change(conn, user_id, 'goals', goal_id)
