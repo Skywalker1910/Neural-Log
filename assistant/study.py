@@ -34,6 +34,8 @@ import math
 import re
 from datetime import date as _date, timedelta
 
+from .cardkit import choice_card, short_date, slug
+
 LEVELS = (
     ('Beginner', 'beginner', 'Starting from scratch'),
     ('Know the basics', 'basics', 'Seen it, not confident'),
@@ -54,7 +56,7 @@ _PLAN_TAG = re.compile(r'\[\[plan((?:\s+\w+=[\w-]*)*)\s*\]\]')
 
 
 def _slug(value):
-    return re.sub(r'[^a-z0-9]+', '-', (value or '').lower()).strip('-')[:60]
+    return slug(value)[:60]
 
 
 def _unslug(value):
@@ -73,11 +75,7 @@ def tag(choices):
 
 
 def _card(card_id, title, prompt, **extra):
-    return {
-        'id': card_id, 'source': 'server', 'mode': 'choice', 'topic': 'learning',
-        'eyebrow': 'Study plan', 'title': title, 'prompt': prompt,
-        'allow_other': False, 'submit_label': 'Continue', **extra,
-    }
+    return choice_card(card_id, 'learning', 'Study plan', title, prompt, **extra)
 
 
 # --- the setup questions ---------------------------------------------------------
@@ -249,15 +247,10 @@ KIND_LABELS = {'learn': 'Learn', 'practice': 'Practise', 'revise': 'Revise', 'mo
 PACE_LABELS = {'thorough': 'Thorough', 'crash': 'Crash course', 'exam': 'Exam revision'}
 
 
-def _short(day):
-    parsed = _date.fromisoformat(day)
-    return f'{parsed.strftime("%b")} {parsed.day}'
-
-
 def plan_card(suggestion_id, plan, saved=False):
     hours = plan['hours_per_week']
     sections = [{
-        'heading': f'Week {week["week"]} · {_short(week["starts"])} – {_short(week["ends"])} · {week["focus"]}',
+        'heading': f'Week {week["week"]} · {short_date(week["starts"])} – {short_date(week["ends"])} · {week["focus"]}',
         'items': [f'{KIND_LABELS[item["kind"]]} · {item["title"]} · {item["minutes"]} min'
                   + (f' — {item["detail"]}' if item['detail'] else '') for item in week['items']],
         'ordered': False,

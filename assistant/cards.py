@@ -8,6 +8,8 @@ typed answer.
 """
 import re
 
+from .cardkit import field
+
 
 MUSCLES = {
     'back': ('back',),
@@ -527,14 +529,9 @@ def sleep_card(conn, user_id, day):
         'allow_other': False,
         'submit_label': 'Log sleep',
         'fields': [
-            {'id': 'bedtime', 'label': 'Bedtime', 'type': 'time', 'required': True,
-             'value': usual('bedtime', '23:00'), 'placeholder': None, 'min': None, 'max': None,
-             'step': None, 'unit': None},
-            {'id': 'wake_time', 'label': 'Wake time', 'type': 'time', 'required': True,
-             'value': usual('wake_time', '07:00'), 'placeholder': None, 'min': None, 'max': None,
-             'step': None, 'unit': None},
-            {'id': 'quality', 'label': 'Quality', 'type': 'rating', 'required': False,
-             'value': None, 'placeholder': None, 'min': 1, 'max': 5, 'step': None, 'unit': None},
+            field('bedtime', 'Bedtime', 'time', value=usual('bedtime', '23:00'), required=True),
+            field('wake_time', 'Wake time', 'time', value=usual('wake_time', '07:00'), required=True),
+            field('quality', 'Quality', 'rating', minimum=1, maximum=5),
         ],
         'message_suffix': f'[[sleep date={day}]]',
     }
