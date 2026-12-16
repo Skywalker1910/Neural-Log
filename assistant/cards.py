@@ -284,6 +284,21 @@ def general_input_card(conn, user_id, message, prior, day=None):
     # to cook, so it gets the recipe flow and never a logging card.
     if SUGGESTING.search(said) or '_recipe=' in said or '[[recipe' in said:
         return None
+    # Study: making a plan, a quiz, or logging a session - in that order, since
+    # "quiz me on what I studied" mentions studying but is not a log.
+    # Tapped cards mostly answer themselves; the meal skip and the sleep form
+    # still fall through to pick their next card below.
+    if '[[' in said and not re.search(r'\[\[(?:skip meal|sleep)', said):
+        return None
+    if re.search(r'\bquiz\b', said):
+        return None
+    if day and re.search(r'\b(plan|planning|schedule|roadmap|crash course|revision|revise|exam prep)\b', said) \
+            and re.search(r'\b(study|studies|studying|learn|learning|exam|course|syllabus|revision|revise)\b', said):
+        from . import study
+        return study.next_question(conn, user_id, {}, day)
+    if day and re.search(r'\b(studied|study session|studying|log (?:my )?study|learned|learnt|revised)\b', said):
+        from . import study
+        return study.study_picker(conn, user_id, day)
     if day and re.search(r'\b(breakfast|lunch|dinner|snacks?|meals?|food|calories?|nutrition|eat|ate)\b', said):
         skipped = set(re.findall(r'\[\[skip meal=(\w+)', text))
         named = None if skipped else next((meal for meal in MEAL_ORDER if meal in said), None)

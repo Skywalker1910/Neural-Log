@@ -447,3 +447,97 @@ def learning_summary():
             'target_block_minutes': DEFAULT_CONFIG.focus_target_block_minutes,
         },
     })
+
+
+# --- study plans ------------------------------------------------------------
+#
+# Made by Pulse (assistant/study.py); shown, ticked off and archived here. A
+# plan's progress is read from the record, not kept beside it: minutes this
+# week are the sessions logged on the plan's topics, so studying a plan topic
+# from the ordinary session form counts the same as logging it from chat.
+
+def _plan_payload(conn, plan, today):
+    week = max(1, (today - _date.fromisoformat(plan['start_date'])).days // 7 + 1)
+    items = conn.execute(
+        'SELECT i.id, i.week, i.position, i.title, i.detail, i.kind, i.minutes, i.topic_id, i.done_at, '
+        '       t.name AS topic_name '
+        'FROM study_plan_items i LEFT JOIN learning_topics t ON t.id = i.topic_id '
+        'WHERE i.plan_id = ? ORDER BY i.week, i.position', (plan['id'],),
+    ).fetchall()
+    week_start = _date.fromisoformat(plan['start_date']) + _timedelta(weeks=week - 1)
+    topic_ids = sorted({row['topic_id'] for row in items if row['topic_id']})
+    studied = 0
+    if topic_ids:
+        marks = ', '.join('?' for _ in topic_ids)
+        studied = conn.execute(
+            f'SELECT COALESCE(SUM(duration_minutes), 0) AS minutes FROM learning_sessions '
+            f'WHERE user_id = ? AND topic_id IN ({marks}) AND date >= ? AND date <= ?',
+            (plan['user_id'], *topic_ids, week_start.isoformat(),
+             (week_start + _timedelta(days=6)).isoformat()),
+        ).fetchone()['minutes']
+    weeks = {}
+    for row in items:
+        weeks.setdefault(row['week'], []).append({**dict(row), 'done': row['done_at'] is not None})
+    return {
+        **{key: plan[key] for key in ('id', 'title', 'subject', 'goal', 'level', 'pace', 'start_date',
+                                       'end_date', 'hours_per_week', 'status')},
+        'current_week': week,
+        'week_count': max(weeks) if weeks else 0,
+        'weeks': [{'week': number, 'items': rows} for number, rows in sorted(weeks.items())],
+        'items_total': len(items),
+        'items_done': sum(1 for row in items if row['done_at']),
+        'this_week_minutes': studied,
+        'this_week_planned': sum(row['minutes'] for row in items if row['week'] == week),
+    }
+
+
+@learning_bp.route('/api/learning/plans')
+@_auth
+def study_plans():
+    user_id = session.get('user_id')
+    conn = _get_db()
+    rows = conn.execute(
+        "SELECT * FROM study_plans WHERE user_id = ? AND status = 'active' ORDER BY id DESC", (user_id,),
+    ).fetchall()
+    today = _date.today()
+    payload = [_plan_payload(conn, row, today) for row in rows]
+    conn.close()
+    return jsonify({'plans': payload})
+
+
+@learning_bp.route('/api/learning/plans/<int:plan_id>', methods=['PUT'])
+@_auth
+def study_plan_update(plan_id):
+    """Mark a plan done or archive it. Its topics and sessions stay."""
+    user_id = session.get('user_id')
+    status = (request.json or {}).get('status')
+    if status not in ('active', 'done', 'archived'):
+        return jsonify({'error': 'status must be active, done or archived'}), 400
+    conn = _get_db()
+    if not conn.execute('SELECT 1 FROM study_plans WHERE id = ? AND user_id = ?', (plan_id, user_id)).fetchone():
+        conn.close()
+        return jsonify({'error': 'not found'}), 404
+    action_log.note_change(conn, user_id, 'study_plans', plan_id)
+    conn.execute('UPDATE study_plans SET status = ? WHERE id = ?', (status, plan_id))
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True})
+
+
+@learning_bp.route('/api/learning/plan-items/<int:item_id>', methods=['PUT'])
+@_auth
+def study_plan_item_update(item_id):
+    """Tick an item off, or untick it."""
+    user_id = session.get('user_id')
+    done = bool((request.json or {}).get('done'))
+    conn = _get_db()
+    if not conn.execute('SELECT 1 FROM study_plan_items WHERE id = ? AND user_id = ?',
+                        (item_id, user_id)).fetchone():
+        conn.close()
+        return jsonify({'error': 'not found'}), 404
+    conn.execute(
+        'UPDATE study_plan_items SET done_at = CASE WHEN ? THEN COALESCE(done_at, CURRENT_TIMESTAMP) END '
+        'WHERE id = ?', (1 if done else 0, item_id))
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True, 'done': done})

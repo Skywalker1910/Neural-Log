@@ -634,14 +634,43 @@ def _apply_lifestyle(ctx, action, recompute):
 
 
 def _apply_study(ctx, action, recompute):
+    """A study session, filed under its topic when one is known.
+
+    Card-logged sessions carry the topic id, the focus rating and, when the
+    session was a study-plan item, that item - which is ticked off here, with
+    its previous state kept so undo can untick it.
+    """
     day = action['date']
+    topic_id = action.get('topic_id')
+    if topic_id and not ctx.conn.execute('SELECT 1 FROM learning_topics WHERE id = ? AND user_id = ?',
+                                         (topic_id, ctx.user_id)).fetchone():
+        topic_id = None
+    if topic_id is None and action.get('topic'):
+        # A typed topic that names one they already study is filed under it,
+        # so it counts towards that topic's time and any plan using it.
+        row = ctx.conn.execute(
+            "SELECT id FROM learning_topics WHERE user_id = ? AND archived = 0 AND LOWER(name) = LOWER(?)",
+            (ctx.user_id, action['topic'].strip())).fetchone()
+        topic_id = row['id'] if row else None
+    focus = action.get('focus_rating')
+    focus = int(focus) if focus and 1 <= int(focus) <= 5 else None
     cursor = ctx.conn.execute(
-        'INSERT INTO learning_sessions (user_id, date, duration_minutes, notes) '
-        'VALUES (?, ?, ?, ?)',
-        (ctx.user_id, day, int(action['duration_minutes']), action.get('topic')),
+        'INSERT INTO learning_sessions (user_id, date, topic_id, duration_minutes, focus_rating, notes) '
+        'VALUES (?, ?, ?, ?, ?, ?)',
+        (ctx.user_id, day, topic_id, int(action['duration_minutes']), focus,
+         None if topic_id else action.get('topic')),
     )
+    effect = {'created': {'learning_sessions': [cursor.lastrowid]}}
+    item = None
+    if action.get('plan_item_id'):
+        item = ctx.conn.execute('SELECT * FROM study_plan_items WHERE id = ? AND user_id = ?',
+                                (action['plan_item_id'], ctx.user_id)).fetchone()
+        if item is not None and item['done_at'] is None:
+            effect['before'] = {'study_plan_items': [dict(item)]}
+            ctx.conn.execute('UPDATE study_plan_items SET done_at = CURRENT_TIMESTAMP WHERE id = ?',
+                             (item['id'],))
     ctx.conn.commit()
-    ctx.effect = {'created': {'learning_sessions': [cursor.lastrowid]}}
+    ctx.effect = effect
     if recompute:
         recompute(ctx.conn, ctx.user_id, day)
     return f'Logged {action["duration_minutes"]} minutes of study on {day}.'
@@ -1724,3 +1753,225 @@ def _apply_recipe(ctx, action, recompute):
 
 
 _APPLIERS['recipe'] = _apply_recipe
+
+
+# --- study plans and quizzes ------------------------------------------------------
+#
+# See assistant/study.py. The model starts a plan and fills in its topics; the
+# setup taps, the shape of the plan and saving it are the app's.
+
+@tool(
+    name='start_study_plan',
+    description=(
+        'Start making a study plan. Pass what they said and null for the rest; '
+        'the app asks for anything missing with cards, ending with a form for '
+        'the goal, hours a week and dates. Then stop and wait.'
+    ),
+    parameters=_obj(
+        {
+            'subject': {'type': ['string', 'null'], 'description': 'e.g. "Data structures and algorithms".'},
+            'level': {'type': ['string', 'null'], 'enum': ['beginner', 'basics', 'intermediate', 'advanced', None]},
+            'purpose': {'type': ['string', 'null'], 'enum': ['learn', 'exam', None]},
+        },
+        ['subject', 'level', 'purpose'],
+    ),
+)
+def start_study_plan(ctx, subject=None, level=None, purpose=None):
+    from . import study
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    choices = {'subject': study._slug(subject) or None, 'level': level, 'purpose': purpose}
+    ctx.card = study.next_question(ctx.conn, ctx.user_id, choices, ctx.today)
+    return {'shown': True, 'note': 'The card is on screen. End your turn now with at most one short sentence.'}
+
+
+@tool(
+    name='get_plan_frame',
+    description=(
+        'The fixed shape of a study plan: how many weeks, minutes per week, the '
+        'pace (thorough, crash or exam) and what each week is for. Call it with '
+        'the numbers from the plan form, then write the plan to fit it exactly '
+        'with present_study_plan.'
+    ),
+    parameters=_obj(
+        {
+            'start': {'type': 'string', 'description': 'YYYY-MM-DD'},
+            'end': {'type': 'string', 'description': 'YYYY-MM-DD; the exam date for exam prep.'},
+            'hours_per_week': {'type': 'number'},
+            'purpose': {'type': 'string', 'enum': ['learn', 'exam']},
+            'level': {'type': 'string', 'enum': ['beginner', 'basics', 'intermediate', 'advanced']},
+        },
+        ['start', 'end', 'hours_per_week', 'purpose', 'level'],
+    ),
+)
+def get_plan_frame(ctx, start, end, hours_per_week, purpose='learn', level='basics'):
+    from . import study
+    try:
+        return study.frame(start, end, hours_per_week, purpose, level)
+    except ValueError as error:
+        raise ToolError(str(error)) from error
+
+
+@tool(
+    name='present_study_plan',
+    description=(
+        'Show a week-by-week study plan for them to save. It must match '
+        'get_plan_frame: one entry per week, each week\'s minutes close to the '
+        'frame\'s. Items are learn, practice, revise or mock; topic is the '
+        'syllabus topic the item belongs to (items sharing a topic share its '
+        'progress). Then stop and wait.'
+    ),
+    parameters=_obj(
+        {
+            'title': {'type': 'string', 'description': 'e.g. "DSA in 8 weeks" or "Calculus exam revision".'},
+            'subject': {'type': 'string'},
+            'goal': {'type': ['string', 'null']},
+            'level': {'type': 'string', 'enum': ['beginner', 'basics', 'intermediate', 'advanced']},
+            'purpose': {'type': 'string', 'enum': ['learn', 'exam']},
+            'start': {'type': 'string'},
+            'end': {'type': 'string'},
+            'hours_per_week': {'type': 'number'},
+            'weeks': {
+                'type': 'array',
+                'items': _obj(
+                    {
+                        'focus': {'type': 'string', 'description': 'The week in a few words.'},
+                        'items': {
+                            'type': 'array',
+                            'items': _obj(
+                                {
+                                    'title': {'type': 'string'},
+                                    'topic': {'type': 'string'},
+                                    'detail': {'type': ['string', 'null']},
+                                    'kind': {'type': 'string', 'enum': ['learn', 'practice', 'revise', 'mock']},
+                                    'minutes': {'type': 'integer'},
+                                },
+                                ['title', 'topic', 'detail', 'kind', 'minutes'],
+                            ),
+                        },
+                    },
+                    ['focus', 'items'],
+                ),
+            },
+        },
+        ['title', 'subject', 'goal', 'level', 'purpose', 'start', 'end', 'hours_per_week', 'weeks'],
+    ),
+)
+def present_study_plan(ctx, title, subject, goal=None, level='basics', purpose='learn', start=None,
+                       end=None, hours_per_week=0, weeks=None):
+    from . import study
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    try:
+        shape = study.frame(start, end, hours_per_week, purpose, level)
+        clean = study.check_plan(shape, weeks or [])
+    except ValueError as error:
+        raise ToolError(str(error)) from error
+    plan = {
+        'title': (title or subject or 'Study plan').strip()[:80], 'subject': subject.strip()[:80],
+        'goal': (goal or '').strip()[:160] or None, 'level': level, 'pace': shape['pace'],
+        'start': shape['start'], 'end': shape['end'], 'hours_per_week': shape['hours_per_week'],
+        'weeks': clean,
+    }
+    suggestion_id = study.save_suggestion(ctx.conn, ctx.user_id, 'study_plan', plan)
+    ctx.card = study.plan_card(suggestion_id, plan)
+    return {
+        'shown': True,
+        'note': ('The plan is on screen with a Save button. End your turn with one short sentence; '
+                 'do not repeat the plan in text.'),
+    }
+
+
+@tool(
+    name='get_study_plan',
+    description=(
+        'Their active study plans: this week\'s items, what is done, and how '
+        'many minutes they have studied on the plan\'s topics this week. Use it '
+        'for "what should I study today" and for feedback on their studying.'
+    ),
+    parameters=_obj({}, []),
+)
+def get_study_plan(ctx):
+    from . import study
+    plans = ctx.conn.execute(
+        "SELECT * FROM study_plans WHERE user_id = ? AND status = 'active' ORDER BY id DESC",
+        (ctx.user_id,)).fetchall()
+    result = []
+    for plan in plans:
+        week = study.current_week(plan, ctx.today)
+        items = ctx.conn.execute(
+            'SELECT id, week, title, kind, minutes, done_at IS NOT NULL AS done FROM study_plan_items '
+            'WHERE plan_id = ? AND week = ? ORDER BY position', (plan['id'], week)).fetchall()
+        totals = ctx.conn.execute(
+            'SELECT COUNT(*) AS items, SUM(done_at IS NOT NULL) AS done FROM study_plan_items WHERE plan_id = ?',
+            (plan['id'],)).fetchone()
+        result.append({
+            'title': plan['title'], 'pace': plan['pace'], 'start': plan['start_date'], 'end': plan['end_date'],
+            'hours_per_week': plan['hours_per_week'], 'current_week': week,
+            'this_week': [dict(row) for row in items],
+            'items_done': totals['done'] or 0, 'items_total': totals['items'],
+        })
+    return {'plans': result}
+
+
+@tool(
+    name='present_quiz',
+    description=(
+        'Show a short quiz they answer by tapping: 3 to 5 multiple-choice '
+        'questions, each with 2-4 options, the index of the right one and a '
+        'one-line explanation. Match their level. Then stop: they answer on the card.'
+    ),
+    parameters=_obj(
+        {
+            'topic': {'type': 'string'},
+            'questions': {
+                'type': 'array',
+                'items': _obj(
+                    {
+                        'question': {'type': 'string'},
+                        'options': {'type': 'array', 'items': {'type': 'string'}},
+                        'answer': {'type': 'integer', 'description': 'Index of the right option, from 0.'},
+                        'explanation': {'type': 'string'},
+                    },
+                    ['question', 'options', 'answer', 'explanation'],
+                ),
+            },
+        },
+        ['topic', 'questions'],
+    ),
+)
+def present_quiz(ctx, topic, questions=None):
+    from . import study
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    clean = []
+    for question in (questions or [])[:5]:
+        options = [str(option).strip()[:160] for option in (question.get('options') or []) if str(option).strip()]
+        answer = question.get('answer')
+        if not 2 <= len(options) <= 4 or not isinstance(answer, int) or not 0 <= answer < len(options):
+            raise ToolError('Each question needs 2-4 options and the index of the right one.')
+        clean.append({'question': (question.get('question') or '').strip()[:300], 'options': options,
+                      'answer': answer, 'explanation': (question.get('explanation') or '').strip()[:300]})
+    if not 3 <= len(clean) <= 5:
+        raise ToolError('A quiz has 3 to 5 questions.')
+    quiz = {'title': f'Quiz: {(topic or "").strip()[:60]}', 'topic': topic, 'questions': clean}
+    suggestion_id = study.save_suggestion(ctx.conn, ctx.user_id, 'quiz', quiz)
+    ctx.card = study.quiz_card(suggestion_id, quiz)
+    return {'shown': True, 'note': 'The quiz is on screen. End your turn with at most one short sentence.'}
+
+
+def _apply_study_plan(ctx, action, recompute):
+    from . import study
+    row, plan = study.load(ctx.conn, ctx.user_id, action.get('suggestion_id'), 'study_plan')
+    if row is None:
+        raise ToolError('That plan is gone.')
+    if row['saved_id']:
+        raise ToolError('That plan is already saved.')
+    plan_id, effect = study.write_plan(ctx.conn, ctx.user_id, plan)
+    ctx.conn.execute('UPDATE ai_suggestions SET saved_id = ? WHERE id = ?', (plan_id, row['id']))
+    ctx.conn.commit()
+    ctx.effect = effect
+    return f'Saved the study plan {plan["title"]}'
+
+
+_APPLIERS['study_plan'] = _apply_study_plan

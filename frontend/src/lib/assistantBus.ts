@@ -19,6 +19,8 @@ export interface OpenAssistantRequest {
   kind: 'general' | 'today'
   /** The day being discussed, for a check-in. Defaults to today on the server. */
   date?: string
+  /** Sent as the first message when the panel opens, e.g. "Make me a study plan." */
+  message?: string
 }
 
 export function openAssistant(request: OpenAssistantRequest): void {

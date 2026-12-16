@@ -69,6 +69,11 @@ const TOOL_LABELS: Record<string, string> = {
   present_sleep_card: 'checking your usual sleep',
   present_workout_picker: 'looking at your training',
   start_recipe: 'thinking about recipes',
+  start_study_plan: 'setting up your plan',
+  get_plan_frame: 'working out your weeks',
+  present_study_plan: 'writing your study plan',
+  get_study_plan: 'checking your study plan',
+  present_quiz: 'writing your quiz',
   present_recipe_options: 'writing recipes',
 }
 
@@ -184,6 +189,16 @@ export function AssistantPanel({
     // depending on it would re-fire the opener on each keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request.kind, historyLoaded])
+
+  // Opened with a message (Learning's "Plan with Pulse"): send it once the
+  // history is known, so it lands after whatever the chat already holds.
+  const opened = useRef<OpenAssistantRequest | null>(null)
+  useEffect(() => {
+    if (!request.message || !historyLoaded || opened.current === request || busy) return
+    opened.current = request
+    void send(request.message)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request, historyLoaded])
 
   // The composer grows with what is typed, up to a few lines.
   useEffect(() => {
@@ -518,7 +533,7 @@ export function AssistantPanel({
             value={input}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={composerKey}
-            placeholder={checkIn ? 'Answer, or tell me anything else about today' : 'What did you have for lunch?'}
+            placeholder={checkIn ? 'Answer, or tell me anything else about today' : 'Tell Pulse what you did, or ask for anything'}
             aria-label="Message Pulse"
             maxLength={2000}
             className="max-h-36 min-w-0 flex-1 resize-none bg-transparent py-2 text-label leading-relaxed text-ink outline-none placeholder:text-ink-subtle"
@@ -565,7 +580,7 @@ export function AssistantLauncher() {
           type="button"
           onClick={() => setRequest({ kind: 'general' })}
           aria-label="Open Pulse"
-          title="Ask the assistant"
+          title="Ask Pulse"
           className={cn(
             'assistant-launcher fixed bottom-20 right-4 z-40 flex h-12 items-center gap-2.5 rounded-full lg:bottom-6 lg:right-6',
             'border border-line-strong bg-surface-raised/90 p-1.5 backdrop-blur-md lg:pr-4',

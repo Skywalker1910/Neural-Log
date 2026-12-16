@@ -48,17 +48,27 @@ UNDOABLE_TABLES = {
     'goals': 'user_id',
     # Archived on undo, not deleted - see undo().
     'recipes': 'user_id',
+    # A saved study plan: the area and topics it created, the plan, its items.
+    'learning_areas': 'user_id',
+    'learning_topics': 'user_id',
+    'study_plans': 'user_id',
+    'study_plan_items': 'user_id',
 }
 
 #: Parents first, so re-inserting a deleted workout puts the session back
 #: before its sets. Deletion runs in the reverse order.
 _TABLE_ORDER = ['workout_sessions', 'exercise_sets', 'food_entries', 'sleep_entries',
-                'lifestyle_days', 'learning_sessions', 'tasks', 'goals', 'recipes']
+                'lifestyle_days', 'learning_areas', 'learning_topics', 'learning_sessions',
+                'tasks', 'goals', 'recipes', 'study_plans', 'study_plan_items']
 
 #: The rows people look at, which is what "via assistant" marks and what
 #: corrections are counted against. exercise_sets is excluded: a set belongs
 #: to its session, and the session is what was logged.
-TRACKED_TABLES = frozenset(UNDOABLE_TABLES) - {'exercise_sets'}
+TRACKED_TABLES = frozenset(UNDOABLE_TABLES) - {
+    # Parts of something else that was logged: a set belongs to its session,
+    # and an item, topic or area created by a plan belongs to the plan.
+    'exercise_sets', 'study_plan_items', 'learning_topics', 'learning_areas',
+}
 
 
 class UndoRefused(Exception):
@@ -91,6 +101,8 @@ def target(action):
         return {'path': '/goals', 'label': 'Goals'}
     if kind == 'recipe':
         return {'path': '/nutrition/book', 'label': 'Recipe book'}
+    if kind == 'study_plan':
+        return {'path': '/learning', 'label': 'Learning'}
     return None
 
 
@@ -299,6 +311,13 @@ def undo(conn, user_id, action_id, today=None, recompute=None):
                     conn.execute('UPDATE foods SET archived = 1 WHERE id = '
                                  '(SELECT food_id FROM recipes WHERE id = ?)', (entity_id,))
                     conn.execute('UPDATE recipes SET archived = 1 WHERE id = ?', (entity_id,))
+                    continue
+                if table == 'learning_topics' and conn.execute(
+                        'SELECT 1 FROM learning_sessions WHERE topic_id = ? LIMIT 1', (entity_id,)).fetchone():
+                    # Studied since the plan made it: the sessions keep their topic.
+                    continue
+                if table == 'learning_areas' and conn.execute(
+                        'SELECT 1 FROM learning_topics WHERE area_id = ? LIMIT 1', (entity_id,)).fetchone():
                     continue
                 if table == 'workout_sessions':
                     conn.execute('DELETE FROM exercise_sets WHERE session_id = ?', (entity_id,))

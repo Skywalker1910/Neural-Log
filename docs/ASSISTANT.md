@@ -143,6 +143,44 @@ someone choosing a recipe is about to cook, not reporting what they ate.
 Workout taps work the same way: a picked routine, a session to repeat or a
 body area comes straight back as the exercise-rows card, without the model.
 
+## Study plans, study logging and quizzes
+
+**A plan** starts with "make me a study plan". `start_study_plan` asks for
+anything missing with cards, all answered by the server
+(`assistant/study.py`): the subject (offering ones they already study), their
+level, and whether it is to learn the subject or prepare for an exam. A form
+then takes the goal, hours a week, start date and end or exam date.
+
+The model never chooses the shape of the plan. `get_plan_frame` works it out
+from the numbers: the weeks, the minutes in each (a short last week gets
+fewer), and the pace.
+
+- **Thorough** when the hours are enough for the level. New material in order,
+  every topic followed by practice, a review week every fourth week and a
+  consolidation week at the end.
+- **Crash course** when they are not (under 40 hours for a beginner, 15 for
+  advanced, or two weeks or less). Only the highest-yield topics.
+- **Exam revision** for an exam. About the first half learns, then revision
+  rounds get harder, and the last week is mock tests.
+
+The model fills in the topics with `present_study_plan`, which refuses a plan
+with the wrong number of weeks or a week more than 30% off its minutes.
+Saving it (migration 029) creates the subject as a learning area, each topic
+as a learning topic, and the plan with its items, as one applied action. Undo
+removes them, except a topic that has had study logged against it. The
+Learning page shows the current week with checkboxes. "This week" is the time
+actually logged on the plan's topics, however it was logged.
+
+**Logging study** offers this week's unfinished plan items and recent topics.
+A tap asks only for the minutes and focus, then logs the session under its
+topic and ticks the plan item off, without a model turn. A typed topic that
+names one they already study is filed under it too.
+
+**A quiz** ("quiz me on graphs", or the offer after logging a session) is 3 to
+5 questions from `present_quiz`, answered on the card one at a time. Each
+answer is marked at once with its explanation. The score goes back as a
+message and is recorded without a model turn.
+
 ## How a turn works
 
 ```
@@ -174,9 +212,9 @@ already logged is not asked about. If you recorded your training this morning,
 the assistant asks about food and sleep instead — because being asked to repeat
 yourself is the fastest way to make a tool like this not worth opening.
 
-### Twenty-four tools, not sixty
+### Twenty-nine tools, not sixty
 
-The app has sixty-odd endpoints. The assistant has twenty-four tools. A model given
+The app has sixty-odd endpoints. The assistant has twenty-nine tools. A model given
 sixty chooses worse than one given a short list of jobs, and most of those
 endpoints are read paths that collapse into a single "what happened on this
 day" call.
@@ -207,6 +245,11 @@ day" call.
 | `present_workout_picker` | shows their routines, recent sessions and body areas to log a workout from |
 | `start_recipe` | starts recipe suggestions, asking for meal, diet and cuisine with cards |
 | `present_recipe_options` | shows two or three recipes, matched to the catalogue, to choose from |
+| `start_study_plan` | starts a study plan, asking subject, level and purpose with cards |
+| `get_plan_frame` | the plan's fixed shape: weeks, minutes, pace and each week's purpose |
+| `present_study_plan` | shows a week-by-week plan to save, checked against the frame |
+| `get_study_plan` | their active plans, this week's items and progress |
+| `present_quiz` | shows a 3-5 question quiz answered on the card |
 
 They talk to the database directly rather than to the app's own HTTP endpoints.
 Self-calling would mean carrying a session cookie and working around the CSRF

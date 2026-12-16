@@ -14,6 +14,7 @@ import {
 } from '../api/queries'
 import { AreaEditor, TopicEditor } from '../components/learning/TopicEditor'
 import { SessionLogger } from '../components/learning/SessionLogger'
+import { StudyPlans } from '../components/learning/StudyPlanCard'
 import { TrendChart } from '../components/charts'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Badge } from '../components/ui/Badge'
@@ -283,6 +284,10 @@ export function Learning() {
                 icon={BookOpen} accent="learning"
                 hint={`${data.totals.sessions} sessions`}
               />
+            </Reveal>
+
+            <Reveal>
+              <StudyPlans />
             </Reveal>
 
             {data.totals.sessions === 0 ? (

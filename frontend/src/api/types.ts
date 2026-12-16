@@ -778,6 +778,39 @@ export interface LearningSession {
   area_accent?: string | null
 }
 
+export interface StudyPlanItem {
+  id: number
+  week: number
+  position: number
+  title: string
+  detail: string | null
+  kind: 'learn' | 'practice' | 'revise' | 'mock'
+  minutes: number
+  topic_id: number | null
+  topic_name: string | null
+  done: boolean
+}
+
+export interface StudyPlan {
+  id: number
+  title: string
+  subject: string
+  goal: string | null
+  level: string | null
+  pace: 'thorough' | 'crash' | 'exam'
+  start_date: string
+  end_date: string
+  hours_per_week: number
+  status: string
+  current_week: number
+  week_count: number
+  weeks: { week: number; items: StudyPlanItem[] }[]
+  items_total: number
+  items_done: number
+  this_week_minutes: number
+  this_week_planned: number
+}
+
 export interface LearningSummary {
   recent: LearningSession[]
   by_day: { date: string; minutes: number; sessions: number }[]

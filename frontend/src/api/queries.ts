@@ -22,6 +22,7 @@ import type {
   LearningSession,
   LearningSessionsResponse,
   LearningSummary,
+  StudyPlan,
   LearningTopic,
   LearningTopicsResponse,
   Goal,
@@ -94,6 +95,7 @@ export const queryKeys = {
   learningAreas: ['learning-areas'] as const,
   learningTopics: ['learning-topics'] as const,
   learningSessions: ['learning-sessions'] as const,
+  studyPlans: ['study-plans'] as const,
   goals: ['goals'] as const,
   goalsSummary: ['goals', 'summary'] as const,
   tasks: ['tasks'] as const,
@@ -661,6 +663,31 @@ export function useLearningTopics() {
   return useQuery({
     queryKey: queryKeys.learningTopics,
     queryFn: () => api.get<LearningTopicsResponse>('/api/learning/topics'),
+  })
+}
+
+export function useStudyPlans() {
+  return useQuery({
+    queryKey: queryKeys.studyPlans,
+    queryFn: () => api.get<{ plans: StudyPlan[] }>('/api/learning/plans'),
+  })
+}
+
+export function useToggleStudyItem() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, done }: { id: number; done: boolean }) =>
+      api.put(`/api/learning/plan-items/${id}`, { done }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.studyPlans }),
+  })
+}
+
+export function useSetStudyPlanStatus() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, status }: { id: number; status: 'active' | 'done' | 'archived' }) =>
+      api.put(`/api/learning/plans/${id}`, { status }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.studyPlans }),
   })
 }
 
