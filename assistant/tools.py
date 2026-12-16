@@ -67,6 +67,11 @@ class ToolContext:
         # cannot import app without a cycle.
         self.record_checklist = record_checklist
         self.queued = []
+        # Set by each applier to what it changed - see assistant/actions.py.
+        # None means the action cannot be undone.
+        self.effect = None
+        # A card the model chose to show instead of typing a question.
+        self.card = None
 
 
 def tool(name, description, parameters, writes=False):
@@ -109,6 +114,12 @@ def _date_or_today(ctx, value):
     except ValueError:
         raise ToolError(f'"{day}" is not a date. Use YYYY-MM-DD.')
     return day
+
+
+def _rows(ctx, table, where, params):
+    """Full rows as dicts: the snapshot undo puts back."""
+    return [dict(row) for row in ctx.conn.execute(
+        f'SELECT * FROM {table} WHERE {where}', params).fetchall()]
 
 
 def _obj(properties, required):
@@ -171,7 +182,7 @@ def get_day(ctx, date=None):
     ).fetchone()
 
     meals = conn.execute(
-        'SELECT food_entries.meal, foods.name, food_entries.grams, '
+        'SELECT food_entries.id, food_entries.meal, foods.name, food_entries.grams, '
         '       ROUND(foods.kcal_per_100g * food_entries.grams / 100.0) AS kcal '
         'FROM food_entries JOIN foods ON foods.id = food_entries.food_id '
         'WHERE food_entries.user_id = ? AND food_entries.date = ? '
@@ -186,7 +197,7 @@ def get_day(ctx, date=None):
     ).fetchone()
 
     workouts = conn.execute(
-        'SELECT name, total_sets, total_volume, duration_seconds FROM workout_sessions '
+        'SELECT id, name, total_sets, total_volume, duration_seconds FROM workout_sessions '
         'WHERE user_id = ? AND date = ?',
         (user_id, day),
     ).fetchall()
@@ -196,6 +207,15 @@ def get_day(ctx, date=None):
         'FROM learning_sessions WHERE user_id = ? AND date = ?',
         (user_id, day),
     ).fetchone()
+    study_sessions = conn.execute(
+        'SELECT learning_sessions.id, learning_sessions.duration_minutes, '
+        '       COALESCE(learning_topics.name, learning_sessions.notes) AS topic '
+        'FROM learning_sessions LEFT JOIN learning_topics '
+        '  ON learning_topics.id = learning_sessions.topic_id '
+        'WHERE learning_sessions.user_id = ? AND learning_sessions.date = ? '
+        'ORDER BY learning_sessions.id',
+        (user_id, day),
+    ).fetchall()
 
     lifestyle = conn.execute(
         'SELECT water_ml, steps, mood FROM lifestyle_days WHERE user_id = ? AND date = ?',
@@ -207,7 +227,8 @@ def get_day(ctx, date=None):
         'is_today': day == ctx.today,
         'checklist_submitted': bool(logged),
         'meals': [
-            {'meal': row['meal'], 'food': row['name'],
+            # entry_id is what propose_edit_food_entry and propose_delete take.
+            {'entry_id': row['id'], 'meal': row['meal'], 'food': row['name'],
              'grams': row['grams'], 'kcal': row['kcal']}
             for row in meals
         ],
@@ -215,6 +236,7 @@ def get_day(ctx, date=None):
         'sleep': dict(sleep) if sleep else None,
         'workouts': [dict(row) for row in workouts],
         'study_minutes': int(study['minutes'] or 0) if study else 0,
+        'study_sessions': [dict(row) for row in study_sessions],
         'lifestyle': dict(lifestyle) if lifestyle else None,
         # Named so the model reads it as a to-do rather than a summary.
         'still_missing': [
@@ -313,12 +335,20 @@ def _queue(ctx, action, summary):
     if action.get('date') and locks.is_locked(action['date'], ctx.today):
         raise ToolError(str(locks.EntryLocked(action['date'])))
     ctx.queued.append({'type': action.pop('type'), 'summary': summary, **action})
+    if action.get('confirm'):
+        return {
+            'queued': True,
+            'summary': summary,
+            'note': ('Not done yet. Deleting waits for the person to tap Confirm '
+                     'on the card. Tell them it is ready to confirm.'),
+        }
     return {
         'queued': True,
         'summary': summary,
         # Said plainly because the model will otherwise tell the person it is
-        # done, and they will believe it.
-        'note': 'Not saved yet. This is waiting for the person to confirm.',
+        # done before the turn has finished, and something can still fail.
+        'note': ('Not saved yet. The app applies it when this turn ends and shows '
+                 'the person where it landed, so do not say it is saved.'),
     }
 
 
@@ -521,14 +551,17 @@ def _apply_meal(ctx, action, recompute):
         (ctx.user_id, day, meal),
     ).fetchone()['top']
 
+    created = []
     for item in action['items']:
         position += 1
-        ctx.conn.execute(
+        cursor = ctx.conn.execute(
             'INSERT INTO food_entries (user_id, date, meal, food_id, grams, position) '
             'VALUES (?, ?, ?, ?, ?, ?)',
             (ctx.user_id, day, meal, item['food_id'], float(item['grams']), position),
         )
+        created.append(cursor.lastrowid)
     ctx.conn.commit()
+    ctx.effect = {'created': {'food_entries': created}}
     if recompute:
         recompute(ctx.conn, ctx.user_id, day)
     return f'Logged {len(action["items"])} item(s) to {meal} on {day}.'
@@ -541,14 +574,18 @@ def _apply_sleep(ctx, action, recompute):
         from nutrition_api import _duration_from_clock
         duration = _duration_from_clock(action['bedtime'], action['wake_time'])
 
+    before = _rows(ctx, 'sleep_entries', 'user_id = ? AND date = ?', (ctx.user_id, day))
     ctx.conn.execute('DELETE FROM sleep_entries WHERE user_id = ? AND date = ?', (ctx.user_id, day))
-    ctx.conn.execute(
+    cursor = ctx.conn.execute(
         'INSERT INTO sleep_entries (user_id, date, bedtime, wake_time, '
         'duration_minutes, quality) VALUES (?, ?, ?, ?, ?, ?)',
         (ctx.user_id, day, action.get('bedtime'), action.get('wake_time'),
          duration, action.get('quality')),
     )
     ctx.conn.commit()
+    # Replaced, not edited: undo deletes the new row and puts the old one back.
+    ctx.effect = {'created': {'sleep_entries': [cursor.lastrowid]},
+                  'before': {'sleep_entries': before} if before else {}}
     if recompute:
         recompute(ctx.conn, ctx.user_id, day)
     return f'Logged {duration} minutes of sleep on {day}.'
@@ -570,6 +607,7 @@ def _apply_lifestyle(ctx, action, recompute):
         return existing[key] if existing else None
 
     values = (pick('water_ml'), pick('steps'), pick('mood'))
+    before = _rows(ctx, 'lifestyle_days', 'user_id = ? AND date = ?', (ctx.user_id, day))
     if existing:
         ctx.conn.execute(
             'UPDATE lifestyle_days SET water_ml = ?, steps = ?, mood = ? '
@@ -583,6 +621,13 @@ def _apply_lifestyle(ctx, action, recompute):
             (ctx.user_id, day, *values),
         )
     ctx.conn.commit()
+    if before:
+        ctx.effect = {'before': {'lifestyle_days': before}}
+    else:
+        new_id = ctx.conn.execute(
+            'SELECT id FROM lifestyle_days WHERE user_id = ? AND date = ?', (ctx.user_id, day),
+        ).fetchone()['id']
+        ctx.effect = {'created': {'lifestyle_days': [new_id]}}
     if recompute:
         recompute(ctx.conn, ctx.user_id, day)
     return f'Updated lifestyle for {day}.'
@@ -590,12 +635,13 @@ def _apply_lifestyle(ctx, action, recompute):
 
 def _apply_study(ctx, action, recompute):
     day = action['date']
-    ctx.conn.execute(
+    cursor = ctx.conn.execute(
         'INSERT INTO learning_sessions (user_id, date, duration_minutes, notes) '
         'VALUES (?, ?, ?, ?)',
         (ctx.user_id, day, int(action['duration_minutes']), action.get('topic')),
     )
     ctx.conn.commit()
+    ctx.effect = {'created': {'learning_sessions': [cursor.lastrowid]}}
     if recompute:
         recompute(ctx.conn, ctx.user_id, day)
     return f'Logged {action["duration_minutes"]} minutes of study on {day}.'
@@ -903,6 +949,8 @@ def _apply_workout(ctx, action, recompute):
         (totals['n'], totals['volume'], session_id),
     )
     ctx.conn.commit()
+    # The sets go with their session: undo deletes exercise_sets by session_id.
+    ctx.effect = {'created': {'workout_sessions': [session_id]}}
     if recompute:
         recompute(ctx.conn, ctx.user_id, day)
     return f'Logged {totals["n"]} sets on {day}.'
@@ -1077,6 +1125,10 @@ def _apply_tasks_done(ctx, action, recompute):
     move nothing and imply otherwise.
     """
     done = ctx.today
+    ids = [entry['task_id'] for entry in action['tasks']]
+    marks = ','.join('?' for _ in ids) or 'NULL'
+    before = _rows(ctx, 'tasks', f'user_id = ? AND completed_on IS NULL AND id IN ({marks})',
+                   (ctx.user_id, *ids))
     for entry in action['tasks']:
         ctx.conn.execute(
             'UPDATE tasks SET completed_on = ? WHERE id = ? AND user_id = ? '
@@ -1084,17 +1136,591 @@ def _apply_tasks_done(ctx, action, recompute):
             (done, entry['task_id'], ctx.user_id),
         )
     ctx.conn.commit()
+    ctx.effect = {'before': {'tasks': before}}
     return f'Marked {len(action["tasks"])} task(s) done.'
 
 
 def _apply_goal_progress(ctx, action, recompute):
+    before = _rows(ctx, 'goals', 'id = ? AND user_id = ?', (action['goal_id'], ctx.user_id))
     ctx.conn.execute(
         'UPDATE goals SET current_value = ? WHERE id = ? AND user_id = ?',
         (float(action['current_value']), action['goal_id'], ctx.user_id),
     )
     ctx.conn.commit()
+    ctx.effect = {'before': {'goals': before}}
     return f'{action["title"]} is now at {float(action["current_value"]):g}.'
 
 
 _APPLIERS['tasks_done'] = _apply_tasks_done
 _APPLIERS['goal_progress'] = _apply_goal_progress
+
+
+# --- corrections and deletions --------------------------------------------------
+#
+# Everything the assistant writes can be changed afterwards by asking it, which
+# is the other half of applying without a Save button: "make the oats 60 g"
+# has to be a sentence, not a trip to the Nutrition page.
+#
+# Edits apply like any other action. Deletions do not: a delete is queued with
+# `confirm`, and the chat endpoint holds it for one tap. A wrong edit is visible
+# on the page the person is taken to; a wrong delete leaves nothing to see.
+
+@tool(
+    name='get_recent_actions',
+    description=(
+        'What you (the assistant) changed for this person recently, newest first, '
+        'with the row ids each change created. Use it to resolve "that", "the '
+        'oats you just added" or "undo the last one" before editing or deleting.'
+    ),
+    parameters=_obj(
+        {'limit': {'type': ['integer', 'null'], 'description': 'Default 8, at most 20.'}},
+        ['limit'],
+    ),
+)
+def get_recent_actions(ctx, limit=None):
+    from . import actions
+    count = max(1, min(int(limit or 8), 20))
+    return {'actions': [
+        {key: item[key] for key in ('id', 'type', 'summary', 'date', 'status', 'entities')}
+        for item in actions.recent(ctx.conn, ctx.user_id, count)
+    ]}
+
+
+@tool(
+    name='propose_edit_food_entry',
+    description=(
+        'Correct one logged food: its amount, which meal it was, or swap the food. '
+        'Take entry_id from get_day (meals[].entry_id) or get_recent_actions. '
+        'Pass null for anything that stays the same.'
+    ),
+    parameters=_obj(
+        {
+            'entry_id': {'type': 'integer'},
+            'grams': {'type': ['number', 'null']},
+            'meal': {'type': ['string', 'null'], 'enum': ['breakfast', 'lunch', 'dinner', 'snack', None]},
+            'food_id': {'type': ['integer', 'null'], 'description': 'From search_foods, only to swap the food.'},
+        },
+        ['entry_id', 'grams', 'meal', 'food_id'],
+    ),
+    writes=True,
+)
+def propose_edit_food_entry(ctx, entry_id=None, grams=None, meal=None, food_id=None):
+    row = ctx.conn.execute(
+        'SELECT food_entries.*, foods.name FROM food_entries JOIN foods ON foods.id = food_entries.food_id '
+        'WHERE food_entries.id = ? AND food_entries.user_id = ?',
+        (entry_id, ctx.user_id),
+    ).fetchone()
+    if row is None:
+        raise ToolError(f'No logged food with id {entry_id}. Call get_day for the ids.')
+    if grams is None and meal is None and food_id is None:
+        raise ToolError('Nothing to change.')
+    if grams is not None and not 0 < float(grams) <= 5000:
+        raise ToolError(f'{grams} g is not a plausible amount.')
+
+    name = row['name']
+    if food_id is not None:
+        food = ctx.conn.execute(
+            'SELECT id, name FROM foods WHERE id = ? AND (user_id IS NULL OR user_id = ?) '
+            'AND COALESCE(archived, 0) = 0', (food_id, ctx.user_id),
+        ).fetchone()
+        if food is None:
+            raise ToolError(f'No food with id {food_id}. Use search_foods.')
+        name = food['name']
+
+    changes = []
+    if food_id is not None:
+        changes.append(f'{row["name"]} → {name}')
+    if grams is not None:
+        changes.append(f'{row["grams"]:g} g → {float(grams):g} g')
+    if meal is not None and meal != row['meal']:
+        changes.append(f'{row["meal"]} → {meal}')
+    return _queue(
+        ctx,
+        {'type': 'edit_food_entry', 'date': row['date'], 'entry_id': row['id'],
+         'grams': None if grams is None else round(float(grams), 1),
+         'meal': meal, 'food_id': food_id},
+        f'{name} on {row["date"]}: ' + (', '.join(changes) or 'unchanged'),
+    )
+
+
+@tool(
+    name='propose_edit_study_session',
+    description=(
+        'Correct one study session: its length or what it was about. Take '
+        'session_id from get_day (study_sessions[].id) or get_recent_actions.'
+    ),
+    parameters=_obj(
+        {
+            'session_id': {'type': 'integer'},
+            'duration_minutes': {'type': ['integer', 'null']},
+            'topic': {'type': ['string', 'null']},
+        },
+        ['session_id', 'duration_minutes', 'topic'],
+    ),
+    writes=True,
+)
+def propose_edit_study_session(ctx, session_id=None, duration_minutes=None, topic=None):
+    row = ctx.conn.execute(
+        'SELECT * FROM learning_sessions WHERE id = ? AND user_id = ?', (session_id, ctx.user_id),
+    ).fetchone()
+    if row is None:
+        raise ToolError(f'No study session with id {session_id}.')
+    if duration_minutes is None and not (topic or '').strip():
+        raise ToolError('Nothing to change.')
+    if duration_minutes is not None and not 1 <= int(duration_minutes) <= 24 * 60:
+        raise ToolError(f'{duration_minutes} minutes is not a plausible study session.')
+    parts = []
+    if duration_minutes is not None:
+        parts.append(f'{row["duration_minutes"]} → {int(duration_minutes)} min')
+    if (topic or '').strip():
+        parts.append(f'about {topic.strip()}')
+    return _queue(
+        ctx,
+        {'type': 'edit_study_session', 'date': row['date'], 'session_id': row['id'],
+         'duration_minutes': None if duration_minutes is None else int(duration_minutes),
+         'topic': (topic or '').strip() or None},
+        f'Study on {row["date"]}: ' + ', '.join(parts),
+    )
+
+
+#: What propose_delete can remove, and the table each lives in.
+DELETABLE = {
+    'food_entry': 'food_entries',
+    'workout': 'workout_sessions',
+    'study_session': 'learning_sessions',
+    'sleep': 'sleep_entries',
+}
+
+
+@tool(
+    name='propose_delete',
+    description=(
+        'Remove one logged item. This is the only change that waits for the person '
+        'to tap Confirm, so tell them it is ready to confirm rather than done. Ids '
+        'come from get_day or get_recent_actions. To take back something you just '
+        'did, prefer this over guessing a correction.'
+    ),
+    parameters=_obj(
+        {
+            'kind': {'type': 'string', 'enum': sorted(DELETABLE)},
+            'id': {'type': 'integer'},
+        },
+        ['kind', 'id'],
+    ),
+    writes=True,
+)
+def propose_delete(ctx, kind=None, id=None):  # noqa: A002 - the schema's name
+    table = DELETABLE.get(kind)
+    if table is None:
+        raise ToolError(f'Cannot delete a "{kind}".')
+    row = ctx.conn.execute(
+        f'SELECT * FROM {table} WHERE id = ? AND user_id = ?', (id, ctx.user_id),
+    ).fetchone()
+    if row is None:
+        raise ToolError(f'No {kind.replace("_", " ")} with id {id}.')
+
+    if kind == 'food_entry':
+        food = ctx.conn.execute('SELECT name FROM foods WHERE id = ?', (row['food_id'],)).fetchone()
+        what = f'{food["name"] if food else "food"} {row["grams"]:g} g from {row["meal"]}'
+    elif kind == 'workout':
+        what = f'the "{row["name"] or "Session"}" workout'
+    elif kind == 'study_session':
+        what = f'{row["duration_minutes"]} min of study'
+    else:
+        what = f'sleep ({row["duration_minutes"]} min)'
+    return _queue(
+        ctx,
+        {'type': 'delete', 'entity': kind, 'id': row['id'], 'date': row['date'], 'confirm': True},
+        f'Delete {what} on {row["date"]}',
+    )
+
+
+def _apply_edit_food_entry(ctx, action, recompute):
+    from . import actions
+    before = _rows(ctx, 'food_entries', 'id = ? AND user_id = ?', (action['entry_id'], ctx.user_id))
+    if not before:
+        raise ToolError('That food entry no longer exists.')
+    row = before[0]
+    ctx.conn.execute(
+        'UPDATE food_entries SET grams = ?, meal = ?, food_id = ? WHERE id = ?',
+        (float(action['grams']) if action.get('grams') is not None else row['grams'],
+         action.get('meal') or row['meal'],
+         action.get('food_id') or row['food_id'], row['id']),
+    )
+    ctx.conn.commit()
+    actions.note_change(ctx.conn, ctx.user_id, 'food_entries', row['id'], 'assistant')
+    ctx.effect = {'before': {'food_entries': before}}
+    if recompute:
+        recompute(ctx.conn, ctx.user_id, row['date'])
+    return f'Updated a food on {row["date"]}.'
+
+
+def _apply_edit_study_session(ctx, action, recompute):
+    from . import actions
+    before = _rows(ctx, 'learning_sessions', 'id = ? AND user_id = ?',
+                   (action['session_id'], ctx.user_id))
+    if not before:
+        raise ToolError('That study session no longer exists.')
+    row = before[0]
+    ctx.conn.execute(
+        'UPDATE learning_sessions SET duration_minutes = ?, notes = ? WHERE id = ?',
+        (int(action['duration_minutes']) if action.get('duration_minutes') else row['duration_minutes'],
+         action.get('topic') or row['notes'], row['id']),
+    )
+    ctx.conn.commit()
+    actions.note_change(ctx.conn, ctx.user_id, 'learning_sessions', row['id'], 'assistant')
+    ctx.effect = {'before': {'learning_sessions': before}}
+    if recompute:
+        recompute(ctx.conn, ctx.user_id, row['date'])
+    return f'Updated a study session on {row["date"]}.'
+
+
+def _apply_delete(ctx, action, recompute):
+    from . import actions
+    table = DELETABLE.get(action.get('entity'))
+    if table is None:
+        raise ToolError('Unknown thing to delete.')
+    rows = _rows(ctx, table, 'id = ? AND user_id = ?', (action['id'], ctx.user_id))
+    if not rows:
+        raise ToolError('That was already gone.')
+    before = {table: rows}
+    if table == 'workout_sessions':
+        before['exercise_sets'] = [dict(row) for row in ctx.conn.execute(
+            'SELECT * FROM exercise_sets WHERE session_id = ?', (action['id'],)).fetchall()]
+        ctx.conn.execute('DELETE FROM exercise_sets WHERE session_id = ?', (action['id'],))
+    ctx.conn.execute(f'DELETE FROM {table} WHERE id = ?', (action['id'],))
+    ctx.conn.commit()
+    actions.note_change(ctx.conn, ctx.user_id, table, action['id'], 'assistant')
+    day = rows[0]['date']
+    # All `before`, nothing created: undo re-inserts the rows with their ids.
+    ctx.effect = {'before': before, 'deleted': list(before), 'dates': [day]}
+    if recompute:
+        recompute(ctx.conn, ctx.user_id, day)
+    return f'Deleted {action.get("entity", "item").replace("_", " ")} on {day}.'
+
+
+_APPLIERS['edit_food_entry'] = _apply_edit_food_entry
+_APPLIERS['edit_study_session'] = _apply_edit_study_session
+_APPLIERS['delete'] = _apply_delete
+
+
+# --- cards -----------------------------------------------------------------------
+#
+# The model chooses when a question is better answered by tapping than typing,
+# and which kind of card fits. It only supplies content: the kinds and field
+# types are a closed list the panel knows how to draw, so a card can never be
+# anything but a form. Whatever the person picks comes back as an ordinary
+# message, through the same tools as a typed answer.
+
+CARD_TOPICS = ['nutrition', 'training', 'sleep', 'lifestyle', 'learning', 'goals', 'general']
+
+
+@tool(
+    name='present_card',
+    description=(
+        'Show the person a card to tap instead of typing, then stop and wait for '
+        'their answer - do not ask the same thing in text as well. Use it whenever '
+        'the answer is a pick from a short list (choice or multi_choice), or a few '
+        'small values such as times, numbers, dates or a 1-5 rating (form). Keep '
+        'options to the likeliest 2-8, drawn from their data where you have it, and '
+        'set allow_other so they can still type something else. Do not use it for '
+        'open-ended questions or for a single yes/no.'
+    ),
+    parameters=_obj(
+        {
+            'kind': {'type': 'string', 'enum': ['choice', 'multi_choice', 'form']},
+            'topic': {'type': 'string', 'enum': CARD_TOPICS},
+            'title': {'type': 'string', 'description': 'A short question, e.g. "What was breakfast?"'},
+            'prompt': {'type': 'string', 'description': 'One line of help under the title. May be empty.'},
+            'options': {
+                'type': ['array', 'null'],
+                'description': 'For choice and multi_choice. Null for a form.',
+                'items': _obj(
+                    {
+                        'label': {'type': 'string'},
+                        'detail': {'type': ['string', 'null'], 'description': 'A short second line, e.g. "3 times this week".'},
+                    },
+                    ['label', 'detail'],
+                ),
+            },
+            'fields': {
+                'type': ['array', 'null'],
+                'description': 'For a form. Null for choices.',
+                'items': _obj(
+                    {
+                        'id': {'type': 'string'},
+                        'label': {'type': 'string'},
+                        'type': {'type': 'string', 'enum': ['text', 'number', 'time', 'date', 'rating', 'slider']},
+                        'required': {'type': 'boolean'},
+                        'placeholder': {'type': ['string', 'null']},
+                        'min': {'type': ['number', 'null']},
+                        'max': {'type': ['number', 'null']},
+                        'step': {'type': ['number', 'null']},
+                        'unit': {'type': ['string', 'null'], 'description': 'Shown after a number or slider, e.g. "h/week".'},
+                    },
+                    ['id', 'label', 'type', 'required', 'placeholder', 'min', 'max', 'step', 'unit'],
+                ),
+            },
+            'allow_other': {'type': 'boolean', 'description': 'Add a free-text "Something else" box to a choice card.'},
+            'submit_label': {'type': ['string', 'null']},
+        },
+        ['kind', 'topic', 'title', 'prompt', 'options', 'fields', 'allow_other', 'submit_label'],
+    ),
+)
+def present_card(ctx, kind='choice', topic='general', title='', prompt='', options=None,
+                 fields=None, allow_other=False, submit_label=None):
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    title = (title or '').strip()[:120]
+    if not title:
+        raise ToolError('A card needs a title.')
+
+    card = {
+        'id': f'model-{len(ctx.queued)}-{abs(hash(title)) % 100000}',
+        'source': 'model',
+        'mode': 'form' if kind == 'form' else ('multi' if kind == 'multi_choice' else 'choice'),
+        'topic': topic if topic in CARD_TOPICS else 'general',
+        'eyebrow': (topic if topic in CARD_TOPICS else 'general').title(),
+        'title': title,
+        'prompt': (prompt or '').strip()[:240],
+        'allow_other': bool(allow_other),
+        'submit_label': (submit_label or '').strip()[:30] or ('Send' if kind != 'choice' else 'Continue'),
+    }
+
+    if kind == 'form':
+        clean = []
+        for index, field in enumerate((fields or [])[:6]):
+            label = (field.get('label') or '').strip()[:60]
+            if not label:
+                continue
+            ftype = field.get('type') if field.get('type') in (
+                'text', 'number', 'time', 'date', 'rating', 'slider') else 'text'
+            low, high = field.get('min'), field.get('max')
+            if ftype == 'rating':
+                low, high = 1, 5
+            if ftype == 'slider' and (low is None or high is None or high <= low):
+                raise ToolError(f'The slider "{label}" needs a min below its max.')
+            clean.append({
+                'id': f'f{index}', 'label': label, 'type': ftype,
+                'required': bool(field.get('required')),
+                'placeholder': (field.get('placeholder') or '')[:60] or None,
+                'min': low, 'max': high, 'step': field.get('step'),
+                'unit': (field.get('unit') or '')[:16] or None,
+            })
+        if not clean:
+            raise ToolError('A form card needs at least one field.')
+        card['fields'] = clean
+    else:
+        clean = []
+        for option in (options or [])[:8]:
+            label = (option.get('label') or '').strip()[:80]
+            if label and label not in [item['label'] for item in clean]:
+                clean.append({'label': label, 'value': label,
+                              'detail': (option.get('detail') or '').strip()[:80] or None})
+        if len(clean) < 2 and not allow_other:
+            raise ToolError('A choice card needs at least two options.')
+        card['options'] = clean
+
+    ctx.card = card
+    return {
+        'shown': True,
+        'note': ('The card is on screen. End your turn now with at most one short '
+                 'sentence; their answer arrives as the next message.'),
+    }
+
+
+@tool(
+    name='present_meal_picker',
+    description=(
+        'Show a tap-one card of this person\'s recent and usual choices for one '
+        'meal, built from their history, then stop and wait. Use it whenever they '
+        'want to log food without saying what they ate. Pass meal null to start '
+        'at the first of breakfast, lunch, dinner, snack with nothing logged.'
+    ),
+    parameters=_obj(
+        {
+            'meal': {'type': ['string', 'null'], 'enum': ['breakfast', 'lunch', 'dinner', 'snack', None]},
+            'date': {'type': ['string', 'null']},
+        },
+        ['meal', 'date'],
+    ),
+)
+def present_meal_picker(ctx, meal=None, date=None):
+    from . import cards
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    day = _date_or_today(ctx, date)
+    queued = {action.get('meal') for action in ctx.queued
+              if action.get('type') == 'meal' and action.get('date') == day}
+    meal = meal or cards.next_meal(ctx.conn, ctx.user_id, day, queued)
+    if meal is None:
+        return {'shown': False, 'note': 'Every meal is logged for that day. Say so briefly.'}
+    ctx.card = cards.meal_picker(ctx.conn, ctx.user_id, meal, day, ctx.today)
+    return {
+        'shown': True, 'meal': meal,
+        'note': ('The card is on screen. End your turn now with at most one short '
+                 'sentence; their answer arrives as the next message.'),
+    }
+
+
+@tool(
+    name='present_sleep_card',
+    description=(
+        'Show a form for last night\'s sleep - bedtime, wake time and a 1-5 '
+        'quality rating - prefilled with their usual times, then stop and wait. '
+        'Use it whenever they want to log sleep without giving the times.'
+    ),
+    parameters=_obj({'date': {'type': ['string', 'null'], 'description': 'The morning they woke up.'}}, ['date']),
+)
+def present_sleep_card(ctx, date=None):
+    from . import cards
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    day = _date_or_today(ctx, date)
+    ctx.card = cards.sleep_card(ctx.conn, ctx.user_id, day)
+    return {
+        'shown': True,
+        'note': ('The card is on screen. End your turn now with at most one short '
+                 'sentence; their answer arrives as the next message.'),
+    }
+
+
+@tool(
+    name='present_workout_picker',
+    description=(
+        'Show a tap-one card for logging a workout: their saved routines, recent '
+        'sessions to do again, and body areas to build one from. Picking one brings '
+        'up the exercises with sets, reps and weights to fill in, which the app '
+        'logs itself. Use it whenever they want to log a workout without listing '
+        'the exercises and numbers. Then stop and wait.'
+    ),
+    parameters=_obj({'date': {'type': ['string', 'null']}}, ['date']),
+)
+def present_workout_picker(ctx, date=None):
+    from . import cards
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    ctx.card = cards.workout_picker(ctx.conn, ctx.user_id, _date_or_today(ctx, date), ctx.today)
+    return {
+        'shown': True,
+        'note': ('The card is on screen. End your turn now with at most one short '
+                 'sentence. Do not ask about exercises: the next card collects them.'),
+    }
+
+
+# --- recipe suggestions ---------------------------------------------------------------
+#
+# See assistant/recipes.py for the flow. The model starts it and writes the
+# recipes; the taps in between are answered without it.
+
+@tool(
+    name='start_recipe',
+    description=(
+        'Start suggesting recipes or meal ideas. Pass what the request already '
+        'says and null for the rest: the app asks for anything missing with a '
+        'card. If it returns ready, call present_recipe_options in this same '
+        'turn; otherwise stop and wait. Never log food during this flow.'
+    ),
+    parameters=_obj(
+        {
+            'meal': {'type': ['string', 'null'], 'enum': ['breakfast', 'lunch', 'dinner', 'snack', None]},
+            'diet': {'type': ['string', 'null'], 'enum': ['vegetarian', 'non-veg', 'vegan', 'eggetarian', None]},
+            'cuisine': {'type': ['string', 'null'], 'description': 'e.g. "indian", or "any" if they do not mind.'},
+            'wish': {'type': ['string', 'null'], 'description': 'Anything else asked for, e.g. "high protein", "under 20 minutes".'},
+        },
+        ['meal', 'diet', 'cuisine', 'wish'],
+    ),
+)
+def start_recipe(ctx, meal=None, diet=None, cuisine=None, wish=None):
+    from . import recipes
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    choices = {'meal': meal, 'diet': diet, 'cuisine': recipes._slug(cuisine) or None,
+               'wish': recipes._slug(wish)[:40] or None}
+    card = recipes.next_question(choices)
+    if card:
+        ctx.card = card
+        return {'shown': True, 'note': ('The card is on screen. End your turn now with at most one '
+                                        'short sentence.')}
+    return {'ready': True, 'for': recipes.describe(choices),
+            'note': 'Everything is known. Call present_recipe_options now.'}
+
+
+@tool(
+    name='present_recipe_options',
+    description=(
+        'Show two or three recipes to choose from, after start_recipe or a '
+        'message whose [[recipe ...]] tag has meal, diet and cuisine. Give each '
+        'ingredient a plain catalogue-style name ("Chicken breast", "Black beans", '
+        '"Basmati rice, cooked") and its grams for the whole recipe; the app works '
+        'out calories and protein per serving. Then stop: they pick one next.'
+    ),
+    parameters=_obj(
+        {
+            'title': {'type': 'string', 'description': 'e.g. "Three high-protein dinners".'},
+            'recipes': {
+                'type': 'array',
+                'items': _obj(
+                    {
+                        'name': {'type': 'string'},
+                        'summary': {'type': 'string', 'description': 'One short line, e.g. "Smoky, ready in 25 minutes".'},
+                        'servings': {'type': 'integer'},
+                        'minutes': {'type': ['integer', 'null']},
+                        'ingredients': {
+                            'type': 'array',
+                            'items': _obj({'name': {'type': 'string'}, 'grams': {'type': 'number'}},
+                                          ['name', 'grams']),
+                        },
+                        'steps': {'type': 'array', 'items': {'type': 'string'}},
+                    },
+                    ['name', 'summary', 'servings', 'minutes', 'ingredients', 'steps'],
+                ),
+            },
+        },
+        ['title', 'recipes'],
+    ),
+)
+def present_recipe_options(ctx, title='', recipes=None):
+    from . import recipes as flow
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    given = [recipe for recipe in (recipes or []) if recipe.get('name') and recipe.get('ingredients')]
+    if not 2 <= len(given) <= 3:
+        raise ToolError('Give two or three recipes, each with ingredients.')
+    resolved = [flow.resolve(ctx.conn, ctx.user_id, recipe) for recipe in given]
+    ids = flow.save_suggestions(ctx.conn, ctx.user_id, resolved)
+    ctx.card = flow.options_card(resolved, ids, (title or 'A few ideas').strip()[:80])
+    return {
+        'shown': True,
+        'note': ('The card is on screen. End your turn now with at most one short sentence. '
+                 'Do not list the recipes in text, and do not offer to log a meal.'),
+    }
+
+
+def _apply_recipe(ctx, action, recompute):
+    from . import recipes as flow
+    import nutrition_api
+    row, recipe = flow.load(ctx.conn, ctx.user_id, action.get('suggestion_id'))
+    if row is None:
+        raise ToolError('That suggestion is gone.')
+    if row['saved_recipe_id']:
+        raise ToolError(f'{recipe["name"]} is already in your recipe book.')
+    ingredients = nutrition_api._load_ingredients(ctx.conn, [
+        {'food_id': item['food_id'], 'grams': item['grams']}
+        for item in recipe['ingredients'] if item['food_id']
+    ])
+    if not ingredients:
+        raise ToolError('None of the ingredients matched the food list.')
+    uncounted = [item['name'] for item in recipe['ingredients'] if not item['food_id']]
+    notes = recipe['summary'] + (f' Not counted: {", ".join(uncounted)}.' if uncounted else '')
+    recipe_id = nutrition_api.create_recipe(
+        ctx.conn, ctx.user_id, recipe['name'], ingredients, None, recipe['servings'],
+        notes.strip() or None, recipe['steps'],
+    )
+    ctx.conn.execute('UPDATE ai_suggestions SET saved_recipe_id = ? WHERE id = ?', (recipe_id, row['id']))
+    ctx.conn.commit()
+    ctx.effect = {'created': {'recipes': [recipe_id]}}
+    return f'Added {recipe["name"]} to the recipe book'
+
+
+_APPLIERS['recipe'] = _apply_recipe

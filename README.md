@@ -1,3 +1,5 @@
+<img src="frontend/public/logo-192.png" alt="Neural Log logo" width="72" />
+
 # Neural Log
 
 A personal activity tracker for training, nutrition, learning, habits, and long-term progress. Neural Log combines structured daily logs with an RPG-style attribute system, an auditable XP ledger, and analytics across each workspace.
@@ -10,6 +12,7 @@ The scoring system follows that goal. Logged sets, study time, sleep, and comple
 
 ## What it does today
 
+- **Pulse, the agentic assistant** - logs meals, sleep, workouts and study from a sentence or a few taps, suggests recipes and saves them to your recipe book, and gives feedback from your own data. Every change lands on its page with Undo. [How it works](docs/ASSISTANT.md).
 - **Daily tracking** - shared survey, personal questions, schedules, completion history, and streaks.
 - **Training** - exercise library, routines, set logging, records, and volume trends.
 - **Nutrition and lifestyle** - foods, recipes, flexible measures, meals, sleep, hydration, steps, mood, and energy.
@@ -106,7 +109,7 @@ Neural-Log/
     ├── XP.md               # the XP ledger, caps, and achievements
     ├── HISTORY-AND-LOCKS.md # see-all history and the 7-day edit lock
     ├── CI.md               # what runs on a PR, and what main enforces
-    ├── ASSISTANT.md        # the chat assistant: tools, proposals, and what it costs
+    ├── ASSISTANT.md        # Pulse, the assistant: tools, cards, undo, and what it costs
     ├── SECURITY.md         # what had to be true before the app was public
     ├── BACKUPS.md          # what stands behind one disk on one instance
     ├── BENCHMARKING.md     # how many people one instance holds, measured

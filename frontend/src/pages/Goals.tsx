@@ -213,6 +213,7 @@ function TaskRow({ task, onToggle, onDelete }: {
     <m.div
       layout
       transition={spring.snappy}
+      data-entity={`tasks:${task.id}`}
       className="flex min-w-0 items-center gap-2 rounded-md border border-line bg-surface-base px-3 py-2"
     >
       <button

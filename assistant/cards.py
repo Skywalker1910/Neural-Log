@@ -275,65 +275,40 @@ def _routine_exercise_card(conn, user_id, text):
     )
 
 
-def general_input_card(conn, user_id, message, prior):
+def general_input_card(conn, user_id, message, prior, day=None):
     """Return a useful form after a free-form assistant reply, if one fits."""
     text = _conversation_text(message, prior)
-    training_words = ('workout', 'train', 'training', 'gym', 'exercise', 'lift', 'routine')
-    if any(word in text for word in training_words):
-        from_routine = _routine_exercise_card(conn, user_id, text)
-        if from_routine:
-            return from_routine
-        selected_muscles = [key for key in MUSCLES if key in text]
-        if selected_muscles:
-            return _exercise_card(conn, user_id, selected_muscles)
-        routines = _routine_choices(conn, user_id)
-        if routines:
-            return {
-                'id': 'routine-picker', 'topic': 'training', 'eyebrow': 'Training',
-                'title': 'Start from a routine',
-                'prompt': 'Choose one of your saved routines, or build a session from scratch.',
-                'reason': 'Saved routines keep familiar workouts quick to log.',
-                'fields': [], 'choices': routines + [
-                    {'label': 'Build a session', 'message': 'I want to build a workout from scratch.'},
-                ], 'submit_label': 'Continue', 'message': '',
-            }
-        return {
-            'id': 'training-focus', 'topic': 'training', 'eyebrow': 'Training',
-            'title': 'What did you train?',
-            'prompt': 'Choose the area and the next card will show exercises to select.',
-            'reason': 'Exercise choices are more useful after narrowing the movement.',
-            'fields': [], 'choices': [
-                {'label': 'Back & biceps', 'message': 'I trained back and biceps today.'},
-                {'label': 'Chest & triceps', 'message': 'I trained chest and triceps today.'},
-                {'label': 'Shoulders', 'message': 'I trained shoulders today.'},
-                {'label': 'Legs', 'message': 'I trained legs today.'},
-                {'label': 'Core', 'message': 'I trained core today.'},
-            ], 'submit_label': 'Continue', 'message': '',
-        }
+    # Only this message: a meal mentioned three turns ago is not a request now.
+    said = message.lower()
+    # Asking for ideas is not reporting: "suggest a protein-rich meal" is about
+    # to cook, so it gets the recipe flow and never a logging card.
+    if SUGGESTING.search(said) or '_recipe=' in said or '[[recipe' in said:
+        return None
+    if day and re.search(r'\b(breakfast|lunch|dinner|snacks?|meals?|food|calories?|nutrition|eat|ate)\b', said):
+        skipped = set(re.findall(r'\[\[skip meal=(\w+)', text))
+        named = None if skipped else next((meal for meal in MEAL_ORDER if meal in said), None)
+        meal = named or next_meal(conn, user_id, day, skipped)
+        if meal is None:
+            return None
+        return meal_picker(conn, user_id, meal, day)
 
-    if any(word in text for word in ('breakfast', 'lunch', 'dinner', 'meal', 'food', 'calorie')):
-        return {
-            'id': 'meal-entry', 'topic': 'food', 'eyebrow': 'Nutrition',
-            'title': 'Add a meal', 'prompt': 'Name the meal and what you had.',
-            'reason': 'A rough amount is enough to get a useful first draft.',
-            'fields': [
-                {'id': 'meal', 'label': 'Meal', 'type': 'select',
-                 'options': ['Breakfast', 'Lunch', 'Dinner', 'Snack']},
-                {'id': 'details', 'label': 'What and how much?', 'type': 'text',
-                 'placeholder': 'e.g. chicken rice, about 250 g'},
-            ], 'submit_label': 'Log meal', 'message': 'For {meal}, I had {details}.',
-        }
+    if day and re.search(r'\b(sleep|slept|bed|bedtime|wake|woke)\b', said):
+        return sleep_card(conn, user_id, day)
 
-    if any(word in text for word in ('sleep', 'bed', 'wake', 'tired')):
-        return {
-            'id': 'sleep-entry', 'topic': 'sleep', 'eyebrow': 'Recovery',
-            'title': 'Add sleep', 'prompt': 'Use the time you went to bed and woke up.',
-            'reason': 'Clock times calculate the duration without a second question.',
-            'fields': [
-                {'id': 'bedtime', 'label': 'Bedtime', 'type': 'time'},
-                {'id': 'wake_time', 'label': 'Wake time', 'type': 'time'},
-            ], 'submit_label': 'Log sleep', 'message': 'I slept from {bedtime} to {wake_time}.',
-        }
+    # Only this message, like meals: the old check read the last eight turns,
+    # so every answer inside a workout conversation brought the routine card
+    # back, and "build a session" led straight round to it again.
+    training = r'\b(workout|workouts|train|trained|training|gym|exercise|exercises|lift|lifted|session)\b'
+    if re.search(r'\b(study|studied|learn|learning)\b', said):
+        training = None
+    # "Upper body", typed as an answer inside a training conversation, goes
+    # straight to that area's exercises rather than back to the picker.
+    if training and re.search(training, text):
+        groups = _areas_named(said)
+        if groups:
+            return _area_card(conn, user_id, groups)
+    if day and training and re.search(training, said):
+        return workout_picker(conn, user_id, day)
 
     if any(word in text for word in ('water', 'steps', 'mood', 'walk')):
         return {
@@ -365,11 +340,353 @@ def input_card(conn, user_id, kind, subject_date, message, prior, queued=()):
     if kind == 'today':
         return next_input_card(checkin_plan(conn, user_id, subject_date), queued)
     if queued:
+        # Mid-way through the meal flow: a tapped meal was just queued, so the
+        # next card is the next meal, whether or not the model asked for it.
+        if '[[meal=' in message and all(action.get('type') == 'meal' for action in queued):
+            history = _conversation_text(message, prior)
+            done = set(re.findall(r'\[\[(?:skip )?meal=(\w+)', history))
+            done |= {action.get('meal') for action in queued}
+            meal = next_meal(conn, user_id, subject_date, done)
+            return meal_picker(conn, user_id, meal, subject_date) if meal else None
         return None
-    return general_input_card(conn, user_id, message, prior)
+    return general_input_card(conn, user_id, message, prior, subject_date)
 
 
 def checkin_plan(conn, user_id, subject_date):
     """Imported lazily to keep this presentation module independent of Flask."""
     from . import checkin
     return checkin.plan(conn, user_id, subject_date)
+
+
+# --- Cards built from the person's own history --------------------------------
+#
+# The model is told to show these rather than compose a card itself: the
+# options come from a query, so they are the person's real meals with real
+# weights, and a tap carries the food ids along in a [[...]] tag the panel
+# hides. The model can then queue the meal without searching the catalogue
+# again, which is the difference between a two-second turn and a ten-second one.
+
+MEAL_ORDER = ('breakfast', 'lunch', 'dinner', 'snack')
+SUGGESTING = re.compile(r'\b(suggest|suggestion|suggestions|recipe|recipes|idea|ideas|recommend|'
+                        r'cook|cooking|what should i (?:eat|make|have))\b')
+HISTORY_DAYS = 120
+
+
+def _when(day, today):
+    from datetime import date as _d
+    gap = (_d.fromisoformat(today) - _d.fromisoformat(day)).days
+    if gap <= 0:
+        return 'Today'
+    if gap == 1:
+        return 'Yesterday'
+    if gap < 7:
+        return _d.fromisoformat(day).strftime('%A')
+    parsed = _d.fromisoformat(day)
+    return f'{parsed.day} {parsed.strftime("%b")}'
+
+
+def _meal_label(items):
+    names = [item['name'] for item in items]
+    if len(names) > 3:
+        return f'{", ".join(names[:2])} +{len(names) - 2}'
+    return ', '.join(names)
+
+
+def _meal_value(meal, day, items):
+    shown = ', '.join(f'{item["name"]} {item["grams"]:g} g' for item in items)
+    tag = ','.join(f'{item["food_id"]}:{item["grams"]:g}' for item in items)
+    return f'{meal.title()}: {shown} [[meal={meal} date={day} items={tag}]]'
+
+
+def meal_history(conn, user_id, meal, today):
+    """Recent and usual combinations for one meal slot, newest first."""
+    from datetime import date as _d, timedelta
+    since = (_d.fromisoformat(today) - timedelta(days=HISTORY_DAYS)).isoformat()
+    rows = conn.execute(
+        'SELECT food_entries.date, food_entries.food_id, foods.name, food_entries.grams, '
+        '       foods.kcal_per_100g AS kcal100 '
+        'FROM food_entries JOIN foods ON foods.id = food_entries.food_id '
+        'WHERE food_entries.user_id = ? AND food_entries.meal = ? '
+        '  AND food_entries.date >= ? AND food_entries.date < ? '
+        '  AND COALESCE(foods.archived, 0) = 0 '
+        'ORDER BY food_entries.date DESC, food_entries.position',
+        (user_id, meal, since, today),
+    ).fetchall()
+
+    days = {}
+    for row in rows:
+        days.setdefault(row['date'], []).append({
+            'food_id': row['food_id'], 'name': row['name'], 'grams': round(float(row['grams']), 1),
+            'kcal': (row['kcal100'] or 0) * float(row['grams']) / 100.0,
+        })
+    combos = {}
+    for day, items in days.items():  # newest first, so the first sighting is the latest
+        key = tuple(sorted(item['food_id'] for item in items))
+        if key not in combos:
+            combos[key] = {'items': items, 'last': day, 'count': 0}
+        combos[key]['count'] += 1
+    return combos
+
+
+def meal_picker(conn, user_id, meal, day, today=None):
+    """A tap-one card of this person's recent and usual choices for a meal."""
+    meal = meal if meal in MEAL_ORDER else 'snack'
+    today = today or day
+    combos = meal_history(conn, user_id, meal, day)
+
+    options, seen = [], set()
+
+    def add(key, combo, group, detail):
+        seen.add(key)
+        kcal = round(sum(item['kcal'] for item in combo['items']))
+        options.append({
+            'label': _meal_label(combo['items']),
+            'value': _meal_value(meal, day, combo['items']),
+            'detail': f'{detail} · {kcal} kcal' if kcal else detail,
+            'group': group,
+        })
+
+    for key, combo in list(combos.items())[:3]:
+        add(key, combo, 'Recent', _when(combo['last'], today))
+    usual = sorted((pair for pair in combos.items() if pair[0] not in seen and pair[1]['count'] >= 2),
+                   key=lambda pair: -pair[1]['count'])
+    for key, combo in usual[:3]:
+        add(key, combo, 'Your usual', f'{combo["count"]} times')
+
+    # Few repeated combinations: offer the single foods they reach for most.
+    if len(options) < 5:
+        singles = {}
+        for combo in combos.values():
+            for item in combo['items']:
+                entry = singles.setdefault(item['food_id'], {'item': item, 'count': 0})
+                entry['count'] += combo['count']
+        for food_id, entry in sorted(singles.items(), key=lambda pair: -pair[1]['count']):
+            if len(options) >= 6:
+                break
+            key = (food_id,)
+            if key in seen:
+                continue
+            add(key, {'items': [entry['item']]}, 'Your usual', f'{entry["count"]} times')
+
+    options.append({
+        'label': 'Skip for now', 'detail': 'Not eaten, or not yet',
+        'value': f'I have nothing to log for {meal} [[skip meal={meal} date={day}]]',
+        'group': None,
+    })
+
+    title = {'snack': 'Any snacks?'}.get(meal, f'What was {meal}?')
+    return {
+        'id': f'meal-{meal}-{day}',
+        'source': 'server',
+        'mode': 'choice',
+        'topic': 'nutrition',
+        'eyebrow': 'Nutrition',
+        'title': title,
+        'prompt': ('Tap what you had. You can correct the amounts afterwards.' if len(options) > 1
+                   else 'Type what you had below.'),
+        'allow_other': True,
+        'submit_label': 'Continue',
+        'options': options,
+    }
+
+
+def next_meal(conn, user_id, day, skipped=()):
+    """The first of breakfast, lunch, dinner, snack with nothing logged that day."""
+    logged = {row['meal'] for row in conn.execute(
+        'SELECT DISTINCT meal FROM food_entries WHERE user_id = ? AND date = ?', (user_id, day))}
+    return next((meal for meal in MEAL_ORDER if meal not in logged and meal not in skipped), None)
+
+
+def sleep_card(conn, user_id, day):
+    """Bedtime and wake time, prefilled with what they usually log."""
+    rows = conn.execute(
+        'SELECT bedtime, wake_time FROM sleep_entries WHERE user_id = ? AND date < ? '
+        '  AND bedtime IS NOT NULL AND wake_time IS NOT NULL ORDER BY date DESC LIMIT 7',
+        (user_id, day),
+    ).fetchall()
+
+    def usual(column, fallback):
+        values = sorted(row[column] for row in rows if row[column])
+        return values[len(values) // 2] if values else fallback
+
+    return {
+        'id': f'sleep-{day}',
+        'source': 'server',
+        'mode': 'form',
+        'topic': 'sleep',
+        'eyebrow': 'Recovery',
+        'title': 'How did you sleep?',
+        'prompt': 'Prefilled with your usual times. Adjust and send.',
+        'allow_other': False,
+        'submit_label': 'Log sleep',
+        'fields': [
+            {'id': 'bedtime', 'label': 'Bedtime', 'type': 'time', 'required': True,
+             'value': usual('bedtime', '23:00'), 'placeholder': None, 'min': None, 'max': None,
+             'step': None, 'unit': None},
+            {'id': 'wake_time', 'label': 'Wake time', 'type': 'time', 'required': True,
+             'value': usual('wake_time', '07:00'), 'placeholder': None, 'min': None, 'max': None,
+             'step': None, 'unit': None},
+            {'id': 'quality', 'label': 'Quality', 'type': 'rating', 'required': False,
+             'value': None, 'placeholder': None, 'min': 1, 'max': 5, 'step': None, 'unit': None},
+        ],
+        'message_suffix': f'[[sleep date={day}]]',
+    }
+
+
+# --- Workouts -------------------------------------------------------------------------
+#
+# The same shape as meals: one tap on what kind of session it was, then the
+# exercise-rows card, which submits as data and is queued without the model.
+# The model is never asked to collect exercises, sets and weights one question
+# at a time - that is where it looped.
+
+AREAS = (
+    ('Upper body', ('back', 'chest', 'shoulders', 'biceps', 'triceps')),
+    ('Lower body', ('legs',)),
+    ('Back & biceps', ('back', 'biceps')),
+    ('Chest & triceps', ('chest', 'triceps')),
+    ('Shoulders', ('shoulders',)),
+    ('Core', ('core',)),
+    ('Full body', ('back', 'chest', 'shoulders', 'legs', 'core')),
+)
+
+
+def workout_picker(conn, user_id, day, today=None):
+    """What kind of session: a saved routine, a recent one again, or an area."""
+    today = today or day
+    options = []
+    for routine in _routine_choices(conn, user_id)[:4]:
+        routine_id = re.search(r'#(\d+)', routine['message']).group(1)
+        options.append({'label': routine['label'], 'detail': routine['detail'], 'group': 'Your routines',
+                        'value': f'{routine["label"]} [[routine={routine_id}]]'})
+
+    recent = conn.execute(
+        'SELECT id, name, date, total_sets FROM workout_sessions '
+        'WHERE user_id = ? AND date <= ? AND COALESCE(total_sets, 0) > 0 '
+        'ORDER BY date DESC, id DESC LIMIT 20', (user_id, day),
+    ).fetchall()
+    names = set()
+    for session in recent:
+        name = (session['name'] or 'Workout').strip()
+        if name.lower() in names:
+            continue
+        names.add(name.lower())
+        options.append({'label': name, 'group': 'Do one again',
+                        'detail': f'{_when(session["date"], today)} · {session["total_sets"]} sets',
+                        'value': f'{name} again [[repeat={session["id"]}]]'})
+        if len(names) == 3:
+            break
+
+    for label, groups in AREAS:
+        options.append({'label': label, 'detail': None, 'group': 'Build it',
+                        'value': f'I trained {label.lower()} [[train={",".join(groups)}]]'})
+
+    return {
+        'id': f'workout-{day}',
+        'source': 'server',
+        'mode': 'choice',
+        'topic': 'training',
+        'eyebrow': 'Training',
+        'title': 'What did you train?',
+        'prompt': 'Pick one and the next card lists the exercises with your numbers.',
+        'allow_other': True,
+        'submit_label': 'Continue',
+        'options': options,
+    }
+
+
+def _repeat_card(conn, user_id, session_id):
+    """A past session as rows, each exercise with what they did last time."""
+    session = conn.execute('SELECT id, name, date FROM workout_sessions WHERE id = ? AND user_id = ?',
+                           (session_id, user_id)).fetchone()
+    if session is None:
+        return None
+    sets = conn.execute(
+        'SELECT exercise_sets.exercise_id, exercises.name, exercises.primary_muscle, '
+        '       exercises.equipment, exercises.category, exercise_sets.reps, exercise_sets.weight '
+        'FROM exercise_sets JOIN exercises ON exercises.id = exercise_sets.exercise_id '
+        'WHERE exercise_sets.session_id = ? AND COALESCE(exercise_sets.is_warmup, 0) = 0 '
+        'ORDER BY exercise_sets.position, exercise_sets.id', (session_id,),
+    ).fetchall()
+    rows = {}
+    for row in sets:
+        entry = rows.setdefault(row['exercise_id'], {
+            'exercise_id': row['exercise_id'], 'name': row['name'],
+            'detail': ' - '.join(part for part in (row['primary_muscle'], row['equipment']) if part),
+            'category': row['category'], 'selected': True, 'sets': 0, 'reps': row['reps'], 'weight': row['weight'],
+        })
+        entry['sets'] += 1
+        # The top set is what they will want to match or beat.
+        if row['weight'] is not None and (entry['weight'] or 0) < row['weight']:
+            entry['weight'], entry['reps'] = row['weight'], row['reps']
+    if not rows:
+        return None
+    return _rows_card(
+        card_id=f'repeat-{session_id}',
+        title=session['name'] or 'Workout',
+        prompt='Last time\'s numbers are filled in. Change what was different, untick what you skipped.',
+        reason=None,
+        rows=list(rows.values()),
+        unit=preferred_unit(conn, user_id),
+    )
+
+
+def _area_card(conn, user_id, groups):
+    """Exercises for the chosen areas, the ones they actually do first."""
+    muscles = sorted({muscle for group in groups if group in MUSCLES for muscle in MUSCLES[group]})
+    if not muscles:
+        return None
+    marks = ', '.join('?' for _ in muscles)
+    rows = conn.execute(
+        'SELECT exercises.id, exercises.name, exercises.primary_muscle, exercises.equipment, '
+        '       exercises.category, '
+        '       (SELECT COUNT(*) FROM exercise_sets JOIN workout_sessions '
+        '          ON workout_sessions.id = exercise_sets.session_id '
+        '        WHERE exercise_sets.exercise_id = exercises.id AND workout_sessions.user_id = ?) AS used '
+        f'FROM exercises WHERE primary_muscle IN ({marks}) '
+        'AND (user_id IS NULL OR user_id = ?) AND COALESCE(archived, 0) = 0 '
+        'ORDER BY used DESC, is_compound DESC, name LIMIT 14',
+        (user_id, *muscles, user_id),
+    ).fetchall()
+    if not rows:
+        return None
+    card = _rows_card(
+        card_id=f'exercise-picker-{"-".join(groups)}',
+        title='What did you do?',
+        prompt='Tick what you did and fill in each one. Your usual exercises are first.',
+        reason=None,
+        rows=[{
+            'exercise_id': row['id'], 'name': row['name'],
+            'detail': ' - '.join(part for part in (row['primary_muscle'], row['equipment']) if part),
+            'category': row['category'], 'selected': False, 'sets': None, 'reps': None, 'weight': None,
+        } for row in rows],
+        unit=preferred_unit(conn, user_id),
+    )
+    return card
+
+
+def _areas_named(said):
+    """Muscle groups named in a sentence: "upper body", "back and biceps"."""
+    for label, groups in AREAS:
+        if label.lower().replace('&', 'and') in said.replace('&', 'and'):
+            return list(groups)
+    return [group for group in MUSCLES if re.search(rf'\b{group}\b', said)]
+
+
+def card_for_tag(conn, user_id, message):
+    """A tapped workout choice already says which exercises to list.
+
+    Answered here, without the model: there is nothing for it to decide, and a
+    question in between is exactly how the old flow looped.
+    """
+    match = re.search(r'\[\[(routine|repeat|train)=([\w,]+)\]\]', message or '')
+    if not match:
+        return None
+    kind, value = match.groups()
+    if kind == 'routine' and value.isdigit():
+        return _routine_exercise_card(conn, user_id, f'routine #{value}')
+    if kind == 'repeat' and value.isdigit():
+        return _repeat_card(conn, user_id, int(value))
+    if kind == 'train':
+        return _area_card(conn, user_id, value.split(','))
+    return None

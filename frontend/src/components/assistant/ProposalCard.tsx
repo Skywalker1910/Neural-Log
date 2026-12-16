@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Pencil, X } from 'lucide-react'
+import { Check, Pencil, Trash2, X } from 'lucide-react'
 
 import type { ProposedAction } from '../../api/assistant'
 import { Button } from '../ui/Button'
@@ -82,6 +82,10 @@ export function ProposalCard({ actions, saving, error, onSave, onDiscard }: Prop
     actions.map((action) => ({ ...action, items: action.items?.map((item) => ({ ...item })) })),
   )
   const [editing, setEditing] = useState(false)
+  // Deletions are the one change the assistant does not apply by itself, so
+  // the card reads as a confirmation rather than a save.
+  const deleting = actions.every((action) => action.type === 'delete')
+  const editable = actions.some((action) => action.items || EDITABLE[action.type])
 
   const update = (index: number, key: string, raw: string) => {
     setDraft((current) =>
@@ -109,10 +113,10 @@ export function ProposalCard({ actions, saving, error, onSave, onDiscard }: Prop
   }
 
   return (
-    <div className="rounded-lg border border-brand/40 bg-brand/[0.06] p-4">
-      <p className="text-label font-semibold text-ink">Ready to save</p>
+    <div className={cn('rounded-lg border p-4', deleting ? 'border-danger/40 bg-danger/[0.06]' : 'border-brand/40 bg-brand/[0.06]')}>
+      <p className="text-label font-semibold text-ink">{deleting ? 'Confirm to delete' : 'Ready to save'}</p>
       <p className="mt-0.5 text-meta text-ink-subtle">
-        Nothing has been written yet. Check it over first.
+        {deleting ? 'Nothing is removed until you confirm. You can undo it afterwards.' : 'Nothing has been written yet. Check it over first.'}
       </p>
 
       <ul className="mt-3 flex flex-col gap-3">
@@ -154,19 +158,21 @@ export function ProposalCard({ actions, saving, error, onSave, onDiscard }: Prop
       {error && <p className="mt-3 text-label text-danger">{error}</p>}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="sm" icon={Check} loading={saving} onClick={() => onSave(draft)}>
-          Save
+        <Button variant={deleting ? 'danger' : 'primary'} size="sm" icon={deleting ? Trash2 : Check} loading={saving} onClick={() => onSave(draft)}>
+          {deleting ? 'Delete' : 'Save'}
         </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={Pencil}
-          onClick={() => setEditing((open) => !open)}
-        >
-          {editing ? 'Done editing' : 'Edit'}
-        </Button>
+        {editable && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={Pencil}
+            onClick={() => setEditing((open) => !open)}
+          >
+            {editing ? 'Done editing' : 'Edit'}
+          </Button>
+        )}
         <Button variant="ghost" size="sm" icon={X} onClick={onDiscard} disabled={saving}>
-          Discard
+          {deleting ? 'Keep it' : 'Discard'}
         </Button>
       </div>
     </div>

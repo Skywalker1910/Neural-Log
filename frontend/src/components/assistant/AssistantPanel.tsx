@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from 'react-router'
 import {
-  ArrowUp, BedDouble, CalendarCheck, CheckCircle2, Dumbbell, GraduationCap, Loader2, Pencil,
-  Sparkles, SquarePen, UtensilsCrossed, X, type LucideIcon,
+  ArrowUp, ArrowUpRight, BedDouble, CalendarCheck, CheckCircle2, ChefHat, Dumbbell, GraduationCap, Loader2, Pencil,
+  Sparkles, SquarePen, Undo2, UtensilsCrossed, X, type LucideIcon,
 } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 
 import { api } from '../../api/client'
 import { onOpenAssistant, type OpenAssistantRequest } from '../../lib/assistantBus'
 import {
-  streamChat, type AssistantInputCard, type AssistantState, type ProposedAction,
+  streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type ProposedAction,
   type WorkoutSubmission,
+  visibleText,
 } from '../../api/assistant'
 import { useAssistantState } from '../../api/queries'
 import { Button } from '../ui/Button'
@@ -55,6 +57,31 @@ const TOOL_LABELS: Record<string, string> = {
   propose_checkin: 'writing up your check-in',
   search_exercises: 'looking up exercises',
   propose_workout: 'writing up the session',
+  get_open_work: 'checking your tasks and goals',
+  propose_tasks_done: 'ticking off tasks',
+  propose_goal_progress: 'updating the goal',
+  get_recent_actions: 'finding what I changed',
+  propose_edit_food_entry: 'correcting the entry',
+  propose_edit_study_session: 'correcting the session',
+  propose_delete: 'preparing the deletion',
+  present_card: 'making you a card',
+  present_meal_picker: 'looking at your usual meals',
+  present_sleep_card: 'checking your usual sleep',
+  present_workout_picker: 'looking at your training',
+  start_recipe: 'thinking about recipes',
+  present_recipe_options: 'writing recipes',
+}
+
+/**
+ * Whether a save should move the page behind the panel.
+ *
+ * Yes for one change in free chat: you asked for one thing, and seeing it land
+ * is the confirmation. No in a check-in or for several changes at once, where
+ * the page jumping on every answer would be noise; those get Open links.
+ */
+function shouldFollow(kind: string, actions: AppliedAction[]) {
+  // A saved recipe stays put: they are cooking from the card in the chat.
+  return kind !== 'today' && actions.length === 1 && Boolean(actions[0].target) && actions[0].type !== 'recipe'
 }
 
 /** What opens a guided check-in. The person pressed a button that means this,
@@ -62,16 +89,17 @@ const TOOL_LABELS: Record<string, string> = {
 const CHECKIN_OPENER = "Let's run through today."
 
 /**
- * Ways to start, on an empty chat. Most put a sentence opener in the composer
- * rather than sending it: free chat saves what it hears, and a sample meal
- * sent with one tap would be logged as if it had been eaten.
+ * Ways to start, on an empty chat. Each one sends straight away and asks for
+ * the card that collects the details - the meal picker, the sleep form - so a
+ * tap starts the flow rather than leaving half a sentence to finish.
  */
-const STARTERS: { icon: LucideIcon; accent: Accent; label: string; text: string; send?: boolean }[] = [
-  { icon: UtensilsCrossed, accent: 'lifestyle', label: 'Log a meal', text: 'For breakfast I had ' },
-  { icon: BedDouble, accent: 'recovery', label: 'Log last night’s sleep', text: 'Last night I slept from ' },
-  { icon: Dumbbell, accent: 'fitness', label: 'Log a workout', text: 'Today I trained ' },
-  { icon: GraduationCap, accent: 'learning', label: 'Log a study session', text: 'I studied ' },
-  { icon: CalendarCheck, accent: 'discipline', label: 'What have I logged today?', text: 'What have I logged today?', send: true },
+const STARTERS: { icon: LucideIcon; accent: Accent; label: string; text: string }[] = [
+  { icon: UtensilsCrossed, accent: 'lifestyle', label: 'Log today’s meals', text: 'Help me log today’s meals.' },
+  { icon: BedDouble, accent: 'recovery', label: 'Log last night’s sleep', text: 'I want to log last night’s sleep.' },
+  { icon: Dumbbell, accent: 'fitness', label: 'Log a workout', text: 'I want to log a workout.' },
+  { icon: GraduationCap, accent: 'learning', label: 'Log a study session', text: 'I want to log a study session.' },
+  { icon: ChefHat, accent: 'lifestyle', label: 'Suggest a recipe', text: 'Suggest a recipe for me.' },
+  { icon: CalendarCheck, accent: 'discipline', label: 'What have I logged today?', text: 'What have I logged today?' },
 ]
 
 /** The assistant's mark: the same sparkle the app uses for everything AI-written. */
@@ -97,6 +125,7 @@ export function AssistantPanel({
   request: OpenAssistantRequest
 }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
   const [status, setStatus] = useState<string | null>(null)
@@ -104,7 +133,8 @@ export function AssistantPanel({
   const [error, setError] = useState<string | null>(null)
   const [proposal, setProposal] = useState<{ id: number; actions: ProposedAction[] } | null>(null)
   const [inputCard, setInputCard] = useState<AssistantInputCard | null>(null)
-  const [applied, setApplied] = useState<{ actions: ProposedAction[]; result: string[]; failed: string | null } | null>(null)
+  const [applied, setApplied] = useState<{ actions: AppliedAction[]; failed: string | null } | null>(null)
+  const [undoing, setUndoing] = useState<number | null>(null)
   const [savingProposal, setSavingProposal] = useState(false)
 
   const [historyLoaded, setHistoryLoaded] = useState(false)
@@ -180,16 +210,7 @@ export function AssistantPanel({
   }
 
   function startWith(starter: (typeof STARTERS)[number]) {
-    if (starter.send) {
-      void send(starter.text)
-      return
-    }
-    setInput(starter.text)
-    window.requestAnimationFrame(() => {
-      const box = inputRef.current
-      box?.focus()
-      box?.setSelectionRange(starter.text.length, starter.text.length)
-    })
+    void send(starter.text)
   }
 
   function composerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -218,6 +239,9 @@ export function AssistantPanel({
     setTurns((current) => [...current, { role: 'user', text: message }])
     setBusy(true)
     setStatus('thinking')
+    // A turn that ends on another card is mid-flow (breakfast, then lunch):
+    // the change gets an Open link instead of pulling the page away.
+    let continues = /\[\[(?:skip )?meal=/.test(message)
 
     try {
       for await (const event of streamChat(message, {
@@ -229,15 +253,19 @@ export function AssistantPanel({
         if (event.type === 'status') {
           setStatus(TOOL_LABELS[event.tool ?? ''] ?? 'working')
         } else if (event.type === 'done') {
-          if (autoApply && event.queued.length > 0) continue
+          if (event.card) continues = true
+          if (autoApply && event.queued.length > 0 && !event.reply) continue
+          // A card can be the whole reply; it is drawn below, not as a bubble.
+          if (!event.reply.trim()) continue
           setTurns((current) => [...current, { role: 'assistant', text: event.reply }])
         } else if (event.type === 'proposal') {
           setProposal({ id: event.id, actions: event.actions })
         } else if (event.type === 'input_card') {
           setInputCard(event.card)
         } else if (event.type === 'applied') {
-          setApplied({ actions: event.actions, result: event.applied, failed: event.failed })
+          setApplied({ actions: event.actions, failed: event.failed })
           void queryClient.invalidateQueries()
+          if (!continues && shouldFollow(request.kind, event.actions)) navigate(event.actions[0].target!.path)
         } else if (event.type === 'error') {
           setError(event.message)
         }
@@ -256,7 +284,7 @@ export function AssistantPanel({
     setError(null)
     try {
       const path = `/api/assistant/proposals/${proposal.id}/${accept ? 'apply' : 'discard'}`
-      const result = await api.post<{ success: boolean; failed?: string | null }>(
+      const result = await api.post<{ success: boolean; failed?: string | null; actions?: AppliedAction[] }>(
         path,
         accept ? { actions } : {},
       )
@@ -269,12 +297,36 @@ export function AssistantPanel({
         // everything cached is now potentially stale. Broad on purpose: this
         // happens once per conversation, not per keystroke.
         await queryClient.invalidateQueries()
-        setTurns((current) => [...current, { role: 'assistant', text: 'Saved.' }])
+        if (result.actions?.length) {
+          setApplied({ actions: result.actions, failed: result.failed ?? null })
+          if (shouldFollow(request.kind, result.actions)) navigate(result.actions[0].target!.path)
+        } else {
+          setTurns((current) => [...current, { role: 'assistant', text: 'Done.' }])
+        }
       }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save that.')
     } finally {
       setSavingProposal(false)
+    }
+  }
+
+  async function undo(action: AppliedAction) {
+    setUndoing(action.id)
+    setError(null)
+    try {
+      const result = await api.post<{ success: boolean; action: AppliedAction }>(
+        `/api/assistant/actions/${action.id}/undo`, {},
+      )
+      setApplied((current) => current && {
+        ...current,
+        actions: current.actions.map((item) => (item.id === action.id ? result.action : item)),
+      })
+      await queryClient.invalidateQueries()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not undo that.')
+    } finally {
+      setUndoing(null)
     }
   }
 
@@ -288,7 +340,7 @@ export function AssistantPanel({
       exit={{ x: '100%' }}
       transition={{ type: 'spring', stiffness: 380, damping: 38 }}
       role="dialog"
-      aria-label="Assistant"
+      aria-label="Pulse"
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !(event.target as HTMLElement).closest('[role="listbox"]')) onClose()
       }}
@@ -300,16 +352,16 @@ export function AssistantPanel({
       <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3">
         <AssistantMark />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-label font-semibold text-ink">{checkIn ? 'Daily check-in' : 'Assistant'}</p>
+          <p className="truncate text-label font-semibold text-ink">{checkIn ? 'Daily check-in' : 'Pulse'}</p>
           <p className="truncate text-caption text-ink-subtle">
-            {checkIn ? `For ${weekdayMonthDay(subjectDate)}` : 'Meals, sleep, training and study, in your words'}
+            {checkIn ? `For ${weekdayMonthDay(subjectDate)}` : 'Logs, ideas and feedback for your day'}
           </p>
         </div>
         {turns.length > 0 && (
           <Button variant="ghost" size="sm" icon={SquarePen} onClick={() => void newChat()}
                   disabled={busy} aria-label="New chat" title="New chat" />
         )}
-        <Button variant="ghost" size="sm" icon={X} onClick={onClose} aria-label="Close assistant" title="Close" />
+        <Button variant="ghost" size="sm" icon={X} onClick={onClose} aria-label="Close Pulse" title="Close" />
       </header>
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5" aria-live="polite">
@@ -318,7 +370,7 @@ export function AssistantPanel({
             <AssistantMark size="lg" />
             <h2 className="mt-4 text-section font-semibold text-ink">How was your day?</h2>
             <p className="mt-1.5 max-w-[300px] text-meta leading-relaxed text-ink-muted">
-              Tell me in your own words. I&rsquo;ll write it up and show you what was added.
+              I&rsquo;m Pulse. Tell me what you did and I&rsquo;ll log it, or ask me for ideas and feedback.
             </p>
             <div className="mt-6 grid w-full gap-2 text-left">
               {STARTERS.map((starter) => (
@@ -329,7 +381,6 @@ export function AssistantPanel({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-label text-ink">{starter.label}</span>
-                    {!starter.send && <span className="block truncate text-caption text-ink-subtle">&ldquo;{starter.text}…&rdquo;</span>}
                   </span>
                 </button>
               ))}
@@ -355,7 +406,7 @@ export function AssistantPanel({
                     : 'rounded-bl-md border border-line bg-surface-card text-ink',
                 )}
               >
-                {message.text}
+                {message.role === 'user' ? visibleText(message.text) : message.text}
               </div>
             </m.div>
           ))}
@@ -397,27 +448,54 @@ export function AssistantPanel({
           )}
 
           {applied && (
-            <section className="ml-9 max-w-[88%] rounded-md border border-success/35 bg-success/10 p-3">
+            <section aria-label="Changes made" className="assistant-applied ml-9 max-w-[88%] rounded-md border border-success/35 bg-success/10 p-3">
               <div className="flex items-center justify-between gap-3">
                 <span className="flex items-center gap-2 text-label font-semibold text-ink">
-                  <CheckCircle2 size={16} className="text-success" aria-hidden /> Changes added
+                  <CheckCircle2 size={16} className="text-success" aria-hidden />
+                  {applied.actions.every((action) => action.status === 'undone') ? 'Undone' : 'Done'}
                 </span>
-                <Button size="sm" variant="secondary" icon={Pencil} onClick={() => {
-                  setInput(`I need to correct: ${applied.actions.map((action) => action.summary).join('; ')}`)
+                <Button size="sm" variant="ghost" icon={Pencil} onClick={() => {
+                  setInput('Change ')
                   inputRef.current?.focus()
                 }}>
-                  Edit
+                  Correct
                 </Button>
               </div>
-              <ul className="mt-2 space-y-1 text-meta text-ink-muted">
-                {applied.actions.map((action, index) => <li key={index}>{action.summary}</li>)}
+              <ul className="mt-2 space-y-2">
+                {applied.actions.map((action) => (
+                  <li key={action.id} className="flex items-start gap-2">
+                    <span className={cn('min-w-0 flex-1 text-meta', action.status === 'undone' ? 'text-ink-subtle line-through' : 'text-ink-muted')}>
+                      {action.summary}
+                    </span>
+                    {action.target && action.status === 'applied' && (
+                      <Link
+                        to={action.target.path}
+                        onClick={() => { if (window.matchMedia('(max-width: 639px)').matches) onClose() }}
+                        className="inline-flex shrink-0 items-center gap-0.5 text-caption font-medium text-brand-hover hover:underline"
+                      >
+                        {action.target.label} <ArrowUpRight size={12} aria-hidden />
+                      </Link>
+                    )}
+                    {action.undoable && (
+                      <button
+                        type="button"
+                        onClick={() => void undo(action)}
+                        disabled={undoing !== null}
+                        className="inline-flex shrink-0 items-center gap-1 text-caption font-medium text-ink-subtle hover:text-ink disabled:opacity-50"
+                      >
+                        {undoing === action.id ? <Loader2 size={12} className="animate-spin" aria-hidden /> : <Undo2 size={12} aria-hidden />}
+                        Undo
+                      </button>
+                    )}
+                  </li>
+                ))}
               </ul>
               {applied.failed && <p className="mt-2 text-meta text-danger">Partly added: {applied.failed}</p>}
             </section>
           )}
 
           {inputCard && !proposal && (
-            <InputCard card={inputCard} disabled={busy} onSend={(message, autoApply, structured) => void send(message, autoApply, structured)} />
+            <InputCard key={inputCard.id} card={inputCard} disabled={busy} onSend={(message, autoApply, structured) => void send(message, autoApply, structured)} />
           )}
 
           {error && !proposal && (
@@ -441,7 +519,7 @@ export function AssistantPanel({
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={composerKey}
             placeholder={checkIn ? 'Answer, or tell me anything else about today' : 'What did you have for lunch?'}
-            aria-label="Message the assistant"
+            aria-label="Message Pulse"
             maxLength={2000}
             className="max-h-36 min-w-0 flex-1 resize-none bg-transparent py-2 text-label leading-relaxed text-ink outline-none placeholder:text-ink-subtle"
           />
@@ -486,7 +564,7 @@ export function AssistantLauncher() {
         <button
           type="button"
           onClick={() => setRequest({ kind: 'general' })}
-          aria-label="Open the assistant"
+          aria-label="Open Pulse"
           title="Ask the assistant"
           className={cn(
             'assistant-launcher fixed bottom-20 right-4 z-40 flex h-12 items-center gap-2.5 rounded-full lg:bottom-6 lg:right-6',
@@ -497,7 +575,7 @@ export function AssistantLauncher() {
           <span className="assistant-mark flex size-9 items-center justify-center rounded-full text-white">
             <Sparkles size={18} aria-hidden />
           </span>
-          <span className="hidden text-label font-medium text-ink lg:inline">Ask Neural Log</span>
+          <span className="hidden text-label font-medium text-ink lg:inline">Ask Pulse</span>
         </button>
       )}
 

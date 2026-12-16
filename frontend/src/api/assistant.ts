@@ -11,9 +11,9 @@ import { ApiError } from './client'
 
 export type AssistantEvent =
   | { type: 'status'; tool: string | null; writes: boolean; note?: string }
-  | { type: 'done'; reply: string; queued: ProposedAction[]; budget: Budget }
+  | { type: 'done'; reply: string; queued: ProposedAction[]; budget: Budget; card?: AssistantInputCard | null }
   | { type: 'proposal'; id: number; actions: ProposedAction[] }
-  | { type: 'applied'; id: number; actions: ProposedAction[]; applied: string[]; failed: string | null }
+  | { type: 'applied'; id: number; actions: AppliedAction[]; applied: string[]; failed: string | null }
   | { type: 'input_card'; card: AssistantInputCard }
   | { type: 'error'; kind: string; message: string }
   | { type: 'end' }
@@ -43,12 +43,36 @@ export interface ProposedAction {
   [key: string]: unknown
 }
 
+/**
+ * A change the assistant has already made, as the action log describes it.
+ *
+ * `target` is the page it can be seen on, with the changed rows named in a
+ * `highlight` parameter so that page can point at them.
+ */
+export interface AppliedAction {
+  id: number
+  type: string
+  summary: string
+  date?: string | null
+  status: 'applied' | 'undone'
+  undoable: boolean
+  target: { path: string; label: string } | null
+  entities: { table: string; id: number }[]
+}
+
 export interface AssistantInputField {
   id: string
   label: string
-  type: 'time' | 'text' | 'number' | 'select'
-  placeholder?: string
+  type: 'time' | 'text' | 'number' | 'select' | 'date' | 'rating' | 'slider'
+  placeholder?: string | null
   options?: string[]
+  required?: boolean
+  min?: number | null
+  max?: number | null
+  step?: number | null
+  unit?: string | null
+  /** A starting value, e.g. their usual bedtime. */
+  value?: string | null
 }
 
 /** One exercise on a training card, with its own numbers. */
@@ -90,17 +114,41 @@ export interface AssistantInputCard {
   eyebrow: string
   title: string
   prompt: string
-  reason: string
+  reason?: string
   /** Absent for the plain forms; 'workout_rows' renders per-exercise inputs. */
   kind?: string
+  /**
+   * Set on cards the model chose (`source: 'model'`). `choice` sends on the
+   * first tap, `multi` collects a selection, `form` composes its fields into
+   * one message.
+   */
+  mode?: 'choice' | 'multi' | 'form'
+  /** 'server' cards are built from the person's history (meal picker, sleep). */
+  source?: 'model' | 'server'
+  allow_other?: boolean
   fields?: AssistantInputField[]
   choices?: { label: string; message: string }[]
-  options?: { label: string; value: string; detail?: string }[]
+  /** `group` heads a run of options, e.g. "Recent" and "Your usual". */
+  options?: { label: string; value: string; detail?: string | null; group?: string | null }[]
   rows?: WorkoutRow[]
   weight_unit?: 'kg' | 'lb'
   allow_add?: boolean
   submit_label: string
   message?: string
+  /** Appended to what a form sends, e.g. a hidden [[sleep date=...]] tag. */
+  message_suffix?: string
+  /** 'list' stacks options one per row, for long labels such as recipes. */
+  layout?: 'list'
+  /** Read-only lists under the prompt: a recipe's ingredients and method. */
+  sections?: { heading: string; items: string[]; ordered?: boolean }[]
+}
+
+/**
+ * Cards append a [[...]] tag carrying ids and dates for the model. It is for
+ * the model, not the person, so it is never shown in a bubble.
+ */
+export function visibleText(text: string): string {
+  return text.replace(/\s*\[\[[^\]]*\]\]/g, '').trim()
 }
 
 export interface Budget {

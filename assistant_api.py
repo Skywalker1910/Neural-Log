@@ -30,7 +30,7 @@ from datetime import date as _date
 
 from flask import Blueprint, Response, jsonify, request, session, stream_with_context
 
-from assistant import agent, cards, config, label, store, tools, usage
+from assistant import actions as action_log, agent, cards, config, label, recipes, store, tools, usage
 
 assistant_bp = Blueprint('assistant', __name__)
 
@@ -206,6 +206,15 @@ def _queue_structured(conn, user_id, payload, today):
     return ctx.queued
 
 
+def _answer_tap(conn, user_id, message):
+    """{'reply', 'card', 'queued'} for a tap that needs no model, else None."""
+    answer = recipes.handle(conn, user_id, message)
+    if answer:
+        return answer
+    card = cards.card_for_tag(conn, user_id, message)
+    return {'reply': '', 'card': card, 'queued': []} if card else None
+
+
 @assistant_bp.route('/api/assistant/chat', methods=['POST'])
 @_auth
 def chat():
@@ -235,14 +244,24 @@ def chat():
             prior = store.history(conn, conversation_id)
             store.add_message(conn, conversation_id, 'user', message)
 
-            queued, reply = [], ''
+            queued, reply, model_card = [], '', None
+            # A tapped card whose next step is fixed - a workout area's
+            # exercises, the next recipe question, saving a picked recipe - is
+            # answered here, with no model turn to ask anything in between.
+            handled = None if structured else _answer_tap(conn, user_id, message)
+            if handled:
+                queued, reply, model_card = handled['queued'], handled['reply'], handled['card']
+                yield 'data: ' + json.dumps({
+                    'type': 'done', 'reply': reply, 'queued': queued, 'card': model_card,
+                    'budget': usage.budget_state(conn, user_id),
+                }) + '\n\n'
 
             if structured:
                 # A filled-in card knows exactly what it means, so it is queued
                 # directly rather than described to the model and read back.
                 try:
                     queued = _queue_structured(conn, user_id, structured, _today())
-                    reply = 'Ready to save that session.'
+                    reply = 'Adding that session.'
                 except tools.ToolError as error:
                     yield 'data: ' + json.dumps({
                         'type': 'error', 'kind': 'card', 'message': str(error),
@@ -254,7 +273,7 @@ def chat():
                     'budget': usage.budget_state(conn, user_id),
                 }) + '\n\n'
 
-            for event in ([] if structured else agent.run_turn(
+            for event in ([] if structured or handled else agent.run_turn(
                 conn, user_id, prior, message,
                 feature=kind, today=_today(), recompute=_recompute,
                 username=username, record_checklist=_record_checklist,
@@ -265,36 +284,50 @@ def chat():
                 if event['type'] == 'done':
                     queued = event['queued']
                     reply = event['reply']
+                    model_card = event.get('card')
                 yield f'data: {json.dumps(event)}\n\n'
 
             if reply:
                 store.add_message(conn, conversation_id, 'assistant', reply)
+            elif model_card:
+                # The card was the question. Remembered as one, so the answer
+                # that comes back next turn has something to be an answer to.
+                store.add_message(conn, conversation_id, 'assistant',
+                                  ' '.join(filter(None, [model_card['title'], model_card.get('prompt')])))
 
             if queued:
-                proposal_id = store.create_proposal(conn, user_id, conversation_id, queued)
-                # The merged set, not just this turn's. A check-in accumulates
-                # across turns, and the card has to show all of it.
-                merged = store.get_proposal(conn, user_id, proposal_id)
-                actions = json.loads(merged['actions'])
-                if auto_apply:
+                # Everything applies at once except deletions, which wait for a
+                # tap: a wrong edit is visible on the page it lands on, a wrong
+                # delete leaves nothing there to see.
+                immediate = [action for action in queued if not action.get('confirm')]
+                held = [action for action in queued if action.get('confirm')]
+                if not auto_apply:
+                    immediate, held = [], queued
+
+                if immediate:
+                    proposal_id = store.create_applied(conn, user_id, conversation_id, immediate)
                     result = store.apply(
                         conn, user_id, proposal_id, recompute=_recompute, today=_today(),
                         username=session.get('username'), record_checklist=_record_checklist,
                     )
+                    yield 'data: ' + json.dumps({'type': 'applied', 'id': proposal_id, **result}) + '\n\n'
+
+                if held:
+                    proposal_id = store.create_proposal(conn, user_id, conversation_id, held)
+                    # The merged set, not just this turn's: confirmations
+                    # accumulate across turns until the person taps once.
+                    merged = store.get_proposal(conn, user_id, proposal_id)
                     yield 'data: ' + json.dumps({
-                        'type': 'applied', 'id': proposal_id, 'actions': actions, **result,
-                    }) + '\n\n'
-                else:
-                    yield 'data: ' + json.dumps({
-                        'type': 'proposal', 'id': proposal_id, 'actions': actions,
+                        'type': 'proposal', 'id': proposal_id,
+                        'actions': json.loads(merged['actions']),
                     }) + '\n\n'
 
-            # A card is a faster answer to the next routine check-in question,
-            # not a second saving path. The client turns it into a normal chat
-            # message and the assistant still queues a proposal for review.
-            input_card = cards.input_card(
+            # The model's own card wins. Otherwise a card is a faster answer to
+            # the next routine check-in question, picked by the old heuristics,
+            # and either way the answer comes back as an ordinary message.
+            input_card = model_card or (None if handled else cards.input_card(
                 conn, user_id, kind, subject_date, message, prior, queued
-            )
+            ))
             if input_card:
                 yield 'data: ' + json.dumps({
                     'type': 'input_card', 'card': input_card,
@@ -350,6 +383,7 @@ def apply_proposal(proposal_id):
         'success': result['failed'] is None,
         'applied': result['applied'],
         'failed': result['failed'],
+        'actions': result['actions'],
     })
 
 
@@ -364,6 +398,38 @@ def discard_proposal(proposal_id):
     finally:
         conn.close()
     return jsonify({'success': True})
+
+
+# --- what the assistant did ---------------------------------------------------
+
+@assistant_bp.route('/api/assistant/actions')
+@_auth
+def recent_actions():
+    """The person's own recent assistant changes, newest first."""
+    try:
+        limit = max(1, min(50, int(request.args.get('limit', 20))))
+    except (TypeError, ValueError):
+        limit = 20
+    conn = _get_db()
+    try:
+        return jsonify({'actions': action_log.recent(conn, session.get('user_id'), limit)})
+    finally:
+        conn.close()
+
+
+@assistant_bp.route('/api/assistant/actions/<int:action_id>/undo', methods=['POST'])
+@_auth
+def undo_action(action_id):
+    """Take one applied change back: created rows go, overwritten ones return."""
+    conn = _get_db()
+    try:
+        action = action_log.undo(conn, session.get('user_id'), action_id,
+                                 today=_today(), recompute=_recompute)
+    except action_log.UndoRefused as error:
+        return jsonify({'success': False, 'message': str(error)}), 400
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'action': action})
 
 
 # --- reading a label -----------------------------------------------------------
@@ -448,5 +514,20 @@ def ai_usage():
     conn = _get_db()
     try:
         return jsonify(usage.report(conn, days))
+    finally:
+        conn.close()
+
+
+@assistant_bp.route('/api/admin/ai-actions')
+@_admin
+def ai_actions_report():
+    """Where the assistant's changes get undone or corrected, by action type."""
+    try:
+        days = max(1, min(365, int(request.args.get('days', 30))))
+    except (TypeError, ValueError):
+        days = 30
+    conn = _get_db()
+    try:
+        return jsonify(action_log.report(conn, days))
     finally:
         conn.close()

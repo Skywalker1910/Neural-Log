@@ -85,7 +85,7 @@ function FrontPage({ post, number }: { post: WeeklyPost; number: number }) {
     <div className="np-byline">
       {post.source === 'template'
         ? <span><Newspaper size={12} aria-hidden /> From the editor’s desk · printed from your records, no AI</span>
-        : <span><Sparkles size={12} aria-hidden /> By your AI assistant</span>}
+        : <span><Sparkles size={12} aria-hidden /> By Pulse, your AI assistant</span>}
       <span>{readingMinutes(report)} min read</span>
     </div>
     {!recorded ? <p className="np-figure np-figure-empty">No numbers to chart this week. They will be here once something is recorded.</p> : <>
@@ -161,7 +161,7 @@ function EditorsDesk() {
   return <div className="np-page np-desk">
     <p className="np-section-head">From the editor’s desk</p>
     <p className="np-desk-lead">Reflect. Adjust. Repeat.</p>
-    <p>Every Sunday at 9 PM Eastern, the assistant reads the Monday to Sunday you just finished and files one edition. Each one is kept here, in order, for you to turn back through.</p>
+    <p>Every Sunday at 9 PM Eastern, Pulse reads the Monday to Sunday you just finished and files one edition. Each one is kept here, in order, for you to turn back through.</p>
     <p>Reviews use your recorded activity, with the previous week for context. Personal journal text stays out of the paper.</p>
   </div>
 }
@@ -233,7 +233,7 @@ export function Feed() {
       {write.isPending && <div role="status" className="flex items-center gap-3 rounded-xl border border-brand/30 bg-brand-muted/30 p-5 text-label text-ink"><Sparkles size={18} className="animate-pulse text-brand" />Your weekly review is being written…</div>}
       {write.error && <div role="alert" className="rounded-xl border border-line p-5 text-meta text-ink-muted"><p>{write.error.message}</p><button type="button" className="mt-3 text-brand" onClick={() => writeWeek(selectedEnd || response.latest_week_end)}>Try again</button></div>}
       {response.posts.length === 0 && !write.isPending
-        ? <div className="rounded-2xl border border-line bg-surface-card p-8 text-center"><Newspaper size={32} className="mx-auto text-brand" /><h2 className="mt-5 font-serif text-2xl text-ink">Your first edition is taking shape.</h2><p className="mx-auto mt-3 max-w-md text-label leading-7 text-ink-muted">{!response.configured ? 'AI weekly reviews will be available when the assistant is configured. Your daily logs are ready whenever you are.' : !response.has_data ? 'Record meals, movement, sleep, or learning. Your first edition is written for you on the Sunday evening after a week with recorded activity.' : 'Your first weekly review brings your recorded days together.'}</p><Link to="/today" className="mt-5 inline-block text-label text-brand">Go to today’s log →</Link></div>
+        ? <div className="rounded-2xl border border-line bg-surface-card p-8 text-center"><Newspaper size={32} className="mx-auto text-brand" /><h2 className="mt-5 font-serif text-2xl text-ink">Your first edition is taking shape.</h2><p className="mx-auto mt-3 max-w-md text-label leading-7 text-ink-muted">{!response.configured ? 'AI weekly reviews will be available when Pulse is configured. Your daily logs are ready whenever you are.' : !response.has_data ? 'Record meals, movement, sleep, or learning. Your first edition is written for you on the Sunday evening after a week with recorded activity.' : 'Your first weekly review brings your recorded days together.'}</p><Link to="/today" className="mt-5 inline-block text-label text-brand">Go to today’s log →</Link></div>
         : response.posts.length > 0 && <WeeklyPaper posts={response.posts} active={active} onActive={setActive} />}
       {response.configured && <div className="np-desk-bar">
         <label>Review a week ending Sunday

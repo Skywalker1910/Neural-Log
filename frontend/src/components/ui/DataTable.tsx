@@ -17,6 +17,8 @@ interface DataTableProps<T> {
   rowKey: (row: T) => string | number
   /** Highlighted row - e.g. the signed-in user in a leaderboard. */
   isHighlighted?: (row: T) => boolean
+  /** `table:id`, so the assistant's links can point at a row. */
+  entityKey?: (row: T) => string | undefined
   empty?: ReactNode
   caption?: string
 }
@@ -30,6 +32,7 @@ export function DataTable<T>({
   columns,
   rows,
   rowKey,
+  entityKey,
   isHighlighted,
   empty,
   caption,
@@ -61,6 +64,7 @@ export function DataTable<T>({
           {rows.map((row) => (
             <tr
               key={rowKey(row)}
+              data-entity={entityKey?.(row)}
               className={cn(
                 'border-b border-line/60 last:border-0',
                 isHighlighted?.(row) && 'bg-brand/8',

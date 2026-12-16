@@ -31,6 +31,7 @@ import { isLocked } from '../lib/lock'
 import { RECENT_ROWS, SeeAllLink } from '../components/ui/SeeAllLink'
 import { spring } from '../lib/motion'
 import { accentStroke, accentText, type Accent } from '../navigation'
+import { ViaAssistant } from '../components/assistant/ViaAssistant'
 
 const KNOWN_ACCENTS = new Set([
   'brand', 'fitness', 'learning', 'lifestyle', 'goals', 'discipline', 'recovery',
@@ -200,6 +201,7 @@ export function Learning() {
             </span>
           )}
           <span className="truncate">{row.topic_name ?? 'Unfiled'}</span>
+          {row.via_assistant && <ViaAssistant />}
         </span>
       ),
     },
@@ -348,6 +350,7 @@ export function Learning() {
                       columns={sessionColumns}
                       rows={data.recent.slice(0, RECENT_ROWS)}
                       rowKey={(row) => row.id}
+                      entityKey={(row) => `learning_sessions:${row.id}`}
                       empty="No sessions yet."
                     />
                   </Card>

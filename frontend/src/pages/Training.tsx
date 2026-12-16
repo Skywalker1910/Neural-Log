@@ -30,6 +30,7 @@ import { shortDate, todayISO } from '../lib/date'
 import { editableFrom, isLocked } from '../lib/lock'
 import { RECENT_ROWS, SeeAllLink } from '../components/ui/SeeAllLink'
 import { spring } from '../lib/motion'
+import { ViaAssistant } from '../components/assistant/ViaAssistant'
 
 const METRICS = [
   { metric: 'weight', label: 'Body weight', unit: 'kg' },
@@ -185,7 +186,12 @@ export function Training() {
     {
       key: 'name',
       header: 'Session',
-      render: (row) => row.name ?? 'Workout',
+      render: (row) => (
+        <span className="flex items-center gap-1.5">
+          {row.name ?? 'Workout'}
+          {row.via_assistant && <ViaAssistant />}
+        </span>
+      ),
     },
     {
       key: 'sets',
@@ -359,6 +365,7 @@ export function Training() {
                     <DataTable
                       columns={sessionColumns}
                       rows={summary.recent.slice(0, RECENT_ROWS)}
+                      entityKey={(row) => `workout_sessions:${row.id}`}
                       rowKey={(row) => row.id}
                       empty="No sessions yet."
                     />

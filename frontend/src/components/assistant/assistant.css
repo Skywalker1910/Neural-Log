@@ -27,3 +27,24 @@
   .assistant-starter, .assistant-launcher { transition: none; }
   .assistant-starter:hover { transform: none; }
 }
+
+/* The rows the assistant just changed, pointed at once on arrival. */
+@keyframes entity-flash {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand) 0%, transparent); }
+  20% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-brand) 70%, transparent); }
+  100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-brand) 0%, transparent); }
+}
+
+.entity-flash {
+  animation: entity-flash 2.4s var(--ease-apple, ease-out) 1;
+  border-radius: var(--radius-md, 8px);
+}
+
+tr.entity-flash > td {
+  background: color-mix(in srgb, var(--color-brand) 10%, transparent);
+  transition: background 1.6s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entity-flash { animation: none; outline: 2px solid var(--color-brand); outline-offset: 1px; }
+}

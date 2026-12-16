@@ -1,11 +1,12 @@
 import { NavLink } from 'react-router'
-import { Activity, LogOut, PanelLeft, PanelLeftClose } from 'lucide-react'
+import { LogOut, PanelLeft, PanelLeftClose } from 'lucide-react'
 import { m } from 'motion/react'
 
 import { api } from '../../api/client'
 import { useCurrentUser } from '../../api/queries'
 import { cn } from '../../lib/cn'
 import { UserAvatar } from '../ui/UserAvatar'
+import logoUrl from '../../assets/brand/logo.png'
 import { ADMIN_SECTION, accentText, NAV_SECTIONS, SETTINGS_SECTION, type NavSection } from '../../navigation'
 
 interface SidebarProps {
@@ -81,11 +82,8 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       )}
     >
       <div className={cn('flex h-16 items-center gap-2.5 px-4', collapsed && 'justify-center px-0')}>
-        {/* App mark: a lucide glyph in a tinted rounded square, the same idiom
-            as an app icon on a home screen. */}
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-brand text-white">
-          <Activity size={18} strokeWidth={2.4} aria-hidden />
-        </span>
+        {/* App mark: the Neural Log logo, the same one as the browser tab. */}
+        <img src={logoUrl} alt="" aria-hidden className="size-8 shrink-0 object-contain" />
         {!collapsed && (
           <span className="truncate text-section font-semibold tracking-tight text-ink">
             Neural Log
