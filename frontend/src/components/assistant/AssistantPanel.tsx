@@ -17,7 +17,7 @@ import { Button } from '../ui/Button'
 import { cn } from '../../lib/cn'
 import { todayISO, weekdayMonthDay } from '../../lib/date'
 import { usePrefersReducedMotion } from '../../lib/usePrefersReducedMotion'
-import { accentBg, accentText, type Accent } from '../../navigation'
+import { accentText, type Accent } from '../../navigation'
 import './assistant.css'
 import { ProposalCard } from './ProposalCard'
 import { InputCard } from './InputCard'
@@ -324,7 +324,7 @@ export function AssistantPanel({
               {STARTERS.map((starter) => (
                 <button key={starter.label} type="button" onClick={() => startWith(starter)}
                         className="assistant-starter group flex w-full items-center gap-3 rounded-md border border-line bg-surface-card px-3 py-2.5 text-left">
-                  <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', accentBg[starter.accent], accentText[starter.accent])}>
+                  <span className={cn('flex w-6 shrink-0 items-center justify-center', accentText[starter.accent])}>
                     <starter.icon size={16} aria-hidden />
                   </span>
                   <span className="min-w-0 flex-1">

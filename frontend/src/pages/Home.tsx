@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, CalendarCheck, CalendarDays, ChartLine, Flame, Radar, Sparkles, Trophy, TrendingUp } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CalendarDays, ChartLine, CheckCircle2, CircleDashed, Flame, Library, Radar, Sparkles, Trophy, TrendingUp } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { m } from 'motion/react'
@@ -6,7 +6,9 @@ import { m } from 'motion/react'
 import type { AttributeScore, HomeSummary } from '../api/types'
 import { useHomeSummary } from '../api/queries'
 import { AttributeRadar, TrendChart, type AttributeDatum } from '../components/charts'
+import { BookFan } from '../components/home/BookFan'
 import { SetupBanner } from '../components/onboarding/SetupBanner'
+import { SectionIllustration } from '../components/ui/SectionIllustration'
 import { AnimatedNumber } from '../components/ui/AnimatedNumber'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -26,62 +28,58 @@ const RADAR_MIN_AXES = 3
   once - a hero, a level card, four number tiles, a today card and a chart,
   with a score of 76 that silently belonged to ten days ago. Each number left
   now says what it is and when it is from.
+
+  Layout: the day as an open header (no box, like every other page title), then
+  a 2x2 grid - progress beside the books, the character sheet beside the score
+  trend.
 */
 
-function TodayStrip({ today, date }: { today: HomeSummary['today']; date: string }) {
-  const status = today.logged
-    ? `Checked in · ${today.items_completed} of ${today.items_total} done`
-    : 'Not checked in yet'
-
+function TodayHeader({ today, date }: { today: HomeSummary['today']; date: string }) {
+  const StatusIcon = today.logged ? CheckCircle2 : CircleDashed
   return (
-    <Card accent="discipline" bodyClassName="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 items-center gap-4">
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-discipline/12 text-discipline">
-          <CalendarCheck size={22} aria-hidden />
-        </span>
-        <div className="min-w-0">
-          <p className="text-label font-medium text-ink-muted">Today</p>
-          <p className="text-section font-semibold text-ink">{longDate(date)}</p>
-          <p className={today.logged ? 'text-meta text-success' : 'text-meta text-ink-subtle'}>{status}</p>
+    <section className="page-hero hero-discipline home-hero" aria-label="Today">
+      <div className="page-hero-head">
+        <div className="page-hero-identity">
+          <span className="page-hero-anim"><SectionIllustration kind="today" /></span>
+          <div className="page-hero-copy">
+            <p className="home-hero-eyebrow">Today</p>
+            <h1>{longDate(date)}</h1>
+            <p className={today.logged ? 'home-hero-status is-done' : 'home-hero-status'}>
+              <StatusIcon size={16} aria-hidden />
+              {today.logged ? `Checked in · ${today.items_completed} of ${today.items_total} done` : 'Not checked in yet'}
+            </p>
+          </div>
+        </div>
+        <div className="page-hero-actions">
+          <Link to="/today" className="app-button button-primary inline-flex items-center gap-2 rounded-md border px-4 text-meta font-medium">
+            {today.logged ? 'Review check-in' : 'Start check-in'} <ArrowRight size={16} aria-hidden />
+          </Link>
+          <Link to="/feed" className="app-button button-secondary inline-flex items-center gap-2 rounded-md border px-4 text-meta font-medium">
+            Weekly story <ArrowUpRight size={16} aria-hidden />
+          </Link>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2 sm:shrink-0">
-        <Link
-          to="/today"
-          className="app-button button-primary inline-flex items-center gap-2 rounded-md border px-4 text-meta font-medium"
-        >
-          {today.logged ? 'Review check-in' : 'Start check-in'} <ArrowRight size={16} aria-hidden />
-        </Link>
-        <Link
-          to="/feed"
-          className="app-button button-secondary inline-flex items-center gap-2 rounded-md border px-4 text-meta font-medium"
-        >
-          Weekly story <ArrowUpRight size={16} aria-hidden />
-        </Link>
-      </div>
-    </Card>
+    </section>
   )
 }
 
 function LevelBar({ data }: { data: HomeSummary }) {
   const pct = data.xp_for_next_level ? Math.min(100, (data.xp_into_level / data.xp_for_next_level) * 100) : 0
   return (
-    <Card accent="discipline" bodyClassName="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <div className="flex items-center gap-4">
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-discipline/12 text-discipline">
-          <Sparkles size={22} aria-hidden />
-        </span>
-        <div>
-          <p className="tabular text-section font-semibold text-ink">
+    <div>
+      <div className="flex items-end justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Sparkles size={26} className="shrink-0 text-discipline" aria-hidden />
+          <p className="tabular text-metric font-semibold text-ink">
             Level <AnimatedNumber value={data.level} />
           </p>
-          <p className="text-meta text-ink-muted">
-            <span className="tabular">{(data.xp_for_next_level - data.xp_into_level).toLocaleString()}</span> XP to level {data.level + 1}
-          </p>
         </div>
+        <p className="pb-1 text-right text-meta text-ink-muted">
+          <span className="tabular">{(data.xp_for_next_level - data.xp_into_level).toLocaleString()}</span> XP to level {data.level + 1}
+        </p>
       </div>
       <div
-        className="h-2 min-w-40 flex-1 overflow-hidden rounded-full bg-surface-raised"
+        className="mt-4 h-2.5 overflow-hidden rounded-full bg-surface-raised"
         role="progressbar"
         aria-valuenow={Math.round(pct)}
         aria-valuemin={0}
@@ -95,7 +93,10 @@ function LevelBar({ data }: { data: HomeSummary }) {
           transition={{ duration: 0.9, ease: EASE }}
         />
       </div>
-    </Card>
+      <p className="mt-2 tabular text-meta text-ink-subtle">
+        {data.xp_into_level.toLocaleString()} / {data.xp_for_next_level.toLocaleString()} XP this level
+      </p>
+    </div>
   )
 }
 
@@ -127,7 +128,7 @@ function StreakStats({ data }: { data: HomeSummary }) {
     { label: 'Days logged', short: 'Logged', value: data.days_logged, note: 'All time', icon: CalendarDays, tone: 'text-lifestyle' },
   ]
   return (
-    <Card bodyClassName="grid grid-cols-3 divide-x divide-line">
+    <div className="grid grid-cols-3 divide-x divide-line">
       {stats.map(({ label, short, value, unit, note, icon: Icon, tone }) => (
         <div key={label} className="min-w-0 px-2 first:pl-0 last:pr-0 sm:px-5">
           <p className="flex items-center gap-1.5 text-meta text-ink-muted">
@@ -142,6 +143,28 @@ function StreakStats({ data }: { data: HomeSummary }) {
           <p className="truncate text-meta text-ink-subtle">{note}</p>
         </div>
       ))}
+    </div>
+  )
+}
+
+/** Quadrant one: where you stand - the level, and the streaks that feed it. */
+function ProgressPanel({ data }: { data: HomeSummary }) {
+  return (
+    <Card title="Your progress" subtitle="Level, XP and streaks" icon={Trophy} accent="discipline"
+          className="flex h-full flex-col" bodyClassName="flex flex-1 flex-col justify-around gap-8 py-6">
+      <LevelBar data={data} />
+      <StreakStats data={data} />
+    </Card>
+  )
+}
+
+/** Quadrant two: everything you have logged, kept as books, fanned along one shelf. */
+function BookShelfPanel() {
+  return (
+    <Card title="Your story so far" subtitle="Your training, meals, days and weeks, bound as books" icon={Library} accent="goals"
+          action={<Link to="/library" className="inline-flex items-center gap-1 text-meta text-ink-muted hover:text-ink">Library <ArrowUpRight size={14} aria-hidden /></Link>}
+          className="flex h-full flex-col" bodyClassName="flex flex-1 items-center px-4 pb-3 pt-1 sm:px-6">
+      <BookFan />
     </Card>
   )
 }
@@ -165,6 +188,7 @@ function TrendPanel({ data }: { data: HomeSummary }) {
   return (
     <Card
       title="Daily score"
+      className="h-full"
       subtitle={first ? `${monthDay(first)} – today` : undefined}
       icon={ChartLine}
       accent="learning"
@@ -187,7 +211,7 @@ function TrendPanel({ data }: { data: HomeSummary }) {
         />
       ) : (
         <>
-          <TrendChart data={points} accent="learning" height={220} name="Daily score" domain={[0, 100]} />
+          <TrendChart data={points} accent="learning" height={280} name="Daily score" domain={[0, 100]} />
           <p className="mt-2 text-meta text-ink-subtle">Gaps are days without a check-in.</p>
         </>
       )}
@@ -205,7 +229,7 @@ function AttributePanel({ attributes }: { attributes: AttributeScore[] }) {
   }))
 
   return (
-    <Card title="Character sheet" subtitle="Built from what you actually logged" icon={Radar} accent="goals">
+    <Card title="Character sheet" subtitle="Built from what you actually logged" icon={Radar} accent="goals" className="h-full">
       {active.length < RADAR_MIN_AXES ? (
         <EmptyState
           icon={Radar}
@@ -219,7 +243,7 @@ function AttributePanel({ attributes }: { attributes: AttributeScore[] }) {
         />
       ) : (
         <>
-          <AttributeRadar data={data} height={300} />
+          <AttributeRadar data={data} height={280} />
           <p className="mt-2 text-center text-meta text-ink-muted">
             Strongest: <span className="text-ink">{active.slice(0, 2).map((a) => a.attribute).join(' and ')}</span>
             {' · '}
@@ -242,13 +266,15 @@ export function Home() {
           {/* Renders nothing once setup is finished or declined. */}
           <Reveal><SetupBanner /></Reveal>
 
-          <Reveal><TodayStrip today={data.today} date={data.date} /></Reveal>
-          <Reveal><LevelBar data={data} /></Reveal>
+          <Reveal><TodayHeader today={data.today} date={data.date} /></Reveal>
 
-          <Reveal><StreakStats data={data} /></Reveal>
-
-          <Reveal><TrendPanel data={data} /></Reveal>
-          <Reveal><AttributePanel attributes={data.attributes} /></Reveal>
+          {/* Where you stand, what you have kept; what you are made of, how it has been going. */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Reveal className="h-full"><ProgressPanel data={data} /></Reveal>
+            <Reveal className="h-full"><BookShelfPanel /></Reveal>
+            <Reveal className="h-full"><AttributePanel attributes={data.attributes} /></Reveal>
+            <Reveal className="h-full"><TrendPanel data={data} /></Reveal>
+          </div>
         </RevealGroup>
       )}
     </QueryBoundary>

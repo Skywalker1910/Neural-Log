@@ -1,0 +1,23 @@
+.book-fan { position: relative; width: 100%; min-height: 120px; padding-top: 18px; }
+.book-fan .book-fan-item {
+  position: absolute; top: 18px; left: 0; max-width: none;
+  transition: transform 520ms cubic-bezier(.2, .8, .2, 1), filter 300ms;
+  /* Covered books sit back a little, so the revealed one reads as pulled out. */
+  filter: brightness(.82) saturate(.9);
+}
+.book-fan .book-fan-item.is-revealed { filter: none; }
+.book-fan .book-fan-item .book-miniature { box-shadow: 3px 2px 0 #bdb29e, 5px 4px 0 #dfd6c6, 7px 6px 0 var(--book-cloth), -10px 0 24px #0008, 14px 20px 28px #0005; }
+.book-fan .book-fan-item.is-revealed .book-miniature { transform: translateY(-10px); }
+.book-fan .book-fan-item:hover .book-miniature, .book-fan .book-fan-item:focus-visible .book-miniature { filter: none; }
+.book-fan .book-newspaper .book-miniature { transform: none; }
+.book-fan .book-newspaper.is-revealed .book-miniature { transform: translateY(-10px); }
+.book-fan .book-miniature .book-cover-art h2 { font-size: clamp(15px, 1.7vw, 24px); }
+@media (max-width: 540px) {
+  .book-fan .book-miniature .book-cover-art { padding: 10px 8px; }
+  .book-fan .book-miniature .book-cover-art h2 { font-size: 13px; }
+  .book-fan .news-mini-title { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-fan .book-fan-item { transition: none; }
+  .book-fan .book-fan-item.is-revealed .book-miniature { transform: none; }
+}

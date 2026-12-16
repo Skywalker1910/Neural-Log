@@ -85,7 +85,7 @@ export function InputCard({
             </span>
             <h3 className="mt-1 text-section text-ink">{card.title}</h3>
           </span>
-          <span className="flex size-8 items-center justify-center rounded-full border border-brand/30 bg-brand/10 text-brand-hover">
+          <span className="flex items-center justify-center text-brand-hover">
             <CircleDot size={15} aria-hidden />
           </span>
         </div>

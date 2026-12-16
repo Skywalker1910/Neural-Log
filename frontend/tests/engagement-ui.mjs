@@ -44,6 +44,7 @@ async function setup({ username = 'Alex Morgan', empty = false, unavailable = fa
     else if (path === '/api/onboarding') body = onboarding
     else if (path === '/api/attributes') body = { attributes: [] }
     else if (path === '/api/assistant/state') body = { configured: false }
+    else if (path === '/api/journal/entries') body = { entries: [{ date: '2026-09-22', journal: 'A quiet, good day.' }] }
     else { unexpected.add(path); body = {} }
     await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
   })
@@ -102,6 +103,22 @@ try {
   await page.waitForTimeout(700)
   await page.screenshot({ path: resolve(artifacts, 'home-desktop.png'), fullPage: true })
   assert.equal(await page.getByRole('link', { name: 'Start check-in', exact: true }).getAttribute('href'), '/today')
+  // The day is an open title, not a card.
+  assert.equal(await page.getByRole('region', { name: 'Today' }).evaluate(el => getComputedStyle(el).borderTopWidth), '0px')
+  // Books fan out on Home: the first is revealed, pointing at another pulls it out,
+  // and a covered book's visible slice is clickable.
+  const fan = page.locator('.book-fan-item')
+  assert.equal(await fan.count(), 4)
+  assert.ok((await fan.nth(0).getAttribute('class')).includes('is-revealed'))
+  const journalBefore = await fan.nth(2).boundingBox()
+  await fan.nth(2).hover({ position: { x: 10, y: 60 } })
+  await page.waitForFunction(() => document.querySelectorAll('.book-fan-item')[2].classList.contains('is-revealed'))
+  await page.waitForTimeout(650)
+  assert.ok((await fan.nth(2).boundingBox()).x < journalBefore.x - 40, 'the pointed-at book slides out to show its whole cover')
+  await fan.nth(2).click()
+  await page.getByRole('dialog', { name: 'Journal' }).waitFor()
+  await page.getByRole('button', { name: 'Close book', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Journal' }).waitFor({ state: 'hidden' })
   await context.close()
 
   for (const width of [390, 320]) {
@@ -152,7 +169,7 @@ try {
   assert.deepEqual([...unexpected], [], 'Unexpected API requests need fixtures')
   assert.deepEqual(mutations, [], 'Visual browsing must not change account data')
   assert.deepEqual(errors, [], 'No browser runtime errors')
-  console.log('Engagement UI passed: profile identity, badge filters, locked progress, mobile navigation, long names, empty/error states, reduced motion, and read-only browsing.')
+  console.log('Engagement UI passed: home book fan, profile identity, badge filters, locked progress, mobile navigation, long names, empty/error states, reduced motion, and read-only browsing.')
 } finally {
   await browser.close()
 }

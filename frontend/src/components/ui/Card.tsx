@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
-import { accentBg, accentText, type Accent } from '../../navigation'
+import { accentText, type Accent } from '../../navigation'
 
 interface CardProps {
   title?: ReactNode
@@ -53,15 +53,8 @@ export function Card({
         <header className="flex items-start justify-between gap-3 border-b border-line px-6 py-5">
           <div className="flex min-w-0 items-center gap-3">
             {Icon && (
-              <span
-                className={cn(
-                  'flex size-9 shrink-0 items-center justify-center rounded-md',
-                  accentBg[accent],
-                  accentText[accent],
-                )}
-              >
-                <Icon size={18} aria-hidden />
-              </span>
+              // No tile behind it: the colour alone says which section this is.
+              <Icon size={20} className={cn('shrink-0', accentText[accent])} aria-hidden />
             )}
             <div className="min-w-0">
               {title && <h2 className="truncate text-section text-ink">{title}</h2>}
