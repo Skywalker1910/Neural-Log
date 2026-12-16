@@ -74,6 +74,28 @@ def test_archiving_an_area_keeps_the_sessions_studied_under_it(student):
     assert summary['totals']['minutes'] == 90, 'the hours studied are history'
 
 
+def test_an_archived_area_is_listed_apart_and_can_be_restored(student):
+    area = _area(student)
+    topic = _topic(student, 'Consensus', area['id'])
+    _log(student, topic_id=topic['id'], minutes=45)
+    _log(student, offset=40, topic_id=topic['id'], minutes=30)
+    student.delete(f"/api/learning/areas/{area['id']}")
+
+    archived = student.get('/api/learning/areas?archived=1').get_json()['areas']
+    assert [(row['name'], row['total_minutes'], row['recent_minutes']) for row in archived] == [
+        ('Computer Science', 75, 45)]
+
+    assert student.put(f"/api/learning/areas/{area['id']}", json={'archived': False}).status_code == 200
+    assert [row['id'] for row in student.get('/api/learning/areas').get_json()['areas']] == [area['id']]
+    assert student.get('/api/learning/areas?archived=1').get_json()['areas'] == []
+
+
+def test_editing_an_area_does_not_unarchive_or_archive_it(student):
+    area = _area(student)
+    student.put(f"/api/learning/areas/{area['id']}", json={'name': 'CS'})
+    assert student.get('/api/learning/areas').get_json()['areas'][0]['name'] == 'CS'
+
+
 def test_areas_and_topics_are_scoped_to_their_owner(student, client):
     area = _area(student)
     topic = _topic(student, 'Consensus', area['id'])

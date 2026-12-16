@@ -82,18 +82,28 @@ def areas():
         conn.close()
         return jsonify(payload), 201
 
+    # ?archived=1 lists the archived ones instead, for the manage page to
+    # restore from. Minutes count every topic, archived or not: it is history.
+    archived = 1 if request.args.get('archived') in ('1', 'true') else 0
     rows = conn.execute(
         '''
         SELECT a.*,
-               COUNT(DISTINCT t.id) AS topic_count,
-               COALESCE(SUM(s.duration_minutes), 0) AS total_minutes
+               (SELECT COUNT(*) FROM learning_topics t
+                 WHERE t.area_id = a.id AND t.archived = 0) AS topic_count,
+               (SELECT COALESCE(SUM(s.duration_minutes), 0) FROM learning_sessions s
+                  JOIN learning_topics t ON t.id = s.topic_id WHERE t.area_id = a.id) AS total_minutes,
+               (SELECT COALESCE(SUM(s.duration_minutes), 0) FROM learning_sessions s
+                  JOIN learning_topics t ON t.id = s.topic_id
+                 WHERE t.area_id = a.id AND s.date >= date('now', '-29 days')) AS recent_minutes,
+               (SELECT MAX(s.date) FROM learning_sessions s
+                  JOIN learning_topics t ON t.id = s.topic_id WHERE t.area_id = a.id) AS last_studied,
+               (SELECT COUNT(*) FROM study_plans p
+                 WHERE p.area_id = a.id AND p.status = 'active') AS active_plans
         FROM learning_areas a
-        LEFT JOIN learning_topics t ON t.area_id = a.id AND t.archived = 0
-        LEFT JOIN learning_sessions s ON s.topic_id = t.id
-        WHERE a.user_id = ? AND a.archived = 0
-        GROUP BY a.id ORDER BY a.name
+        WHERE a.user_id = ? AND a.archived = ?
+        ORDER BY a.name
         ''',
-        (user_id,),
+        (user_id, archived),
     ).fetchall()
     conn.close()
     return jsonify({'areas': [dict(row) for row in rows]})
@@ -122,10 +132,12 @@ def area_detail(area_id):
     data = request.json or {}
     conn.execute(
         'UPDATE learning_areas SET name = ?, accent = ?, notes = ?, '
-        'weekly_target_minutes = ? WHERE id = ?',
+        'weekly_target_minutes = ?, archived = ? WHERE id = ?',
         (data.get('name', row['name']), data.get('accent', row['accent']),
          data.get('notes', row['notes']),
-         data.get('weekly_target_minutes', row['weekly_target_minutes']), area_id),
+         data.get('weekly_target_minutes', row['weekly_target_minutes']),
+         # {"archived": false} restores an archived area.
+         1 if data.get('archived', bool(row['archived'])) else 0, area_id),
     )
     conn.commit()
     row = conn.execute('SELECT * FROM learning_areas WHERE id = ?', (area_id,)).fetchone()
@@ -479,7 +491,7 @@ def _plan_payload(conn, plan, today):
     for row in items:
         weeks.setdefault(row['week'], []).append({**dict(row), 'done': row['done_at'] is not None})
     return {
-        **{key: plan[key] for key in ('id', 'title', 'subject', 'goal', 'level', 'pace', 'start_date',
+        **{key: plan[key] for key in ('id', 'area_id', 'title', 'subject', 'goal', 'level', 'pace', 'start_date',
                                        'end_date', 'hours_per_week', 'status')},
         'current_week': week,
         'week_count': max(weeks) if weeks else 0,
@@ -496,8 +508,14 @@ def _plan_payload(conn, plan, today):
 def study_plans():
     user_id = session.get('user_id')
     conn = _get_db()
+    # Active plans by default; ?status=all adds finished and archived ones for
+    # the plans page, active first.
+    every = request.args.get('status') == 'all'
     rows = conn.execute(
-        "SELECT * FROM study_plans WHERE user_id = ? AND status = 'active' ORDER BY id DESC", (user_id,),
+        'SELECT * FROM study_plans WHERE user_id = ? '
+        + ('' if every else "AND status = 'active' ")
+        + "ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'done' THEN 1 ELSE 2 END, id DESC",
+        (user_id,),
     ).fetchall()
     today = _date.today()
     payload = [_plan_payload(conn, row, today) for row in rows]

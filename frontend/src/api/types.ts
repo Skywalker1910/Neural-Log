@@ -741,6 +741,12 @@ export interface LearningArea {
   /** Joined on the list endpoint only. */
   topic_count?: number
   total_minutes?: number
+  /** Minutes in the last 30 days, last day studied and active plans in it. */
+  recent_minutes?: number
+  last_studied?: string | null
+  active_plans?: number
+  /** Send false to restore an archived area. */
+  archived?: number | boolean
 }
 
 export interface LearningTopic {
@@ -793,6 +799,7 @@ export interface StudyPlanItem {
 
 export interface StudyPlan {
   id: number
+  area_id: number | null
   title: string
   subject: string
   goal: string | null

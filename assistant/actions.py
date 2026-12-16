@@ -102,7 +102,7 @@ def target(action):
     if kind == 'recipe':
         return {'path': '/nutrition/book', 'label': 'Recipe book'}
     if kind == 'study_plan':
-        return {'path': '/learning', 'label': 'Learning'}
+        return {'path': '/learning/plans', 'label': 'Study plans'}
     return None
 
 

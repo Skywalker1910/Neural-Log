@@ -167,9 +167,12 @@ The model fills in the topics with `present_study_plan`, which refuses a plan
 with the wrong number of weeks or a week more than 30% off its minutes.
 Saving it (migration 029) creates the subject as a learning area, each topic
 as a learning topic, and the plan with its items, as one applied action. Undo
-removes them, except a topic that has had study logged against it. The
-Learning page shows the current week with checkboxes. "This week" is the time
-actually logged on the plan's topics, however it was logged.
+removes them, except a topic that has had study logged against it. Plans
+live on Learning's own Study plans page (`/learning/plans`), with tabs for
+plans on the go, finished and archived. Each shows the current week with
+checkboxes, and its "This week" is the time actually logged on the plan's
+topics, however it was logged. The Learning dashboard shows one line per
+active plan, which opens it there.
 
 **Logging study** offers this week's unfinished plan items and recent topics.
 A tap asks only for the minutes and focus, then logs the session under its

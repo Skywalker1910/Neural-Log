@@ -189,6 +189,20 @@ def test_ticking_items_and_archiving_a_plan(client, app_module):
     assert client.get('/api/learning/plans').get_json()['plans'] == []
 
 
+def test_finished_and_archived_plans_are_listed_on_request(client, app_module):
+    register(client)
+    save_plan(client, app_module)
+    save_plan(client, app_module)
+    first, second = client.get('/api/learning/plans').get_json()['plans']
+    client.put(f'/api/learning/plans/{first["id"]}', json={'status': 'done'})
+
+    assert [plan['id'] for plan in client.get('/api/learning/plans').get_json()['plans']] == [second['id']]
+    every = client.get('/api/learning/plans?status=all').get_json()['plans']
+    assert [(plan['id'], plan['status']) for plan in every] == [(second['id'], 'active'), (first['id'], 'done')]
+    areas = client.get('/api/learning/areas').get_json()['areas']
+    assert areas[0]['active_plans'] == 1 and every[0]['area_id'] == areas[0]['id']
+
+
 # --- logging study ---------------------------------------------------------------------------
 
 def test_logging_from_the_plan_files_the_session_and_ticks_the_item(client, app_module, monkeypatch):

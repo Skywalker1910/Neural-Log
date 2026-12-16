@@ -33,3 +33,8 @@ export function onOpenAssistant(handler: (request: OpenAssistantRequest) => void
   window.addEventListener(EVENT, listener)
   return () => window.removeEventListener(EVENT, listener)
 }
+
+/** Opens Pulse already asking for a study plan. */
+export function planWithPulse(): void {
+  openAssistant({ kind: 'general', message: 'Make me a study plan.' })
+}

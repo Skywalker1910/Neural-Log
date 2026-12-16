@@ -666,10 +666,18 @@ export function useLearningTopics() {
   })
 }
 
-export function useStudyPlans() {
+/** Active plans, or with `every` the finished and archived ones too. */
+export function useStudyPlans(every = false) {
   return useQuery({
-    queryKey: queryKeys.studyPlans,
-    queryFn: () => api.get<{ plans: StudyPlan[] }>('/api/learning/plans'),
+    queryKey: [...queryKeys.studyPlans, every ? 'all' : 'active'],
+    queryFn: () => api.get<{ plans: StudyPlan[] }>(`/api/learning/plans${every ? '?status=all' : ''}`),
+  })
+}
+
+export function useArchivedAreas() {
+  return useQuery({
+    queryKey: [...queryKeys.learningAreas, 'archived'],
+    queryFn: () => api.get<LearningAreasResponse>('/api/learning/areas?archived=1'),
   })
 }
 
@@ -687,7 +695,11 @@ export function useSetStudyPlanStatus() {
   return useMutation({
     mutationFn: ({ id, status }: { id: number; status: 'active' | 'done' | 'archived' }) =>
       api.put(`/api/learning/plans/${id}`, { status }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.studyPlans }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.studyPlans })
+      // Areas count their active plans.
+      queryClient.invalidateQueries({ queryKey: queryKeys.learningAreas })
+    },
   })
 }
 
