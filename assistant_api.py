@@ -30,7 +30,7 @@ from datetime import date as _date
 
 from flask import Blueprint, Response, jsonify, request, session, stream_with_context
 
-from assistant import actions as action_log, agent, cards, config, label, recipes, store, tools, usage
+from assistant import actions as action_log, agent, cards, config, label, planning, recipes, store, study, tools, usage
 
 assistant_bp = Blueprint('assistant', __name__)
 
@@ -208,7 +208,8 @@ def _queue_structured(conn, user_id, payload, today):
 
 def _answer_tap(conn, user_id, message):
     """{'reply', 'card', 'queued'} for a tap that needs no model, else None."""
-    answer = recipes.handle(conn, user_id, message)
+    answer = (recipes.handle(conn, user_id, message) or study.handle(conn, user_id, message, _today())
+              or planning.handle(conn, user_id, message, _today()))
     if answer:
         return answer
     card = cards.card_for_tag(conn, user_id, message)

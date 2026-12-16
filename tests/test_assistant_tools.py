@@ -62,6 +62,7 @@ def test_the_write_tools_are_the_ones_we_think_they_are():
         'propose_checkin', 'propose_workout', 'propose_tasks_done',
         'propose_goal_progress', 'propose_edit_food_entry',
         'propose_edit_study_session', 'propose_delete',
+        'propose_tasks', 'propose_habit', 'propose_routine', 'propose_targets',
     }
 
 

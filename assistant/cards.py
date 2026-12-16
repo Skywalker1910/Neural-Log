@@ -275,6 +275,26 @@ def _routine_exercise_card(conn, user_id, text):
     )
 
 
+def _planning_card(conn, user_id, said, day):
+    """The planning card this message asks for; None to show nothing; False if none applies."""
+    from . import planning
+    if not day:
+        return False
+    if re.search(r'\b(targets?)\b', said):
+        return planning.targets_card(conn, user_id, day)
+    if re.search(r'\b(set|new|make|create|start|add|have) (?:a |an |me a |my )?(?:new )?goals?\b', said) \
+            or re.search(r'\bgoal setting\b', said):
+        return planning.goal_question({}, day)
+    if re.search(r'\b(routine|routines|split)\b', said) and re.search(r'\b(build|make|create|new|design|plan|set up)\b', said):
+        return planning.routine_picker()
+    if re.search(r'\b(habit|habits)\b', said) and re.search(r'\b(add|new|start|build|track|create)\b', said):
+        return planning.habit_form()
+    if re.search(r'\b(tasks?|to-?dos?|my list)\b', said) and \
+            re.search(r'\b(done|did|finished|completed|tick|check off|what|show|open|list)\b', said):
+        return planning.tasks_card(conn, user_id, day)
+    return False
+
+
 def general_input_card(conn, user_id, message, prior, day=None):
     """Return a useful form after a free-form assistant reply, if one fits."""
     text = _conversation_text(message, prior)
@@ -284,6 +304,27 @@ def general_input_card(conn, user_id, message, prior, day=None):
     # to cook, so it gets the recipe flow and never a logging card.
     if SUGGESTING.search(said) or '_recipe=' in said or '[[recipe' in said:
         return None
+    # Study: making a plan, a quiz, or logging a session - in that order, since
+    # "quiz me on what I studied" mentions studying but is not a log.
+    # Tapped cards mostly answer themselves; the meal skip and the sleep form
+    # still fall through to pick their next card below.
+    if '[[' in said and not re.search(r'\[\[(?:skip meal|sleep)', said):
+        return None
+    if re.search(r'\bquiz\b', said):
+        return None
+    # Goals, tasks, habits, routines and targets, before the logging cards:
+    # "set a goal to run more" is not a workout log, and "my sleep target" is
+    # not a night to record.
+    planning_card = _planning_card(conn, user_id, said, day)
+    if planning_card is not False:
+        return planning_card
+    if day and re.search(r'\b(plan|planning|schedule|roadmap|crash course|revision|revise|exam prep)\b', said) \
+            and re.search(r'\b(study|studies|studying|learn|learning|exam|course|syllabus|revision|revise)\b', said):
+        from . import study
+        return study.next_question(conn, user_id, {}, day)
+    if day and re.search(r'\b(studied|study session|studying|log (?:my )?study|learned|learnt|revised)\b', said):
+        from . import study
+        return study.study_picker(conn, user_id, day)
     if day and re.search(r'\b(breakfast|lunch|dinner|snacks?|meals?|food|calories?|nutrition|eat|ate)\b', said):
         skipped = set(re.findall(r'\[\[skip meal=(\w+)', text))
         named = None if skipped else next((meal for meal in MEAL_ORDER if meal in said), None)

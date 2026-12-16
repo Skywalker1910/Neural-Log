@@ -741,6 +741,12 @@ export interface LearningArea {
   /** Joined on the list endpoint only. */
   topic_count?: number
   total_minutes?: number
+  /** Minutes in the last 30 days, last day studied and active plans in it. */
+  recent_minutes?: number
+  last_studied?: string | null
+  active_plans?: number
+  /** Send false to restore an archived area. */
+  archived?: number | boolean
 }
 
 export interface LearningTopic {
@@ -776,6 +782,40 @@ export interface LearningSession {
   topic_name?: string | null
   area_name?: string | null
   area_accent?: string | null
+}
+
+export interface StudyPlanItem {
+  id: number
+  week: number
+  position: number
+  title: string
+  detail: string | null
+  kind: 'learn' | 'practice' | 'revise' | 'mock'
+  minutes: number
+  topic_id: number | null
+  topic_name: string | null
+  done: boolean
+}
+
+export interface StudyPlan {
+  id: number
+  area_id: number | null
+  title: string
+  subject: string
+  goal: string | null
+  level: string | null
+  pace: 'thorough' | 'crash' | 'exam'
+  start_date: string
+  end_date: string
+  hours_per_week: number
+  status: string
+  current_week: number
+  week_count: number
+  weeks: { week: number; items: StudyPlanItem[] }[]
+  items_total: number
+  items_done: number
+  this_week_minutes: number
+  this_week_planned: number
 }
 
 export interface LearningSummary {

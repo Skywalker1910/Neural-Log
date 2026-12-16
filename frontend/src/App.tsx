@@ -36,6 +36,8 @@ const Feed = page(() => import('./pages/Feed'), 'Feed')
 const RecipeBook = page(() => import('./pages/RecipeBook'), 'RecipeBook')
 const ExerciseBook = page(() => import('./pages/ExerciseBook'), 'ExerciseBook')
 const JournalBook = page(() => import('./pages/JournalBook'), 'JournalBook')
+const LearningPlans = page(() => import('./pages/LearningPlans'), 'LearningPlans')
+const LearningAreas = page(() => import('./pages/LearningAreas'), 'LearningAreas')
 const Lifestyle = page(() => import('./pages/Lifestyle'), 'Lifestyle')
 const Library = page(() => import('./pages/Library'), 'Library')
 const Learning = page(() => import('./pages/Learning'), 'Learning')
@@ -90,6 +92,8 @@ export default function App() {
         <Route path="/library" element={<Lazy><Library /></Lazy>} />
         <Route path="/lifestyle" element={<Lazy><Lifestyle /></Lazy>} />
         <Route path="/learning" element={<Lazy><Learning /></Lazy>} />
+        <Route path="/learning/plans" element={<Lazy><LearningPlans /></Lazy>} />
+        <Route path="/learning/areas" element={<Lazy><LearningAreas /></Lazy>} />
         <Route path="/goals" element={<Lazy><Goals /></Lazy>} />
         <Route path="/achievements" element={<Lazy><Achievements /></Lazy>} />
         <Route path="/analytics" element={<Lazy><Analytics /></Lazy>} />

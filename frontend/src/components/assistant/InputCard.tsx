@@ -7,6 +7,7 @@ import { m } from 'motion/react'
 
 import type { AssistantInputCard, AssistantInputField, WorkoutSubmission } from '../../api/assistant'
 import { WorkoutRowsCard } from './WorkoutRowsCard'
+import { QuizCard } from './QuizCard'
 import { Button } from '../ui/Button'
 import { cn } from '../../lib/cn'
 import { accentText, type Accent } from '../../navigation'
@@ -159,6 +160,10 @@ export function InputCard({
         onSubmit={(message, structured) => onSend(message, true, structured)}
       />
     )
+  }
+
+  if (card.kind === 'quiz') {
+    return <QuizCard card={card} disabled={disabled} onFinish={(message) => onSend(message, true)} />
   }
 
   const locked = disabled || sent
@@ -326,7 +331,7 @@ export function InputCard({
                   finish(other)
                 }
               }}
-              placeholder="Something else…"
+              placeholder={card.other_placeholder ? `${card.other_placeholder}…` : 'Something else…'}
               aria-label="Something else"
               className={cn(inputClass, 'min-w-0 flex-1')}
             />

@@ -100,105 +100,107 @@ function GoalCard({
   const dimmed = goal.status === 'achieved' || goal.status === 'abandoned'
 
   return (
-    <Card
-      title={goal.title}
-      subtitle={goal.description ?? undefined}
-      icon={goal.status === 'achieved' ? Trophy : Target}
-      accent="goals"
-      // min-w-0 because a grid item defaults to min-width:auto: without it the
-      // card refuses to shrink below its header's intrinsic width and pushes the
-      // page into horizontal scroll on a phone.
-      className={cn('min-w-0', dimmed && 'opacity-70')}
-      action={
-        <div className="flex shrink-0 gap-1">
-          <Button size="sm" variant="ghost" icon={Pencil}
-                  aria-label={`Edit ${goal.title}`} onClick={onEdit} />
-          <Button size="sm" variant="ghost" icon={Trash2}
-                  aria-label={`Archive ${goal.title}`} onClick={onDelete} />
-        </div>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="neutral">{goal.category}</Badge>
-          {goal.status !== 'active' && <Badge tone="neutral">{goal.status}</Badge>}
-          <Deadline goal={goal} />
-        </div>
-
-        <ProgressBar progress={goal.progress} />
-
-        {goal.progress.source === 'habits' && (
-          <div className="flex flex-col gap-1">
-            {goal.progress.linked_habits.map((habit) => (
-              <div key={habit.habit_id}
-                   className="flex items-center gap-2 text-meta text-ink-subtle">
-                <Link2 size={12} className="shrink-0" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{habit.name}</span>
-                <span className="tabular shrink-0">
-                  {habit.done}/{habit.elapsed_days} days
-                </span>
-              </div>
-            ))}
+    <div data-entity={`goals:${goal.id}`} className="rounded-xl">
+      <Card
+        title={goal.title}
+        subtitle={goal.description ?? undefined}
+        icon={goal.status === 'achieved' ? Trophy : Target}
+        accent="goals"
+        // min-w-0 because a grid item defaults to min-width:auto: without it the
+        // card refuses to shrink below its header's intrinsic width and pushes the
+        // page into horizontal scroll on a phone.
+        className={cn('min-w-0', dimmed && 'opacity-70')}
+        action={
+          <div className="flex shrink-0 gap-1">
+            <Button size="sm" variant="ghost" icon={Pencil}
+                    aria-label={`Edit ${goal.title}`} onClick={onEdit} />
+            <Button size="sm" variant="ghost" icon={Trash2}
+                    aria-label={`Archive ${goal.title}`} onClick={onDelete} />
           </div>
-        )}
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="neutral">{goal.category}</Badge>
+            {goal.status !== 'active' && <Badge tone="neutral">{goal.status}</Badge>}
+            <Deadline goal={goal} />
+          </div>
 
-        {goal.metric_name && goal.target_value != null
-          && goal.progress.source !== 'habits' && (
-          <p className="tabular text-meta text-ink-muted">
-            {goal.current_value} / {goal.target_value} {goal.metric_name}
-          </p>
-        )}
+          <ProgressBar progress={goal.progress} />
 
-        {goal.milestones.length > 0 && (
-          <div className="flex flex-col gap-1">
-            {goal.milestones.map((milestone) => (
-              <button
-                key={milestone.id}
-                type="button"
-                onClick={() => updateMilestone.mutate({
-                  id: milestone.id, completed: !milestone.completed_on,
-                })}
-                className="flex items-center gap-2 rounded px-1 py-1 text-left transition-colors hover:bg-surface-raised"
-              >
-                <span className={cn(
-                  'flex size-4 shrink-0 items-center justify-center rounded border',
-                  milestone.completed_on
-                    ? 'border-success bg-success/25 text-success'
-                    : 'border-line',
-                )}>
-                  {milestone.completed_on && <Check size={11} />}
-                </span>
-                <span className={cn('min-w-0 flex-1 truncate text-meta',
-                  milestone.completed_on ? 'text-ink-subtle line-through' : 'text-ink')}>
-                  {milestone.title}
-                </span>
-                {milestone.completed_on && (
-                  <span className="tabular shrink-0 text-caption text-ink-subtle">
-                    {milestone.completed_on}
+          {goal.progress.source === 'habits' && (
+            <div className="flex flex-col gap-1">
+              {goal.progress.linked_habits.map((habit) => (
+                <div key={habit.habit_id}
+                     className="flex items-center gap-2 text-meta text-ink-subtle">
+                  <Link2 size={12} className="shrink-0" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{habit.name}</span>
+                  <span className="tabular shrink-0">
+                    {habit.done}/{habit.elapsed_days} days
                   </span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
+                </div>
+              ))}
+            </div>
+          )}
 
-        <div className="flex gap-2">
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && draft.trim()) {
-                addMilestone.mutate({ title: draft.trim() })
-                setDraft('')
-              }
-            }}
-            placeholder="Add a milestone"
-            aria-label={`Add a milestone to ${goal.title}`}
-            className="min-w-0 flex-1 rounded-md border border-line bg-surface-base px-3 py-1.5 text-meta text-ink outline-none focus:border-brand"
-          />
+          {goal.metric_name && goal.target_value != null
+            && goal.progress.source !== 'habits' && (
+            <p className="tabular text-meta text-ink-muted">
+              {goal.current_value} / {goal.target_value} {goal.metric_name}
+            </p>
+          )}
+
+          {goal.milestones.length > 0 && (
+            <div className="flex flex-col gap-1">
+              {goal.milestones.map((milestone) => (
+                <button
+                  key={milestone.id}
+                  type="button"
+                  onClick={() => updateMilestone.mutate({
+                    id: milestone.id, completed: !milestone.completed_on,
+                  })}
+                  className="flex items-center gap-2 rounded px-1 py-1 text-left transition-colors hover:bg-surface-raised"
+                >
+                  <span className={cn(
+                    'flex size-4 shrink-0 items-center justify-center rounded border',
+                    milestone.completed_on
+                      ? 'border-success bg-success/25 text-success'
+                      : 'border-line',
+                  )}>
+                    {milestone.completed_on && <Check size={11} />}
+                  </span>
+                  <span className={cn('min-w-0 flex-1 truncate text-meta',
+                    milestone.completed_on ? 'text-ink-subtle line-through' : 'text-ink')}>
+                    {milestone.title}
+                  </span>
+                  {milestone.completed_on && (
+                    <span className="tabular shrink-0 text-caption text-ink-subtle">
+                      {milestone.completed_on}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            <input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && draft.trim()) {
+                  addMilestone.mutate({ title: draft.trim() })
+                  setDraft('')
+                }
+              }}
+              placeholder="Add a milestone"
+              aria-label={`Add a milestone to ${goal.title}`}
+              className="min-w-0 flex-1 rounded-md border border-line bg-surface-base px-3 py-1.5 text-meta text-ink outline-none focus:border-brand"
+            />
+          </div>
         </div>
-      </div>
-    </Card>
+      </Card>
+    </div>
   )
 }
 

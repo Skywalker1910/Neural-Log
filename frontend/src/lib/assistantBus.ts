@@ -19,6 +19,8 @@ export interface OpenAssistantRequest {
   kind: 'general' | 'today'
   /** The day being discussed, for a check-in. Defaults to today on the server. */
   date?: string
+  /** Sent as the first message when the panel opens, e.g. "Make me a study plan." */
+  message?: string
 }
 
 export function openAssistant(request: OpenAssistantRequest): void {
@@ -30,4 +32,9 @@ export function onOpenAssistant(handler: (request: OpenAssistantRequest) => void
   const listener = (event: Event) => handler((event as CustomEvent<OpenAssistantRequest>).detail)
   window.addEventListener(EVENT, listener)
   return () => window.removeEventListener(EVENT, listener)
+}
+
+/** Opens Pulse already asking for a study plan. */
+export function planWithPulse(): void {
+  openAssistant({ kind: 'general', message: 'Make me a study plan.' })
 }

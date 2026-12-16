@@ -143,6 +143,80 @@ someone choosing a recipe is about to cook, not reporting what they ate.
 Workout taps work the same way: a picked routine, a session to repeat or a
 body area comes straight back as the exercise-rows card, without the model.
 
+## Study plans, study logging and quizzes
+
+**A plan** starts with "make me a study plan". `start_study_plan` asks for
+anything missing with cards, all answered by the server
+(`assistant/study.py`): the subject (offering ones they already study), their
+level, and whether it is to learn the subject or prepare for an exam. A form
+then takes the goal, hours a week, start date and end or exam date.
+
+The model never chooses the shape of the plan. `get_plan_frame` works it out
+from the numbers: the weeks, the minutes in each (a short last week gets
+fewer), and the pace.
+
+- **Thorough** when the hours are enough for the level. New material in order,
+  every topic followed by practice, a review week every fourth week and a
+  consolidation week at the end.
+- **Crash course** when they are not (under 40 hours for a beginner, 15 for
+  advanced, or two weeks or less). Only the highest-yield topics.
+- **Exam revision** for an exam. About the first half learns, then revision
+  rounds get harder, and the last week is mock tests.
+
+The model fills in the topics with `present_study_plan`, which refuses a plan
+with the wrong number of weeks or a week more than 30% off its minutes.
+Saving it (migration 029) creates the subject as a learning area, each topic
+as a learning topic, and the plan with its items, as one applied action. Undo
+removes them, except a topic that has had study logged against it. Plans
+live on Learning's own Study plans page (`/learning/plans`), with tabs for
+plans on the go, finished and archived. Each shows the current week with
+checkboxes, and its "This week" is the time actually logged on the plan's
+topics, however it was logged. The Learning dashboard shows one line per
+active plan, which opens it there.
+
+**Logging study** offers this week's unfinished plan items and recent topics.
+A tap asks only for the minutes and focus, then logs the session under its
+topic and ticks the plan item off, without a model turn. A typed topic that
+names one they already study is filed under it too.
+
+**A quiz** ("quiz me on graphs", or the offer after logging a session) is 3 to
+5 questions from `present_quiz`, answered on the card one at a time. Each
+answer is marked at once with its explanation. The score goes back as a
+message and is recorded without a model turn.
+
+## Goals, tasks, habits, routines and targets
+
+All five live in `assistant/planning.py`, built the same way as the rest: the
+server answers whatever has a fixed next step, and the model is asked only for
+what needs judgement.
+
+- **Goals.** "Set a goal" asks the category with a card, then a form for the
+  goal, its unit and target, where they are now, and the date. The model turns
+  that into 2-8 milestones and up to 6 first steps with `present_goal`, which
+  refuses a goal dated in the past or a measured goal with no target. Saving
+  creates the goal, its milestones, and the first steps as tasks linked to
+  it, as one action. Undo removes all three.
+- **Tasks.** "Remind me to call the dentist Friday" is `propose_tasks`.
+  "What's on my list" shows the open tasks as one card where several can be
+  ticked at once; the tick is answered without a model turn.
+- **Habits.** A habit is a personal question in the evening check-in. A
+  named one is `propose_habit`; otherwise a small form asks the question and
+  how it is answered (yes or no, a rating, a note) and the server adds it. A
+  rating carries no weight, as on the survey page. Undo deletes it, or
+  archives it if it has been answered since.
+- **Routines.** Without a split, a card asks push, pull, legs, upper, lower or
+  full body. `propose_routine` takes catalogue exercise names (exact, then
+  the shortest name containing it) with sets and reps, and refuses names not
+  in the catalogue. Undo deletes it, or archives it if they have trained from
+  it.
+- **Targets.** "Show my targets" is a form prefilled with the targets in force
+  today (calories, protein, water, steps, sleep, weekly study), from the same
+  resolver Nutrition uses. Only the numbers that changed are saved, each
+  checked against a plausible range. "Set my protein to 150 g" is
+  `propose_targets`. Saving or undoing rescores history, as the profile page
+  does, because targets judge every day. `user_profile` is keyed by
+  `user_id`, so undo restores it by that key (`_KEYS` in actions.py).
+
 ## How a turn works
 
 ```
@@ -174,9 +248,9 @@ already logged is not asked about. If you recorded your training this morning,
 the assistant asks about food and sleep instead — because being asked to repeat
 yourself is the fastest way to make a tool like this not worth opening.
 
-### Twenty-four tools, not sixty
+### Thirty-nine tools, not sixty
 
-The app has sixty-odd endpoints. The assistant has twenty-four tools. A model given
+The app has sixty-odd endpoints. The assistant has thirty-nine tools. A model given
 sixty chooses worse than one given a short list of jobs, and most of those
 endpoints are read paths that collapse into a single "what happened on this
 day" call.
@@ -207,6 +281,21 @@ day" call.
 | `present_workout_picker` | shows their routines, recent sessions and body areas to log a workout from |
 | `start_recipe` | starts recipe suggestions, asking for meal, diet and cuisine with cards |
 | `present_recipe_options` | shows two or three recipes, matched to the catalogue, to choose from |
+| `start_study_plan` | starts a study plan, asking subject, level and purpose with cards |
+| `get_plan_frame` | the plan's fixed shape: weeks, minutes, pace and each week's purpose |
+| `present_study_plan` | shows a week-by-week plan to save, checked against the frame |
+| `get_study_plan` | their active plans, this week's items and progress |
+| `present_quiz` | shows a 3-5 question quiz answered on the card |
+| `start_goal` | starts a goal, asking the category and details with cards |
+| `present_goal` | shows a goal with milestones and first steps to save |
+| `propose_tasks` | adds tasks, with due dates and an optional goal |
+| `present_tasks` | shows open tasks to tick off several at once |
+| `propose_habit` | adds a habit question to the evening check-in |
+| `present_habit_form` | shows a form for a new habit |
+| `start_routine` | asks which split a new routine is for |
+| `propose_routine` | saves a workout routine from catalogue exercises |
+| `present_targets` | shows the daily targets as a prefilled form |
+| `propose_targets` | changes the targets they named |
 
 They talk to the database directly rather than to the app's own HTTP endpoints.
 Self-calling would mean carrying a session cookie and working around the CSRF

@@ -139,6 +139,11 @@ export interface AssistantInputCard {
   message_suffix?: string
   /** 'list' stacks options one per row, for long labels such as recipes. */
   layout?: 'list'
+  /** Placeholder for the "Something else" box, e.g. "Change something". */
+  other_placeholder?: string
+  /** A quiz card (kind 'quiz'): answered on the card, the score sent back. */
+  quiz_id?: number
+  questions?: QuizQuestion[]
   /** Read-only lists under the prompt: a recipe's ingredients and method. */
   sections?: { heading: string; items: string[]; ordered?: boolean }[]
 }
@@ -149,6 +154,14 @@ export interface AssistantInputCard {
  */
 export function visibleText(text: string): string {
   return text.replace(/\s*\[\[[^\]]*\]\]/g, '').trim()
+}
+
+export interface QuizQuestion {
+  question: string
+  options: string[]
+  /** Index of the right option. Sent to the client: a self-quiz has nothing to cheat. */
+  answer: number
+  explanation: string
 }
 
 export interface Budget {
