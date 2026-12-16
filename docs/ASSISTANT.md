@@ -184,6 +184,39 @@ names one they already study is filed under it too.
 answer is marked at once with its explanation. The score goes back as a
 message and is recorded without a model turn.
 
+## Goals, tasks, habits, routines and targets
+
+All five live in `assistant/planning.py`, built the same way as the rest: the
+server answers whatever has a fixed next step, and the model is asked only for
+what needs judgement.
+
+- **Goals.** "Set a goal" asks the category with a card, then a form for the
+  goal, its unit and target, where they are now, and the date. The model turns
+  that into 2-8 milestones and up to 6 first steps with `present_goal`, which
+  refuses a goal dated in the past or a measured goal with no target. Saving
+  creates the goal, its milestones, and the first steps as tasks linked to
+  it, as one action. Undo removes all three.
+- **Tasks.** "Remind me to call the dentist Friday" is `propose_tasks`.
+  "What's on my list" shows the open tasks as one card where several can be
+  ticked at once; the tick is answered without a model turn.
+- **Habits.** A habit is a personal question in the evening check-in. A
+  named one is `propose_habit`; otherwise a small form asks the question and
+  how it is answered (yes or no, a rating, a note) and the server adds it. A
+  rating carries no weight, as on the survey page. Undo deletes it, or
+  archives it if it has been answered since.
+- **Routines.** Without a split, a card asks push, pull, legs, upper, lower or
+  full body. `propose_routine` takes catalogue exercise names (exact, then
+  the shortest name containing it) with sets and reps, and refuses names not
+  in the catalogue. Undo deletes it, or archives it if they have trained from
+  it.
+- **Targets.** "Show my targets" is a form prefilled with the targets in force
+  today (calories, protein, water, steps, sleep, weekly study), from the same
+  resolver Nutrition uses. Only the numbers that changed are saved, each
+  checked against a plausible range. "Set my protein to 150 g" is
+  `propose_targets`. Saving or undoing rescores history, as the profile page
+  does, because targets judge every day. `user_profile` is keyed by
+  `user_id`, so undo restores it by that key (`_KEYS` in actions.py).
+
 ## How a turn works
 
 ```
@@ -215,9 +248,9 @@ already logged is not asked about. If you recorded your training this morning,
 the assistant asks about food and sleep instead — because being asked to repeat
 yourself is the fastest way to make a tool like this not worth opening.
 
-### Twenty-nine tools, not sixty
+### Thirty-nine tools, not sixty
 
-The app has sixty-odd endpoints. The assistant has twenty-nine tools. A model given
+The app has sixty-odd endpoints. The assistant has thirty-nine tools. A model given
 sixty chooses worse than one given a short list of jobs, and most of those
 endpoints are read paths that collapse into a single "what happened on this
 day" call.
@@ -253,6 +286,16 @@ day" call.
 | `present_study_plan` | shows a week-by-week plan to save, checked against the frame |
 | `get_study_plan` | their active plans, this week's items and progress |
 | `present_quiz` | shows a 3-5 question quiz answered on the card |
+| `start_goal` | starts a goal, asking the category and details with cards |
+| `present_goal` | shows a goal with milestones and first steps to save |
+| `propose_tasks` | adds tasks, with due dates and an optional goal |
+| `present_tasks` | shows open tasks to tick off several at once |
+| `propose_habit` | adds a habit question to the evening check-in |
+| `present_habit_form` | shows a form for a new habit |
+| `start_routine` | asks which split a new routine is for |
+| `propose_routine` | saves a workout routine from catalogue exercises |
+| `present_targets` | shows the daily targets as a prefilled form |
+| `propose_targets` | changes the targets they named |
 
 They talk to the database directly rather than to the app's own HTTP endpoints.
 Self-calling would mean carrying a session cookie and working around the CSRF

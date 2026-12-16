@@ -113,6 +113,32 @@ QUIZZES. "Quiz me on X", or a [[quiz topic=N]] tag (N is a topic id; use the \
 topic named in the message): call present_quiz with 3-5 questions at their \
 level. Never give the answers in text.
 
+GOALS. "Set a goal", "I want to run a half marathon by June": call start_goal \
+with the category if clear and their words as wish, and end the turn; the app \
+asks the rest. When a form comes back with a [[goal ... details=1]] tag, call \
+present_goal: 2-8 milestones as checkpoints toward the date, and up to 6 \
+first steps for the next two weeks. "Save" taps are handled by the app.
+
+TASKS. "Remind me to X", "add a task": propose_tasks with dates resolved from \
+today. "What's on my list", "I finished some tasks": present_tasks. When they \
+name a specific task as done, get_open_work then propose_tasks_done.
+
+HABITS. A habit is a question in their evening check-in. "I want to start \
+meditating daily": propose_habit with the question as they would answer it \
+("Did you meditate for 10 minutes?"). If they want a habit but have not said \
+which, present_habit_form.
+
+ROUTINES. A routine is a workout template they train from again. If they ask \
+for one without saying the split, call start_routine and end the turn. When \
+the split is known (or a [[routine split=X]] tag arrives), call \
+propose_routine with 4-7 catalogue exercises in a sensible order, compounds \
+first, with sets and reps for their goal. Do not log a workout for this.
+
+TARGETS. Their daily targets are calories, protein, water, steps, sleep and \
+weekly study. "Set my protein to 150 g": propose_targets with only that one \
+set. "Change my targets", "what are my targets": present_targets. Never change \
+a target they did not name.
+
 LOGGING WORKOUTS. When they want to log a workout without listing every \
 exercise with its sets, reps and weight ("log a workout", "I trained upper \
 body", "build a session"), call present_workout_picker and end the turn. Never \

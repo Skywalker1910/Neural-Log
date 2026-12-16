@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import {
   ArrowUp, ArrowUpRight, BedDouble, CalendarCheck, CheckCircle2, ChefHat, Dumbbell, GraduationCap, Loader2, Pencil,
-  Sparkles, SquarePen, Undo2, UtensilsCrossed, X, type LucideIcon,
+  Sparkles, SquarePen, Target, Undo2, UtensilsCrossed, X, type LucideIcon,
 } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 
@@ -70,6 +70,16 @@ const TOOL_LABELS: Record<string, string> = {
   present_workout_picker: 'looking at your training',
   start_recipe: 'thinking about recipes',
   start_study_plan: 'setting up your plan',
+  start_goal: 'setting up your goal',
+  present_goal: 'planning your milestones',
+  propose_tasks: 'adding to your list',
+  present_tasks: 'checking your list',
+  propose_habit: 'adding the habit',
+  present_habit_form: 'setting up a habit',
+  start_routine: 'starting a routine',
+  propose_routine: 'building your routine',
+  present_targets: 'checking your targets',
+  propose_targets: 'updating your targets',
   get_plan_frame: 'working out your weeks',
   present_study_plan: 'writing your study plan',
   get_study_plan: 'checking your study plan',
@@ -104,6 +114,7 @@ const STARTERS: { icon: LucideIcon; accent: Accent; label: string; text: string 
   { icon: Dumbbell, accent: 'fitness', label: 'Log a workout', text: 'I want to log a workout.' },
   { icon: GraduationCap, accent: 'learning', label: 'Log a study session', text: 'I want to log a study session.' },
   { icon: ChefHat, accent: 'lifestyle', label: 'Suggest a recipe', text: 'Suggest a recipe for me.' },
+  { icon: Target, accent: 'goals', label: 'Set a goal', text: 'Help me set a goal.' },
   { icon: CalendarCheck, accent: 'discipline', label: 'What have I logged today?', text: 'What have I logged today?' },
 ]
 

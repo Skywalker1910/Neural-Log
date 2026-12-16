@@ -1975,3 +1975,393 @@ def _apply_study_plan(ctx, action, recompute):
 
 
 _APPLIERS['study_plan'] = _apply_study_plan
+
+
+# --- goals, tasks, habits, routines and targets -----------------------------------
+#
+# assistant/planning.py builds the cards and answers their taps. These tools are
+# the model's way in: starting a flow with what was already said, and the parts
+# that need judgement - a goal's milestones, a routine's exercises.
+
+def _shown_card(ctx, card):
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    ctx.card = card
+    return {'shown': True, 'note': 'The card is on screen. End your turn now with at most one short sentence.'}
+
+
+@tool(
+    name='start_goal',
+    description=(
+        'Start setting a goal. Pass the category if it is clear and their words '
+        'as wish; the app asks for the rest with cards, ending in a form. When '
+        'that form comes back, call present_goal. Then stop and wait.'
+    ),
+    parameters=_obj(
+        {
+            'category': {'type': ['string', 'null'],
+                         'enum': ['fitness', 'learning', 'lifestyle', 'career', 'finance', 'other', None]},
+            'wish': {'type': ['string', 'null'], 'description': 'The goal in their words, e.g. "run a half marathon".'},
+        },
+        ['category', 'wish'],
+    ),
+)
+def start_goal(ctx, category=None, wish=None):
+    from . import planning
+    choices = {'category': category}
+    card = planning.goal_question(choices, ctx.today)
+    if card['id'] == 'goal-details':
+        card = planning.goal_question(choices, ctx.today, wish=(wish or '').strip()[:120] or None)
+    return _shown_card(ctx, card)
+
+
+@tool(
+    name='present_goal',
+    description=(
+        'Show a goal for them to save: its title, category, an optional metric '
+        '(unit, target and where they are now), the date, 2-8 milestones in '
+        'order with dates spread toward the goal date, and up to 6 first steps '
+        'they can do in the next two weeks. Milestones are checkpoints, not '
+        'tasks. Then stop: they save it on the card.'
+    ),
+    parameters=_obj(
+        {
+            'title': {'type': 'string'},
+            'category': {'type': 'string', 'enum': ['fitness', 'learning', 'lifestyle', 'career', 'finance', 'other']},
+            'description': {'type': ['string', 'null'], 'description': 'Why it matters, in a sentence, if they said.'},
+            'metric': {'type': ['string', 'null'], 'description': 'The unit it is measured in, e.g. "km". Null if not measured.'},
+            'target': {'type': ['number', 'null']},
+            'current': {'type': ['number', 'null']},
+            'by': {'type': ['string', 'null'], 'description': 'YYYY-MM-DD.'},
+            'milestones': {
+                'type': 'array',
+                'items': _obj({'title': {'type': 'string'}, 'target_date': {'type': ['string', 'null']}},
+                              ['title', 'target_date']),
+            },
+            'first_steps': {
+                'type': 'array',
+                'items': _obj({'title': {'type': 'string'}, 'due_date': {'type': ['string', 'null']}},
+                              ['title', 'due_date']),
+            },
+        },
+        ['title', 'category', 'description', 'metric', 'target', 'current', 'by', 'milestones', 'first_steps'],
+    ),
+)
+def present_goal(ctx, title, category='other', description=None, metric=None, target=None, current=None,
+                 by=None, milestones=None, first_steps=None):
+    from . import planning, study
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    try:
+        goal = planning.clean_goal(title, category, description, metric, target, current, by,
+                                   milestones, first_steps, ctx.today)
+    except ValueError as error:
+        raise ToolError(str(error)) from error
+    suggestion_id = study.save_suggestion(ctx.conn, ctx.user_id, 'goal', goal)
+    ctx.card = planning.goal_card(suggestion_id, goal)
+    return {'shown': True, 'note': ('The goal is on screen with a Save button. End your turn with one short '
+                                    'sentence; do not repeat it in text.')}
+
+
+@tool(
+    name='propose_tasks',
+    description=(
+        'Add tasks to their list: "remind me to call the dentist Friday", "add '
+        'renew passport". Dates as YYYY-MM-DD, resolved from today. Link a task '
+        'to a goal only with an id from get_open_work. Priority 1 high, 2 '
+        'normal, 3 low.'
+    ),
+    parameters=_obj(
+        {
+            'tasks': {
+                'type': 'array',
+                'items': _obj(
+                    {
+                        'title': {'type': 'string'},
+                        'due_date': {'type': ['string', 'null']},
+                        'priority': {'type': ['integer', 'null']},
+                        'goal_id': {'type': ['integer', 'null']},
+                    },
+                    ['title', 'due_date', 'priority', 'goal_id'],
+                ),
+            },
+        },
+        ['tasks'],
+    ),
+    writes=True,
+)
+def propose_tasks(ctx, tasks=None):
+    clean = []
+    for entry in tasks or []:
+        title = (entry.get('title') or '').strip()[:160]
+        if not title:
+            continue
+        due = entry.get('due_date')
+        if due:
+            try:
+                _date.fromisoformat(due)
+            except ValueError as error:
+                raise ToolError(f'"{due}" is not a date. Use YYYY-MM-DD.') from error
+        goal_id = entry.get('goal_id')
+        if goal_id and not ctx.conn.execute('SELECT 1 FROM goals WHERE id = ? AND user_id = ?',
+                                            (goal_id, ctx.user_id)).fetchone():
+            raise ToolError(f'No goal with id {goal_id}. Call get_open_work, or leave goal_id null.')
+        priority = entry.get('priority') or 2
+        if priority not in (1, 2, 3):
+            priority = 2
+        clean.append({'title': title, 'due_date': due, 'priority': priority, 'goal_id': goal_id})
+    if not clean:
+        raise ToolError('No tasks given.')
+    listed = ', '.join(entry['title'] + (f' (due {entry["due_date"]})' if entry['due_date'] else '')
+                       for entry in clean)
+    return _queue(ctx, {'type': 'tasks', 'tasks': clean}, f'New task{"s" if len(clean) > 1 else ""}: {listed}')
+
+
+@tool(
+    name='present_tasks',
+    description=(
+        'Show their open tasks as a card to tick off several at once. Use it '
+        'for "what is on my list", "I finished some tasks". Then stop.'
+    ),
+    parameters=_obj({}, []),
+)
+def present_tasks(ctx):
+    from . import planning
+    card = planning.tasks_card(ctx.conn, ctx.user_id, ctx.today)
+    if card is None:
+        return {'shown': False, 'note': 'They have no open tasks. Say so in one sentence.'}
+    return _shown_card(ctx, card)
+
+
+@tool(
+    name='propose_habit',
+    description=(
+        'Add a habit to their evening check-in, as a question they answer each '
+        'day: "Did you meditate for 10 minutes?". kind is yes-no for most '
+        'habits, rating for a 1-5 self-rating, text for a note. If they have '
+        'not said what the habit is, call present_habit_form instead.'
+    ),
+    parameters=_obj(
+        {
+            'name': {'type': 'string', 'description': 'The question as they will see it.'},
+            'kind': {'type': 'string', 'enum': ['yes-no', 'rating', 'text']},
+        },
+        ['name', 'kind'],
+    ),
+    writes=True,
+)
+def propose_habit(ctx, name='', kind='yes-no'):
+    from . import planning
+    try:
+        habit = planning.clean_habit(name, kind)
+    except ValueError as error:
+        raise ToolError(str(error)) from error
+    return _queue(ctx, {'type': 'habit', **habit}, f'New habit: {habit["name"]}')
+
+
+@tool(
+    name='present_habit_form',
+    description='Show a small form for a new habit: its question and how it is answered. Then stop.',
+    parameters=_obj({'name': {'type': ['string', 'null'], 'description': 'A draft, if they gave one.'}}, ['name']),
+)
+def present_habit_form(ctx, name=None):
+    from . import planning
+    return _shown_card(ctx, planning.habit_form((name or '').strip()[:200] or None))
+
+
+@tool(
+    name='start_routine',
+    description=(
+        'Start building a workout routine, a template they train from again. '
+        'If they did not say which split, this shows a card to pick one; then '
+        'stop. If the split is known, build it with propose_routine instead.'
+    ),
+    parameters=_obj({}, []),
+)
+def start_routine(ctx):
+    from . import planning
+    return _shown_card(ctx, planning.routine_picker())
+
+
+def _find_exercise(ctx, name):
+    """The catalogue exercise a name means: exact first, then the shortest containing it."""
+    name = (name or '').strip()
+    row = ctx.conn.execute(
+        'SELECT id, name FROM exercises WHERE (user_id IS NULL OR user_id = ?) AND archived = 0 '
+        'AND LOWER(name) = LOWER(?)', (ctx.user_id, name)).fetchone()
+    if row is None and name:
+        row = ctx.conn.execute(
+            'SELECT id, name FROM exercises WHERE (user_id IS NULL OR user_id = ?) AND archived = 0 '
+            'AND name LIKE ? ORDER BY LENGTH(name) LIMIT 1', (ctx.user_id, f'%{name}%')).fetchone()
+    return row
+
+
+@tool(
+    name='propose_routine',
+    description=(
+        'Save a workout routine: a name, its split, and 3-10 exercises in the '
+        'order they are done with target sets and reps. Use catalogue exercise '
+        'names (search_exercises if unsure). It is saved to Training at once.'
+    ),
+    parameters=_obj(
+        {
+            'name': {'type': 'string', 'description': 'e.g. "Push A".'},
+            'split': {'type': 'string', 'enum': ['push', 'pull', 'legs', 'upper', 'lower', 'full-body', 'custom']},
+            'notes': {'type': ['string', 'null']},
+            'exercises': {
+                'type': 'array',
+                'items': _obj(
+                    {
+                        'exercise': {'type': 'string', 'description': 'The catalogue name.'},
+                        'sets': {'type': 'integer'},
+                        'reps': {'type': 'integer'},
+                    },
+                    ['exercise', 'sets', 'reps'],
+                ),
+            },
+        },
+        ['name', 'split', 'notes', 'exercises'],
+    ),
+    writes=True,
+)
+def propose_routine(ctx, name='', split='custom', notes=None, exercises=None):
+    from . import planning
+    name = (name or '').strip()[:60]
+    if not name:
+        raise ToolError('A routine needs a name.')
+    entries = exercises or []
+    if not 3 <= len(entries) <= 10:
+        raise ToolError('A routine has 3 to 10 exercises.')
+    clean, missing = [], []
+    for entry in entries:
+        found = _find_exercise(ctx, entry.get('exercise'))
+        if found is None:
+            missing.append(entry.get('exercise') or '?')
+            continue
+        sets, reps = int(entry.get('sets') or 3), int(entry.get('reps') or 10)
+        if not 1 <= sets <= 10 or not 1 <= reps <= 100:
+            raise ToolError(f'{found["name"]}: {sets} x {reps} is not plausible.')
+        clean.append({'exercise_id': found['id'], 'name': found['name'], 'sets': sets, 'reps': reps})
+    if missing:
+        raise ToolError(f'Not in the catalogue: {", ".join(missing)}. Use search_exercises for the real names.')
+    routine = {'name': name, 'split_type': planning.SPLIT_TYPES.get(split, 'custom'),
+               'notes': (notes or '').strip()[:300] or None, 'exercises': clean}
+    listed = ', '.join(f'{entry["name"]} {entry["sets"]}x{entry["reps"]}' for entry in clean)
+    return _queue(ctx, {'type': 'routine', **routine}, f'New routine {name}: {listed}')
+
+
+@tool(
+    name='present_targets',
+    description=(
+        'Show their daily targets (calories, protein, water, steps, sleep, '
+        'weekly study) as a form, prefilled with what applies now, to change '
+        'any of them. Use it when they want to review or change targets '
+        'without naming numbers. Then stop.'
+    ),
+    parameters=_obj({}, []),
+)
+def present_targets(ctx):
+    from . import planning
+    return _shown_card(ctx, planning.targets_card(ctx.conn, ctx.user_id, ctx.today))
+
+
+@tool(
+    name='propose_targets',
+    description=(
+        'Change daily targets to numbers they named: "set my protein to 150 g". '
+        'Null for every target not mentioned. Sleep and study are in minutes '
+        '(8 hours = 480; 5 hours of study a week = 300).'
+    ),
+    parameters=_obj(
+        {
+            'calorie_target': {'type': ['integer', 'null']},
+            'protein_target_g': {'type': ['integer', 'null']},
+            'water_target_ml': {'type': ['integer', 'null']},
+            'step_target': {'type': ['integer', 'null']},
+            'sleep_target_minutes': {'type': ['integer', 'null']},
+            'weekly_study_minutes': {'type': ['integer', 'null']},
+        },
+        ['calorie_target', 'protein_target_g', 'water_target_ml', 'step_target', 'sleep_target_minutes',
+         'weekly_study_minutes'],
+    ),
+    writes=True,
+)
+def propose_targets(ctx, **values):
+    from . import planning
+    try:
+        action = planning.targets_action(ctx.conn, ctx.user_id, ctx.today, values)
+    except ValueError as error:
+        raise ToolError(str(error)) from error
+    if action is None:
+        return {'queued': False, 'note': 'Those are already their targets. Say so.'}
+    summary = action.pop('summary')
+    action.pop('type')
+    return _queue(ctx, {'type': 'targets', **action}, summary)
+
+
+def _apply_goal(ctx, action, recompute):
+    from . import planning, study
+    row, goal = study.load(ctx.conn, ctx.user_id, action.get('suggestion_id'), 'goal')
+    if row is None:
+        raise ToolError('That goal is gone.')
+    if row['saved_id']:
+        raise ToolError('That goal is already saved.')
+    goal_id, effect = planning.write_goal(ctx.conn, ctx.user_id, goal, ctx.today)
+    ctx.conn.execute('UPDATE ai_suggestions SET saved_id = ? WHERE id = ?', (goal_id, row['id']))
+    ctx.conn.commit()
+    ctx.effect = effect
+    return f'Saved the goal {goal["title"]}'
+
+
+def _apply_tasks_add(ctx, action, recompute):
+    from . import planning
+    for entry in action['tasks']:
+        if entry.get('goal_id') and not ctx.conn.execute('SELECT 1 FROM goals WHERE id = ? AND user_id = ?',
+                                                         (entry['goal_id'], ctx.user_id)).fetchone():
+            raise ToolError('That goal is not yours.')
+    ids = planning._insert_tasks(ctx.conn, ctx.user_id, action['tasks'])
+    ctx.conn.commit()
+    ctx.effect = {'created': {'tasks': ids}}
+    return f'Added {len(ids)} task(s).'
+
+
+def _apply_habit(ctx, action, recompute):
+    from . import planning
+    habit = planning.clean_habit(action.get('name'), action.get('kind'))
+    habit_id, effect = planning.write_habit(ctx.conn, ctx.user_id, habit)
+    ctx.conn.commit()
+    ctx.effect = effect
+    return f'Added the habit "{habit["name"]}" to the check-in.'
+
+
+def _apply_routine(ctx, action, recompute):
+    from . import planning
+    for entry in action['exercises']:
+        if not ctx.conn.execute('SELECT 1 FROM exercises WHERE id = ? AND (user_id IS NULL OR user_id = ?)',
+                                (entry['exercise_id'], ctx.user_id)).fetchone():
+            raise ToolError('That routine names an exercise that is not available.')
+    routine_id, effect = planning.write_routine(ctx.conn, ctx.user_id, action)
+    ctx.conn.commit()
+    ctx.effect = effect
+    return f'Saved the routine {action["name"]}.'
+
+
+def _apply_targets(ctx, action, recompute):
+    from . import planning
+    clean = planning.clean_targets(action['targets'])
+    effect = planning.write_targets(ctx.conn, ctx.user_id, clean)
+    ctx.conn.commit()
+    # Targets judge every day, so changing them rescores history, as the
+    # profile page does.
+    if recompute:
+        recompute(ctx.conn, ctx.user_id, None)
+        ctx.conn.commit()
+    ctx.effect = effect
+    return f'Targets set: {planning.describe_targets(clean)}.'
+
+
+_APPLIERS['goal'] = _apply_goal
+_APPLIERS['tasks'] = _apply_tasks_add
+_APPLIERS['habit'] = _apply_habit
+_APPLIERS['routine'] = _apply_routine
+_APPLIERS['targets'] = _apply_targets

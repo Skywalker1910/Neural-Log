@@ -53,13 +53,25 @@ UNDOABLE_TABLES = {
     'learning_topics': 'user_id',
     'study_plans': 'user_id',
     'study_plan_items': 'user_id',
+    # A goal Pulse set, with its milestones and first tasks.
+    'goal_milestones': 'user_id',
+    # A habit added to the check-in; a routine and its exercises.
+    'habits': 'user_id',
+    'routines': 'user_id',
+    'routine_exercises': None,
+    # Targets. One row per person, keyed by user_id rather than id - see _KEYS.
+    'user_profile': 'user_id',
 }
+
+#: The column that identifies a row, where it is not `id`.
+_KEYS = {'user_profile': 'user_id'}
 
 #: Parents first, so re-inserting a deleted workout puts the session back
 #: before its sets. Deletion runs in the reverse order.
 _TABLE_ORDER = ['workout_sessions', 'exercise_sets', 'food_entries', 'sleep_entries',
                 'lifestyle_days', 'learning_areas', 'learning_topics', 'learning_sessions',
-                'tasks', 'goals', 'recipes', 'study_plans', 'study_plan_items']
+                'goals', 'goal_milestones', 'tasks', 'recipes', 'study_plans', 'study_plan_items',
+                'habits', 'routines', 'routine_exercises', 'user_profile']
 
 #: The rows people look at, which is what "via assistant" marks and what
 #: corrections are counted against. exercise_sets is excluded: a set belongs
@@ -68,6 +80,9 @@ TRACKED_TABLES = frozenset(UNDOABLE_TABLES) - {
     # Parts of something else that was logged: a set belongs to its session,
     # and an item, topic or area created by a plan belongs to the plan.
     'exercise_sets', 'study_plan_items', 'learning_topics', 'learning_areas',
+    'goal_milestones', 'routine_exercises',
+    # Not a row anyone looks at as an entry: targets are a setting.
+    'user_profile',
 }
 
 
@@ -103,6 +118,14 @@ def target(action):
         return {'path': '/nutrition/book', 'label': 'Recipe book'}
     if kind == 'study_plan':
         return {'path': '/learning/plans', 'label': 'Study plans'}
+    if kind in ('goal', 'tasks'):
+        return {'path': '/goals', 'label': 'Goals'}
+    if kind == 'habit':
+        return {'path': '/today', 'label': 'Check-in'}
+    if kind == 'routine':
+        return {'path': '/training', 'label': 'Training'}
+    if kind == 'targets':
+        return {'path': '/settings', 'label': 'Settings'}
     return None
 
 
@@ -130,7 +153,7 @@ def _entities(effect):
             seen.add((table, int(entity_id)))
     for table, rows in (effect.get('before') or {}).items():
         for row in rows:
-            seen.add((table, int(row['id'])))
+            seen.add((table, int(row[_KEYS.get(table, 'id')])))
     return sorted(pair for pair in seen if pair[0] in TRACKED_TABLES)
 
 
@@ -241,8 +264,9 @@ def _owned(conn, user_id, table, entity_id):
     column = UNDOABLE_TABLES[table]
     if column is None:
         return True
+    key = _KEYS.get(table, 'id')
     return conn.execute(
-        f'SELECT 1 FROM {table} WHERE id = ? AND {column} = ?', (entity_id, user_id),
+        f'SELECT 1 FROM {table} WHERE {key} = ? AND {column} = ?', (entity_id, user_id),
     ).fetchone() is not None
 
 
@@ -251,19 +275,20 @@ def _restore(conn, user_id, table, row):
     column = UNDOABLE_TABLES[table]
     if column is not None and row.get(column) != user_id:
         raise UndoRefused('That change belongs to someone else.')
-    columns = [key for key in row if key != 'id']
-    exists = conn.execute(f'SELECT 1 FROM {table} WHERE id = ?', (row['id'],)).fetchone()
+    key = _KEYS.get(table, 'id')
+    columns = [name for name in row if name != key]
+    exists = conn.execute(f'SELECT 1 FROM {table} WHERE {key} = ?', (row[key],)).fetchone()
     if exists:
-        if column is not None and not _owned(conn, user_id, table, row['id']):
+        if column is not None and not _owned(conn, user_id, table, row[key]):
             raise UndoRefused('That change belongs to someone else.')
         assignments = ', '.join(f'{name} = ?' for name in columns)
-        conn.execute(f'UPDATE {table} SET {assignments} WHERE id = ?',
-                     (*[row[name] for name in columns], row['id']))
+        conn.execute(f'UPDATE {table} SET {assignments} WHERE {key} = ?',
+                     (*[row[name] for name in columns], row[key]))
     else:
-        names = ', '.join(['id', *columns])
+        names = ', '.join([key, *columns])
         marks = ', '.join('?' for _ in range(len(columns) + 1))
         conn.execute(f'INSERT INTO {table} ({names}) VALUES ({marks})',
-                     (row['id'], *[row[name] for name in columns]))
+                     (row[key], *[row[name] for name in columns]))
 
 
 def undo(conn, user_id, action_id, today=None, recompute=None):
@@ -319,9 +344,25 @@ def undo(conn, user_id, action_id, today=None, recompute=None):
                 if table == 'learning_areas' and conn.execute(
                         'SELECT 1 FROM learning_topics WHERE area_id = ? LIMIT 1', (entity_id,)).fetchone():
                     continue
+                if table == 'habits' and conn.execute(
+                        'SELECT 1 FROM habit_completions WHERE habit_id = ? LIMIT 1', (entity_id,)).fetchone():
+                    # Answered since: archived like the survey page does, keeping the answers.
+                    conn.execute('UPDATE habits SET archived = 1 WHERE id = ?', (entity_id,))
+                    continue
+                if table == 'routines' and conn.execute(
+                        'SELECT 1 FROM workout_sessions WHERE routine_id = ? LIMIT 1', (entity_id,)).fetchone():
+                    # Trained from since: archived, so the sessions keep their routine.
+                    conn.execute('UPDATE routines SET archived = 1 WHERE id = ?', (entity_id,))
+                    continue
+                if table == 'routines':
+                    conn.execute('DELETE FROM routine_exercises WHERE routine_id = ?', (entity_id,))
+                if table == 'goals':
+                    # Tasks added by hand since may point at it; they stay, unlinked.
+                    conn.execute('UPDATE tasks SET goal_id = NULL WHERE goal_id = ?', (entity_id,))
+                    conn.execute('DELETE FROM goal_habits WHERE goal_id = ?', (entity_id,))
                 if table == 'workout_sessions':
                     conn.execute('DELETE FROM exercise_sets WHERE session_id = ?', (entity_id,))
-                conn.execute(f'DELETE FROM {table} WHERE id = ?', (entity_id,))
+                conn.execute(f'DELETE FROM {table} WHERE {_KEYS.get(table, "id")} = ?', (entity_id,))
 
         before = effect.get('before') or {}
         for table in _TABLE_ORDER:
@@ -338,6 +379,9 @@ def undo(conn, user_id, action_id, today=None, recompute=None):
         raise
 
     if recompute:
+        if effect.get('recompute_all'):
+            # Targets judge every day, so putting them back rescores history.
+            recompute(conn, user_id, None)
         for day in sorted(dates):
             recompute(conn, user_id, day)
         conn.commit()

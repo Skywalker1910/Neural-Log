@@ -400,6 +400,7 @@ export function Training() {
                       // scrolled the whole page sideways on a phone.
                       <div
                         key={routine.id}
+                        data-entity={`routines:${routine.id}`}
                         className="flex min-w-0 items-center gap-2 rounded-md border border-line bg-surface-base px-3 py-2"
                       >
                         <span className="min-w-0 flex-1">

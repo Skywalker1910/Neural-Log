@@ -5,6 +5,22 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## Unreleased
+
+- **Study plans with Pulse.** Pulse asks the subject, your level and whether it
+  is for an exam, then a form for hours and dates. The pace follows from the
+  numbers: thorough, a crash course, or exam revision ending in mock tests.
+  Logging study from a plan item ticks it off, and quizzes are answered on the
+  card.
+- **Learning, redesigned.** Four quadrants like Home (this week, study time,
+  plans, areas), recent sessions below, and pages of their own for study plans
+  (on the go, finished, archived) and for areas and topics (with archived areas
+  to restore).
+- **Goals, tasks, habits, routines and targets with Pulse.** Set a goal and get
+  milestones and first steps. Add tasks, or tick several off one card. Add a
+  habit to your check-in, build a workout routine, or review and change your
+  daily targets on a prefilled form. All of it has Undo.
+
 ## v2.0.0 - Pulse, the agentic assistant
 
 The assistant has a name, Pulse, and a different job. Until now it wrote a
