@@ -42,7 +42,7 @@ shadows on a near-black ground mostly read as mud.
 |---|---|---|
 | `surface-base` | `#000000` | Page background. True black, so an OLED panel switches those pixels off |
 | `surface-card` | `#1d1d1f` | Cards, panels, the default raised plane |
-| `surface-raised` | `#2c2c2e` | Hover states, inputs, skeletons, icon chips |
+| `surface-raised` | `#2c2c2e` | Hover states, inputs, skeletons |
 | `surface-overlay` | `#3a3a3c` | Modals, tooltips, popovers |
 | `line` | `#2a2a2c` | Hairline borders |
 | `line-strong` | `#48484a` | Emphasised borders, scrollbar thumbs |
@@ -95,6 +95,13 @@ so `text-${accent}` produces nothing. Accent classes are spelled out in the
 `accentText` / `accentBg` / `accentStroke` maps in `frontend/src/navigation.ts` -
 use those rather than building class names at runtime.
 
+**Icons sit on no tile.** A section or stat icon is drawn in its accent colour
+straight on the card, like the flame beside "Today's totals". It used to sit on
+a tinted square, and a page of cards became a page of little boxes, each one
+saying "icon here" louder than the title next to it. The colour was always what
+carried the meaning. Solid marks are the exception: the app logo and the
+assistant's sparkle are identities, not labels.
+
 ## Typography
 
 The stack leads with the SF faces, so the app renders in Apple's own type on Apple
@@ -123,7 +130,7 @@ as size goes up; at display sizes, default letter spacing reads as loose.
 | Token | Value | Used for |
 |---|---|---|
 | `radius-sm` | 8px | Inputs, small chips |
-| `radius-md` | 12px | Buttons, icon tiles, list rows, inner panels |
+| `radius-md` | 12px | Buttons, list rows, inner panels |
 | `radius-lg` | 18px | Cards |
 | `radius-xl` | 24px | Modals, large panels |
 | `radius-pill` | 980px | Badges, segmented controls, progress bars |
@@ -151,7 +158,7 @@ Primitives live in `frontend/src/components/ui/`, charts in
 | `ProgressCard` | "Protein 142 / 165 g" with a bar |
 | `ProgressRing` | Circular progress, 0-100 |
 | `AttributeBadge` | One RPG attribute as a ring |
-| `ItemIcon` | Checklist / attribute glyph in a tinted tile, accent-coloured |
+| `ItemIcon` | Checklist / attribute glyph, accent-coloured, in a fixed-size box for alignment |
 | `Button` | primary / secondary / ghost / danger, loading state, `iconPosition` |
 | `Field` / `TextInput` / `Select` / `ChoiceGroup` | Labelled form controls, with hint and per-field error |
 | `Badge` | Small status pill |
@@ -383,3 +390,26 @@ floor; the Training routine rows are the current example.
 **Probing for it.** Compare `document.documentElement.scrollWidth` against
 `clientWidth` at 390px. Equal means no horizontal scroll. The same check can be
 run with browser developer tools when reviewing a workspace.
+
+## Home
+
+Home opens on the day itself: "Today", the date as the page title, whether you
+have checked in, and the check-in and weekly-story buttons. It has no box, like
+every other page title. Below that is a 2x2 grid:
+
+- **Your progress** (top left): the level and XP bar, then current streak,
+  longest streak and days logged.
+- **Character sheet** (top right).
+- **Your books** (bottom, both columns): the exercise book, recipe book, journal
+  and weekly letter, lined up so each one overlaps the right side of the one
+  before it. The first starts pulled out. Pointing at another (or tabbing to it)
+  slides it out to show its whole cover. The books after it shift right, and the
+  row recentres so nothing leaves the card. A click opens the same reader as the
+  Library. On touch screens there is no hover, so the first tap pulls a book out
+  and the second opens it.
+
+The daily score trend follows the grid.
+
+`BookFan` computes the positions rather than leaving them to flex, because each
+book moves by a different amount depending on which one is revealed. CSS has no
+way to say "everything after the hovered sibling".

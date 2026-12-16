@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
-import { accentBg, accentText, type Accent } from '../../navigation'
+import { accentText, type Accent } from '../../navigation'
 
 interface MetricCardProps {
   label: string
@@ -47,15 +47,7 @@ export function MetricCard({
       <div className="flex items-start justify-between gap-3">
         <p className="text-label text-ink-muted">{label}</p>
         {Icon && (
-          <span
-            className={cn(
-              'flex size-8 shrink-0 items-center justify-center rounded-md',
-              accentBg[accent],
-              accentText[accent],
-            )}
-          >
-            <Icon size={16} aria-hidden />
-          </span>
+          <Icon size={18} className={cn('shrink-0', accentText[accent])} aria-hidden />
         )}
       </div>
 

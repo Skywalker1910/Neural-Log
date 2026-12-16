@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
-import { accentBg, accentText, type Accent } from '../../navigation'
+import { accentText, type Accent } from '../../navigation'
 
 interface StatCardProps {
   label: string
@@ -23,15 +23,7 @@ export function StatCard({ label, value, icon: Icon, accent = 'brand', hint, cla
       )}
     >
       {Icon && (
-        <span
-          className={cn(
-            'flex size-9 shrink-0 items-center justify-center rounded-md',
-            accentBg[accent],
-            accentText[accent],
-          )}
-        >
-          <Icon size={17} aria-hidden />
-        </span>
+        <Icon size={19} className={cn('shrink-0', accentText[accent])} aria-hidden />
       )}
       {/*
         The value is the whole point of the card, so it gets the space and the

@@ -249,3 +249,11 @@
   .illustration-float, .illustration-drift, .profile-spark, .profile-progress > span, .achievement-progress > span { animation: none !important; }
   .achievement-emblem, .story-link svg, .story-action svg { transition: none !important; translate: none !important; transform: none !important; }
 }
+
+/* Home: the day as an open title, like every other page. */
+.home-hero { margin-bottom: 8px; }
+.home-hero .page-hero-anim { width: 120px; }
+.home-hero-eyebrow { margin: 0 0 6px; color: var(--story-accent); font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
+.home-hero-status { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--color-ink-subtle); font-size: 14px; }
+.home-hero-status.is-done { color: var(--color-success); }
+@media (max-width: 540px) { .home-hero .page-hero-anim { width: 84px; } }

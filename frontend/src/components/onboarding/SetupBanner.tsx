@@ -38,7 +38,7 @@ export function SetupBanner() {
       animate="visible"
       className="flex min-w-0 flex-wrap items-center gap-4 rounded-lg border border-brand/30 bg-brand/8 px-5 py-4"
     >
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-brand text-white">
+      <span className="flex shrink-0 items-center justify-center text-brand">
         <Sparkles size={18} aria-hidden />
       </span>
 

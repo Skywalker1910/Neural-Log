@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, X } from 'lucide-react'
 
@@ -37,7 +37,19 @@ function NewspaperMiniature() {
   </div>
 }
 
-export function BookPreview({ kind }: { kind: BookKind }) {
+interface BookPreviewProps {
+  kind: BookKind
+  className?: string
+  style?: CSSProperties
+  /** Hide the label under the cover, where the cover sits in a fan rather than on a shelf. */
+  caption?: boolean
+  /** Return false to keep the book shut, e.g. a first tap on a touch screen that only reveals it. */
+  beforeOpen?: (event: MouseEvent<HTMLButtonElement>) => boolean
+  /** Pointer and focus handlers for the fan on Home. */
+  revealHandlers?: Pick<HTMLAttributes<HTMLButtonElement>, 'onPointerEnter' | 'onPointerDown' | 'onFocus'>
+}
+
+export function BookPreview({ kind, className, style, caption = true, beforeOpen, revealHandlers }: BookPreviewProps) {
   const book = COLLECTION[kind]
   const Reader = book.component
   const dialog = useRef<HTMLDialogElement>(null)
@@ -61,14 +73,15 @@ export function BookPreview({ kind }: { kind: BookKind }) {
   }, [open])
 
   return <>
-    <button ref={trigger} type="button" className={`book-preview personal-book book-${kind}`} aria-label={`Open ${book.label}`} aria-haspopup="dialog" onClick={() => {
+    <button ref={trigger} type="button" className={`book-preview personal-book book-${kind}${className ? ` ${className}` : ''}`} style={style} aria-label={`Open ${book.label}`} aria-haspopup="dialog" {...revealHandlers} onClick={(event) => {
+      if (beforeOpen && !beforeOpen(event)) return
       const bounds = trigger.current?.getBoundingClientRect()
       if (bounds) setOrigin({ x: bounds.x + bounds.width / 2 - window.innerWidth / 2, y: bounds.y + bounds.height / 2 - window.innerHeight / 2 })
       setVisited(true)
       setOpen(true)
     }}>
       <div className="book-miniature">{kind === 'newspaper' ? <NewspaperMiniature /> : <BookCover kind={kind} title={book.title} subtitle={book.subtitle} />}</div>
-      <span className="book-preview-caption">{book.label}<ArrowUpRight size={15} aria-hidden /></span>
+      {caption && <span className="book-preview-caption">{book.label}<ArrowUpRight size={15} aria-hidden /></span>}
     </button>
     {visited && createPortal(<dialog ref={dialog} className="book-reader" aria-label={book.label} data-page-theme={READER_THEME[kind]}
       style={{ '--reader-x': `${origin.x}px`, '--reader-y': `${origin.y}px` } as CSSProperties}

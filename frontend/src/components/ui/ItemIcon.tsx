@@ -24,7 +24,7 @@ import {
 
 import { cn } from '../../lib/cn'
 import type { ItemIconKey } from '../../lib/itemIcons'
-import { accentBg, accentText, type Accent } from '../../navigation'
+import { accentText, type Accent } from '../../navigation'
 
 const ICONS: Record<ItemIconKey, LucideIcon> = {
   // The server's own keys.
@@ -114,7 +114,7 @@ export function ItemIcon({
     <span
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-md',
-        locked ? 'bg-surface-raised text-ink-subtle' : cn(accentBg[tone], accentText[tone]),
+        locked ? 'text-ink-subtle' : accentText[tone],
         className,
       )}
       style={{ width: size, height: size }}
@@ -122,8 +122,8 @@ export function ItemIcon({
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
-      {/* 0.5 keeps the glyph optically centred in its tile at every size. */}
-      <Icon size={Math.round(size * 0.5)} strokeWidth={1.75} />
+      {/* No tile behind it any more, so the glyph takes more of the box it reserves. */}
+      <Icon size={Math.round(size * 0.62)} strokeWidth={1.75} />
     </span>
   )
 }

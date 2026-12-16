@@ -62,7 +62,7 @@ export function LevelUpCelebration() {
         >
           <div className="material-panel flex items-start gap-3 rounded-lg border border-discipline/40 p-4 shadow-overlay">
             <m.span
-              className="flex size-10 shrink-0 items-center justify-center rounded-pill bg-discipline/15 text-discipline"
+              className="flex shrink-0 items-center justify-center text-discipline"
               /* The one flourish. Under reduced motion it simply appears -
                  the content is never gated behind an animation that may not run. */
               initial={reduced ? false : { rotate: -20, scale: 0.6 }}

@@ -187,7 +187,7 @@ function BadgeCelebration({ badges, onDismiss }: { badges: BadgeType[]; onDismis
         >
           <div className="rounded-lg border border-discipline/40 bg-surface-overlay p-4 shadow-overlay">
             <div className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-discipline/15 text-discipline">
+              <span className="flex shrink-0 items-center justify-center pt-0.5 text-discipline">
                 <PartyPopper size={20} aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
