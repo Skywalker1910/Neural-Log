@@ -236,13 +236,22 @@ def chat():
             store.add_message(conn, conversation_id, 'user', message)
 
             queued, reply, model_card = [], '', None
+            # A tapped workout choice names its exercises already: the rows
+            # card comes straight back, with no model turn to ask in between.
+            tag_card = None if structured else cards.card_for_tag(conn, user_id, message)
+            if tag_card:
+                model_card = tag_card
+                yield 'data: ' + json.dumps({
+                    'type': 'done', 'reply': '', 'queued': [], 'card': tag_card,
+                    'budget': usage.budget_state(conn, user_id),
+                }) + '\n\n'
 
             if structured:
                 # A filled-in card knows exactly what it means, so it is queued
                 # directly rather than described to the model and read back.
                 try:
                     queued = _queue_structured(conn, user_id, structured, _today())
-                    reply = 'Ready to save that session.'
+                    reply = 'Adding that session.'
                 except tools.ToolError as error:
                     yield 'data: ' + json.dumps({
                         'type': 'error', 'kind': 'card', 'message': str(error),
@@ -254,7 +263,7 @@ def chat():
                     'budget': usage.budget_state(conn, user_id),
                 }) + '\n\n'
 
-            for event in ([] if structured else agent.run_turn(
+            for event in ([] if structured or tag_card else agent.run_turn(
                 conn, user_id, prior, message,
                 feature=kind, today=_today(), recompute=_recompute,
                 username=username, record_checklist=_record_checklist,

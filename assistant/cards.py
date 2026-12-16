@@ -291,38 +291,20 @@ def general_input_card(conn, user_id, message, prior, day=None):
     if day and re.search(r'\b(sleep|slept|bed|bedtime|wake|woke)\b', said):
         return sleep_card(conn, user_id, day)
 
-    training_words = ('workout', 'train', 'training', 'gym', 'exercise', 'lift', 'routine')
-    if any(word in text for word in training_words):
-        from_routine = _routine_exercise_card(conn, user_id, text)
-        if from_routine:
-            return from_routine
-        selected_muscles = [key for key in MUSCLES if key in text]
-        if selected_muscles:
-            return _exercise_card(conn, user_id, selected_muscles)
-        routines = _routine_choices(conn, user_id)
-        if routines:
-            return {
-                'id': 'routine-picker', 'topic': 'training', 'eyebrow': 'Training',
-                'title': 'Start from a routine',
-                'prompt': 'Choose one of your saved routines, or build a session from scratch.',
-                'reason': 'Saved routines keep familiar workouts quick to log.',
-                'fields': [], 'choices': routines + [
-                    {'label': 'Build a session', 'message': 'I want to build a workout from scratch.'},
-                ], 'submit_label': 'Continue', 'message': '',
-            }
-        return {
-            'id': 'training-focus', 'topic': 'training', 'eyebrow': 'Training',
-            'title': 'What did you train?',
-            'prompt': 'Choose the area and the next card will show exercises to select.',
-            'reason': 'Exercise choices are more useful after narrowing the movement.',
-            'fields': [], 'choices': [
-                {'label': 'Back & biceps', 'message': 'I trained back and biceps today.'},
-                {'label': 'Chest & triceps', 'message': 'I trained chest and triceps today.'},
-                {'label': 'Shoulders', 'message': 'I trained shoulders today.'},
-                {'label': 'Legs', 'message': 'I trained legs today.'},
-                {'label': 'Core', 'message': 'I trained core today.'},
-            ], 'submit_label': 'Continue', 'message': '',
-        }
+    # Only this message, like meals: the old check read the last eight turns,
+    # so every answer inside a workout conversation brought the routine card
+    # back, and "build a session" led straight round to it again.
+    training = r'\b(workout|workouts|train|trained|training|gym|exercise|exercises|lift|lifted|session)\b'
+    if re.search(r'\b(study|studied|learn|learning)\b', said):
+        training = None
+    # "Upper body", typed as an answer inside a training conversation, goes
+    # straight to that area's exercises rather than back to the picker.
+    if training and re.search(training, text):
+        groups = _areas_named(said)
+        if groups:
+            return _area_card(conn, user_id, groups)
+    if day and training and re.search(training, said):
+        return workout_picker(conn, user_id, day)
 
     if any(word in text for word in ('water', 'steps', 'mood', 'walk')):
         return {
@@ -543,3 +525,162 @@ def sleep_card(conn, user_id, day):
         ],
         'message_suffix': f'[[sleep date={day}]]',
     }
+
+
+# --- Workouts -------------------------------------------------------------------------
+#
+# The same shape as meals: one tap on what kind of session it was, then the
+# exercise-rows card, which submits as data and is queued without the model.
+# The model is never asked to collect exercises, sets and weights one question
+# at a time - that is where it looped.
+
+AREAS = (
+    ('Upper body', ('back', 'chest', 'shoulders', 'biceps', 'triceps')),
+    ('Lower body', ('legs',)),
+    ('Back & biceps', ('back', 'biceps')),
+    ('Chest & triceps', ('chest', 'triceps')),
+    ('Shoulders', ('shoulders',)),
+    ('Core', ('core',)),
+    ('Full body', ('back', 'chest', 'shoulders', 'legs', 'core')),
+)
+
+
+def workout_picker(conn, user_id, day, today=None):
+    """What kind of session: a saved routine, a recent one again, or an area."""
+    today = today or day
+    options = []
+    for routine in _routine_choices(conn, user_id)[:4]:
+        routine_id = re.search(r'#(\d+)', routine['message']).group(1)
+        options.append({'label': routine['label'], 'detail': routine['detail'], 'group': 'Your routines',
+                        'value': f'{routine["label"]} [[routine={routine_id}]]'})
+
+    recent = conn.execute(
+        'SELECT id, name, date, total_sets FROM workout_sessions '
+        'WHERE user_id = ? AND date <= ? AND COALESCE(total_sets, 0) > 0 '
+        'ORDER BY date DESC, id DESC LIMIT 20', (user_id, day),
+    ).fetchall()
+    names = set()
+    for session in recent:
+        name = (session['name'] or 'Workout').strip()
+        if name.lower() in names:
+            continue
+        names.add(name.lower())
+        options.append({'label': name, 'group': 'Do one again',
+                        'detail': f'{_when(session["date"], today)} · {session["total_sets"]} sets',
+                        'value': f'{name} again [[repeat={session["id"]}]]'})
+        if len(names) == 3:
+            break
+
+    for label, groups in AREAS:
+        options.append({'label': label, 'detail': None, 'group': 'Build it',
+                        'value': f'I trained {label.lower()} [[train={",".join(groups)}]]'})
+
+    return {
+        'id': f'workout-{day}',
+        'source': 'server',
+        'mode': 'choice',
+        'topic': 'training',
+        'eyebrow': 'Training',
+        'title': 'What did you train?',
+        'prompt': 'Pick one and the next card lists the exercises with your numbers.',
+        'allow_other': True,
+        'submit_label': 'Continue',
+        'options': options,
+    }
+
+
+def _repeat_card(conn, user_id, session_id):
+    """A past session as rows, each exercise with what they did last time."""
+    session = conn.execute('SELECT id, name, date FROM workout_sessions WHERE id = ? AND user_id = ?',
+                           (session_id, user_id)).fetchone()
+    if session is None:
+        return None
+    sets = conn.execute(
+        'SELECT exercise_sets.exercise_id, exercises.name, exercises.primary_muscle, '
+        '       exercises.equipment, exercises.category, exercise_sets.reps, exercise_sets.weight '
+        'FROM exercise_sets JOIN exercises ON exercises.id = exercise_sets.exercise_id '
+        'WHERE exercise_sets.session_id = ? AND COALESCE(exercise_sets.is_warmup, 0) = 0 '
+        'ORDER BY exercise_sets.position, exercise_sets.id', (session_id,),
+    ).fetchall()
+    rows = {}
+    for row in sets:
+        entry = rows.setdefault(row['exercise_id'], {
+            'exercise_id': row['exercise_id'], 'name': row['name'],
+            'detail': ' - '.join(part for part in (row['primary_muscle'], row['equipment']) if part),
+            'category': row['category'], 'selected': True, 'sets': 0, 'reps': row['reps'], 'weight': row['weight'],
+        })
+        entry['sets'] += 1
+        # The top set is what they will want to match or beat.
+        if row['weight'] is not None and (entry['weight'] or 0) < row['weight']:
+            entry['weight'], entry['reps'] = row['weight'], row['reps']
+    if not rows:
+        return None
+    return _rows_card(
+        card_id=f'repeat-{session_id}',
+        title=session['name'] or 'Workout',
+        prompt='Last time\'s numbers are filled in. Change what was different, untick what you skipped.',
+        reason=None,
+        rows=list(rows.values()),
+        unit=preferred_unit(conn, user_id),
+    )
+
+
+def _area_card(conn, user_id, groups):
+    """Exercises for the chosen areas, the ones they actually do first."""
+    muscles = sorted({muscle for group in groups if group in MUSCLES for muscle in MUSCLES[group]})
+    if not muscles:
+        return None
+    marks = ', '.join('?' for _ in muscles)
+    rows = conn.execute(
+        'SELECT exercises.id, exercises.name, exercises.primary_muscle, exercises.equipment, '
+        '       exercises.category, '
+        '       (SELECT COUNT(*) FROM exercise_sets JOIN workout_sessions '
+        '          ON workout_sessions.id = exercise_sets.session_id '
+        '        WHERE exercise_sets.exercise_id = exercises.id AND workout_sessions.user_id = ?) AS used '
+        f'FROM exercises WHERE primary_muscle IN ({marks}) '
+        'AND (user_id IS NULL OR user_id = ?) AND COALESCE(archived, 0) = 0 '
+        'ORDER BY used DESC, is_compound DESC, name LIMIT 14',
+        (user_id, *muscles, user_id),
+    ).fetchall()
+    if not rows:
+        return None
+    card = _rows_card(
+        card_id=f'exercise-picker-{"-".join(groups)}',
+        title='What did you do?',
+        prompt='Tick what you did and fill in each one. Your usual exercises are first.',
+        reason=None,
+        rows=[{
+            'exercise_id': row['id'], 'name': row['name'],
+            'detail': ' - '.join(part for part in (row['primary_muscle'], row['equipment']) if part),
+            'category': row['category'], 'selected': False, 'sets': None, 'reps': None, 'weight': None,
+        } for row in rows],
+        unit=preferred_unit(conn, user_id),
+    )
+    return card
+
+
+def _areas_named(said):
+    """Muscle groups named in a sentence: "upper body", "back and biceps"."""
+    for label, groups in AREAS:
+        if label.lower().replace('&', 'and') in said.replace('&', 'and'):
+            return list(groups)
+    return [group for group in MUSCLES if re.search(rf'\b{group}\b', said)]
+
+
+def card_for_tag(conn, user_id, message):
+    """A tapped workout choice already says which exercises to list.
+
+    Answered here, without the model: there is nothing for it to decide, and a
+    question in between is exactly how the old flow looped.
+    """
+    match = re.search(r'\[\[(routine|repeat|train)=([\w,]+)\]\]', message or '')
+    if not match:
+        return None
+    kind, value = match.groups()
+    if kind == 'routine' and value.isdigit():
+        return _routine_exercise_card(conn, user_id, f'routine #{value}')
+    if kind == 'repeat' and value.isdigit():
+        return _repeat_card(conn, user_id, int(value))
+    if kind == 'train':
+        return _area_card(conn, user_id, value.split(','))
+    return None

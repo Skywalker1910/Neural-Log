@@ -1583,3 +1583,26 @@ def present_sleep_card(ctx, date=None):
         'note': ('The card is on screen. End your turn now with at most one short '
                  'sentence; their answer arrives as the next message.'),
     }
+
+
+@tool(
+    name='present_workout_picker',
+    description=(
+        'Show a tap-one card for logging a workout: their saved routines, recent '
+        'sessions to do again, and body areas to build one from. Picking one brings '
+        'up the exercises with sets, reps and weights to fill in, which the app '
+        'logs itself. Use it whenever they want to log a workout without listing '
+        'the exercises and numbers. Then stop and wait.'
+    ),
+    parameters=_obj({'date': {'type': ['string', 'null']}}, ['date']),
+)
+def present_workout_picker(ctx, date=None):
+    from . import cards
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    ctx.card = cards.workout_picker(ctx.conn, ctx.user_id, _date_or_today(ctx, date), ctx.today)
+    return {
+        'shown': True,
+        'note': ('The card is on screen. End your turn now with at most one short '
+                 'sentence. Do not ask about exercises: the next card collects them.'),
+    }

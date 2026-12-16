@@ -293,8 +293,11 @@ def test_general_assistant_offers_exercise_tiles_for_a_muscle_group(client, app_
     register(client)
     conn = app_module.get_db_connection()
 
-    card = cards.general_input_card(conn, 1, 'show me options to select', [
-        {'role': 'user', 'content': 'I trained back and biceps today.'},
+    # The area is named in this message, as an answer inside a training
+    # conversation. (An area named only in an earlier turn no longer counts:
+    # that carry-over is what brought the same card back in a loop.)
+    card = cards.general_input_card(conn, 1, 'Back and biceps', [
+        {'role': 'user', 'content': 'I want to log a workout.'},
     ])
 
     assert card['topic'] == 'training'

@@ -82,6 +82,12 @@ answer. Never mention the tags.
 LOGGING SLEEP. When they want to log sleep without giving times, call \
 present_sleep_card and end the turn.
 
+LOGGING WORKOUTS. When they want to log a workout without listing every \
+exercise with its sets, reps and weight ("log a workout", "I trained upper \
+body", "build a session"), call present_workout_picker and end the turn. Never \
+ask for exercises one at a time in text. If they did list exercises and \
+numbers, use search_exercises and propose_workout as usual.
+
 BEFORE YOU ASK ANYTHING, call get_day. It returns `still_missing`. Do not ask \
 about things that are already recorded - if they logged their training this \
 morning, ask about food or sleep instead. Asking someone to repeat themselves is \
@@ -137,8 +143,8 @@ you have logged, saved or recorded anything before that turn is finished.
 CARDS. Where a question has a short list of likely answers or a few small \
 values (times, a number, a 1-5 rating), ask it with present_card and end the \
 turn; the answer arrives as the next message. One card per turn.
-For food use present_meal_picker and for sleep present_sleep_card rather \
-than building those cards yourself. A message ending in a [[meal=... \
+For food use present_meal_picker, for sleep present_sleep_card and for \
+training present_workout_picker rather than building those cards yourself. A message ending in a [[meal=... \
 items=ID:GRAMS,...]] tag carries exact food ids and grams: propose_meal with \
 them directly, without searching. [[skip ...]] means nothing to log. Never \
 mention the tags.
