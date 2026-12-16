@@ -37,11 +37,13 @@ your own app every time the reloader restarts - which is most of a minute, many
 times an hour, for a threat model of "someone has a shell on my laptop".
 """
 import os
+import re
 import secrets
 
 from flask import g, jsonify, make_response, request, session
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.security import check_password_hash, generate_password_hash
 
 # --- environment -------------------------------------------------------------
 
@@ -134,7 +136,7 @@ def check_registration(payload, conn=None):
         return False, 'Registration is closed. Ask the owner for an account.', 403
 
     if mode == INVITE:
-        supplied = (payload.get('invite_code') or '').strip()
+        supplied = str(payload.get('invite_code') or '').strip()
         if not supplied:
             return False, 'An invite code is required.', 403
 
@@ -156,28 +158,93 @@ def check_registration(payload, conn=None):
     return True, None, None
 
 
+def is_shared_code(code):
+    """Whether `code` is the legacy env-var code, which is reusable by design."""
+    expected = (os.environ.get('REGISTRATION_CODE') or '').strip()
+    return bool(expected) and secrets.compare_digest(code or '', expected)
+
+
 def redeem_invite_code(conn, code, user_id):
-    """Mark a DB-backed invite code as used after successful registration."""
-    conn.execute(
+    """Claim a DB-backed invite code for `user_id`. Returns whether it was claimed.
+
+    Does not commit: the caller holds the new account's INSERT in the same
+    transaction, so a code that was claimed by somebody else between the check
+    and here takes the account down with it. Checking first and redeeming
+    later, unconditionally, let two sign-ups racing on one single-use code both
+    get in.
+    """
+    return conn.execute(
         'UPDATE invite_codes SET used_by = ?, used_at = CURRENT_TIMESTAMP '
         'WHERE code = ? AND used_by IS NULL AND revoked = 0',
         (user_id, code),
-    )
-    conn.commit()
+    ).rowcount == 1
 
 
-def grants_admin(username, existing_user_count):
+def grants_admin(username, existing_user_count, existing_admin_count=0):
     """Whether this registration should create an administrator.
 
     The old rule was "whoever registers first", which is fine on a laptop and
     means that on a fresh production database the first stranger through the door
     owns the app. `ADMIN_USERNAME` names the account instead, so the race is not
     a race. Without it the old rule stands, because locally there is no race.
+
+    The name only bootstraps: it grants admin while nobody holds it. Otherwise
+    the name is a standing promotion. Rename the owner's account, or delete the
+    account that had it, and the next person with an invite code who types that
+    name is an administrator.
     """
     named = (os.environ.get('ADMIN_USERNAME') or '').strip()
     if named:
-        return username == named
+        return username == named and existing_admin_count == 0
     return existing_user_count == 0
+
+
+# --- usernames and passwords -------------------------------------------------
+
+#: Letters, digits, underscore and hyphen. A username is shown to every other
+#: account on the leaderboard, so it is the one piece of one person's text that
+#: lands on another person's screen. The classic dashboard rendered it with
+#: innerHTML, which made a username of `<img onerror=...>` a stored XSS against
+#: everyone who opened the board - including the admin. Restricting the alphabet
+#: closes that for every renderer, present and future, rather than trusting each
+#: one to escape. It also keeps the per-user files under artifacts/, which are
+#: named after the username, one file per account: the old sanitiser mapped
+#: `a.b` and `a_b` to the same file.
+USERNAME_PATTERN = re.compile(r'^[A-Za-z0-9_-]{2,32}$')
+USERNAME_RULE = 'Usernames are 2-32 letters, digits, underscores or hyphens.'
+
+#: The rule the password-change endpoints already applied. Registration did not,
+#: so an account could be created with a one-character password.
+MIN_PASSWORD_LENGTH = 6
+
+
+def username_problem(username):
+    """Why this username cannot be used, or None."""
+    if not isinstance(username, str) or not USERNAME_PATTERN.match(username):
+        return USERNAME_RULE
+    return None
+
+
+def password_problem(password):
+    """Why this password cannot be used, or None."""
+    if not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH:
+        return f'Passwords must be at least {MIN_PASSWORD_LENGTH} characters.'
+    return None
+
+
+#: Checked against when the username does not exist, so an unknown name costs
+#: the same hashing time as a wrong password and the response time is not a
+#: username oracle. Generated once per process; its password is never used.
+_DUMMY_HASH = None
+
+
+def burn_password_check(password):
+    """Spend the time a real password check would, and fail."""
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        _DUMMY_HASH = generate_password_hash(secrets.token_urlsafe(16))
+    check_password_hash(_DUMMY_HASH, password if isinstance(password, str) else '')
+    return False
 
 
 # --- session cookies ---------------------------------------------------------
@@ -374,10 +441,16 @@ def record_login_failure(conn, username, ip):
 
 
 def clear_login_failures(conn, username, ip):
-    """A correct password means the run of failures is over."""
-    conn.execute(
-        'DELETE FROM login_attempts WHERE username = ? OR ip = ?', (username, ip)
-    )
+    """A correct password ends the run of failures against *that* account.
+
+    Only that account's rows go. This used to clear every row from the caller's
+    address as well, which let anyone with an account reset both limits at will:
+    nine guesses at a victim's password, one sign-in to their own account from
+    the same address, nine more, forever. The failures against other usernames
+    are not this person's to forgive. `ip` is kept in the signature so callers
+    do not change.
+    """
+    conn.execute('DELETE FROM login_attempts WHERE username = ?', (username,))
     conn.commit()
 
 
@@ -468,9 +541,34 @@ def init_security(app):
 
     init_csrf(app)
     init_error_handlers(app)
+    init_security_headers(app)
 
     @app.before_request
     def _keep_session_alive():
         session.permanent = True
 
     return app
+
+
+# --- response headers --------------------------------------------------------
+
+#: Deliberately narrow. Caddy sets HSTS, X-Frame-Options and nosniff in
+#: production, but only there: a deployment that drops Caddy, or a local run
+#: someone exposes, would serve the app with none of them. These are the ones
+#: that cannot break a page: no framing, no plugins, no <base> rewriting, and
+#: forms post only here. script-src is left for later because the Jinja pages
+#: carry inline scripts, which would need nonces first (see SECURITY_REVIEW.md).
+CONTENT_SECURITY_POLICY = (
+    "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+)
+
+
+def init_security_headers(app):
+    @app.after_request
+    def _security_headers(response):
+        headers = response.headers
+        headers.setdefault('Content-Security-Policy', CONTENT_SECURITY_POLICY)
+        headers.setdefault('X-Frame-Options', 'DENY')
+        headers.setdefault('X-Content-Type-Options', 'nosniff')
+        headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+        return response
