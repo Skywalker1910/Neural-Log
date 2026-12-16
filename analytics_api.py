@@ -224,9 +224,6 @@ METRICS = [
     },
 ]
 
-METRICS_BY_KEY = {metric['key']: metric for metric in METRICS}
-
-
 def _observed(conn, metric, user_id, start, end):
     """{date: value} for the days this metric actually has data on.
 

@@ -6,7 +6,6 @@ that somebody has logged sets against.
 """
 import json
 
-import pytest
 
 import scoring
 from scoring import library

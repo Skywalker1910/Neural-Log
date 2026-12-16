@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import {
   Activity,
@@ -529,16 +529,17 @@ function InviteCodeManagement() {
     }
   }
 
-  const revoke = async (id: number) => {
+  // A stable callback, so the columns memo below can list it as a dependency.
+  const revoke = useCallback(async (id: number) => {
     setNotice(null)
     try {
       await api.post(`/api/admin/invite-codes/${id}/revoke`)
       setNotice({ tone: 'success', text: 'Code revoked.' })
-      refresh()
+      void queryClient.invalidateQueries({ queryKey: queryKeys.adminInviteCodes })
     } catch (error) {
       setNotice({ tone: 'error', text: error instanceof ApiError ? error.message : 'Could not revoke code.' })
     }
-  }
+  }, [queryClient])
 
   const copyCode = (code: InviteCode) => {
     void navigator.clipboard.writeText(code.code)
@@ -597,7 +598,7 @@ function InviteCodeManagement() {
         </Button>
       ) : null,
     },
-  ], [copied])
+  ], [copied, revoke])
 
   return (
     <Card

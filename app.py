@@ -1235,50 +1235,6 @@ def score_checklist_day(conn, user_id, date, checklist_payload, activity_id=None
     return badges, completion_percent
 
 
-@app.route('/api/stats')
-@login_required
-def stats():
-    """Get statistics about activities"""
-    user_id = session.get('user_id')
-    conn = get_db_connection()
-    
-    # Get total days logged
-    total_days = conn.execute('''
-        SELECT COUNT(DISTINCT date) as count FROM activities WHERE user_id = ?
-    ''', (user_id,)).fetchone()['count']
-    
-    # Get total activities
-    total_activities = conn.execute('''
-        SELECT COUNT(*) as count FROM activities WHERE user_id = ?
-    ''', (user_id,)).fetchone()['count']
-    
-    # Get average progress score
-    avg_score = conn.execute('''
-        SELECT AVG(progress_score) as avg FROM activities WHERE user_id = ? AND progress_score > 0
-    ''', (user_id,)).fetchone()['avg'] or 0
-    
-    # Get activities by date for chart
-    activities_by_date = conn.execute('''
-        SELECT date, COUNT(*) as count, AVG(progress_score) as avg_score
-        FROM activities
-        WHERE user_id = ?
-        GROUP BY date
-        ORDER BY date
-    ''', (user_id,)).fetchall()
-
-    # Calculate current streak based on distinct activity dates
-    current_streak = calculate_current_streak(conn, user_id)
-
-    conn.close()
-    
-    return jsonify({
-        'total_days': total_days,
-        'total_activities': total_activities,
-        'current_streak': current_streak,
-        'avg_score': round(avg_score, 2),
-        'activities_by_date': [dict(row) for row in activities_by_date]
-    })
-
 @app.route('/api/gamification/ledger')
 @login_required
 def gamification_ledger():
@@ -1510,7 +1466,7 @@ def record_checklist_day(conn, user_id, username, date, responses, *,
     answered = sum(1 for value in responses.values() if str(value).strip())
     description = f'{answered} of {len(responses)} answered'
     # Mirrors the retired classic client, which sent the 1-5 self-rating
-    # doubled. Kept so /api/stats means the same thing for old and new rows.
+    # doubled. Kept so the Excel export means the same thing for old and new rows.
     progress_score = int(self_rating) * 2 if str(self_rating or '').strip().isdigit() else 0
 
     existing = conn.execute(
@@ -1693,7 +1649,6 @@ def leaderboard(scope):
 def export_excel():
     """Export all activities to Excel file"""
     user_id = session.get('user_id')
-    username = session.get('username')
     conn = get_db_connection()
     activities = conn.execute(
         'SELECT * FROM activities WHERE user_id = ? ORDER BY date',

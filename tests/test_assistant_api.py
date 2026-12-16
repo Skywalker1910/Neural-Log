@@ -14,7 +14,6 @@ from types import SimpleNamespace
 import assistant.agent as agent
 import assistant.cards as cards
 import assistant.config as config
-import assistant.store as store
 import assistant.usage as usage
 from conftest import register
 

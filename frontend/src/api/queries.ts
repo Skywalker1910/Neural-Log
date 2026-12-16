@@ -20,21 +20,17 @@ import type {
   LearningArea,
   LearningAreasResponse,
   LearningSession,
-  LearningSessionsResponse,
   LearningSummary,
   StudyPlan,
   LearningTopic,
   LearningTopicsResponse,
   Goal,
-  GoalsResponse,
-  GoalStatus,
   GoalsSummary,
   HabitsResponse,
   HabitStat,
   Milestone,
   ScheduleType,
   Task,
-  TasksResponse,
   XpLedger,
   LifestyleSummary,
   LoggedSet,
@@ -48,7 +44,6 @@ import type {
   TrainingSummary,
   UserProfile,
   Workout,
-  WeeklyFeed,
   CurrentUser,
   AdminOverview,
   AiActionsReport,
@@ -59,10 +54,8 @@ import type {
   GamificationSummary,
   HomeSummary,
   Leaderboard,
-  PathsResponse,
   SaveDayRequest,
   SaveDayResponse,
-  Stats,
 } from './types'
 
 /** Query keys live in one place so cache invalidation stays greppable. */
@@ -149,13 +142,6 @@ export function useAssistantState() {
   })
 }
 
-export function useWeeklyFeed(end: string) {
-  return useQuery({
-    queryKey: queryKeys.weeklyFeed(end),
-    queryFn: () => api.get<WeeklyFeed>(`/api/feed/weekly?end=${end}`),
-  })
-}
-
 export function useAdminAiUsage(days = 30) {
   return useQuery({
     queryKey: queryKeys.adminAiUsage(days),
@@ -199,13 +185,6 @@ export function useAdminInviteCodes() {
   })
 }
 
-export function useStats() {
-  return useQuery({
-    queryKey: queryKeys.stats,
-    queryFn: () => api.get<Stats>('/api/stats'),
-  })
-}
-
 export function useGamificationSummary() {
   return useQuery({
     queryKey: queryKeys.gamification,
@@ -217,13 +196,6 @@ export function useLeaderboard(scope: 'overall' | 'monthly') {
   return useQuery({
     queryKey: queryKeys.leaderboard(scope),
     queryFn: () => api.get<Leaderboard>(`/api/leaderboard/${scope}`),
-  })
-}
-
-export function usePaths() {
-  return useQuery({
-    queryKey: queryKeys.paths,
-    queryFn: () => api.get<PathsResponse>('/api/paths'),
   })
 }
 
@@ -488,19 +460,6 @@ export function useLogFood(date: string) {
   })
 }
 
-export function useUpdateFoodEntry(date: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, ...body }: { id: number; grams?: number; meal?: string }) =>
-      api.put<{ success: boolean }>(`/api/nutrition/entries/${id}`, body),
-    onSuccess: () => {
-      for (const key of nutritionKeysFor(date)) {
-        queryClient.invalidateQueries({ queryKey: key })
-      }
-    },
-  })
-}
-
 export function useDeleteFoodEntry(date: string) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -703,16 +662,6 @@ export function useSetStudyPlanStatus() {
   })
 }
 
-export function useLearningSessions(limit?: number) {
-  return useQuery({
-    queryKey: queryKeys.learningSessions,
-    queryFn: () =>
-      api.get<LearningSessionsResponse>(
-        `/api/learning/sessions${limit ? `?limit=${limit}` : ''}`,
-      ),
-  })
-}
-
 export function useSaveArea() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -816,14 +765,6 @@ export function useGoalsSummary() {
   })
 }
 
-export function useGoals(status?: GoalStatus) {
-  return useQuery({
-    queryKey: [...queryKeys.goals, status ?? 'all'],
-    queryFn: () =>
-      api.get<GoalsResponse>(`/api/goals${status ? `?status=${status}` : ''}`),
-  })
-}
-
 export function useSaveGoal() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -876,24 +817,6 @@ export function useUpdateMilestone() {
     onSuccess: () => {
       for (const key of GOAL_KEYS) queryClient.invalidateQueries({ queryKey: key })
     },
-  })
-}
-
-export function useDeleteMilestone() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (milestoneId: number) =>
-      api.delete<{ success: boolean }>(`/api/milestones/${milestoneId}`),
-    onSuccess: () => {
-      for (const key of GOAL_KEYS) queryClient.invalidateQueries({ queryKey: key })
-    },
-  })
-}
-
-export function useTasks() {
-  return useQuery({
-    queryKey: queryKeys.tasks,
-    queryFn: () => api.get<TasksResponse>('/api/tasks'),
   })
 }
 

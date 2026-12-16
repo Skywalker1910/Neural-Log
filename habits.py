@@ -24,11 +24,6 @@ and a second connection writing to the same SQLite file would block on it.
 import json
 from datetime import date as _date, timedelta as _timedelta
 
-# Ordinal 'time' answers are graded, matching scoring/engine.py's ladder. A habit
-# completion stores the same credit the scorer computed so adherence queries do
-# not have to re-derive it.
-TIME_BUCKET_CREDIT = (1.0, 0.8, 0.55, 0.3)
-
 SCHEDULE_TYPES = ('daily', 'weekdays', 'days', 'times-per-week')
 
 
@@ -128,114 +123,6 @@ def load_paths(conn, user_id):
         }],
         'selected_path_id': SURVEY_ID,
     }
-
-
-def save_paths(conn, user_id, payload):
-    """Persist a full paths payload, reconciling against what is stored.
-
-    Takes the whole payload rather than a diff because that is what every caller
-    already has - they load, mutate the structure, and hand it back. Rows that
-    disappear are ARCHIVED, never deleted: habit_completions point at them, and
-    deleting a habit would silently rewrite the history of having done it.
-    """
-    paths = payload.get('paths') or []
-    selected_slug = payload.get('selected_path_id')
-
-    existing_groups = {
-        row['slug']: row for row in conn.execute(
-            'SELECT * FROM habit_groups WHERE user_id = ?', (user_id,))
-    }
-
-    live_group_ids = []
-    for position, path in enumerate(paths):
-        slug = str(path.get('id') or '').strip()
-        if not slug:
-            continue
-
-        name = str(path.get('name') or 'Untitled Path').strip() or 'Untitled Path'
-        is_default = 1 if path.get('is_default') else 0
-        is_selected = 1 if slug == selected_slug else 0
-
-        current = existing_groups.get(slug)
-        if current is None:
-            cursor = conn.cursor()
-            cursor.execute(
-                'INSERT INTO habit_groups (user_id, slug, name, is_default, '
-                'is_selected, position) VALUES (?, ?, ?, ?, ?, ?)',
-                (user_id, slug, name, is_default, is_selected, position),
-            )
-            group_id = cursor.lastrowid
-        else:
-            group_id = current['id']
-            conn.execute(
-                'UPDATE habit_groups SET name = ?, is_default = ?, is_selected = ?, '
-                'position = ?, archived = 0 WHERE id = ?',
-                (name, is_default, is_selected, position, group_id),
-            )
-
-        live_group_ids.append(group_id)
-        _save_habits(conn, user_id, group_id, path.get('checklist_items') or [])
-
-    for slug, row in existing_groups.items():
-        if row['id'] not in live_group_ids and not row['archived']:
-            conn.execute('UPDATE habit_groups SET archived = 1, is_selected = 0 '
-                         'WHERE id = ?', (row['id'],))
-            conn.execute('UPDATE habits SET archived = 1 WHERE group_id = ?',
-                         (row['id'],))
-
-    return payload
-
-
-def _save_habits(conn, user_id, group_id, items):
-    existing = {
-        row['slug']: row for row in conn.execute(
-            'SELECT * FROM habits WHERE group_id = ?', (group_id,))
-    }
-
-    live_slugs = set()
-    for position, item in enumerate(items):
-        slug = str(item.get('id') or '').strip()
-        if not slug:
-            continue
-        live_slugs.add(slug)
-
-        schedule = item.get('schedule') or {}
-        schedule_type = schedule.get('type') or 'daily'
-        if schedule_type not in SCHEDULE_TYPES:
-            schedule_type = 'daily'
-
-        values = (
-            str(item.get('name') or '').strip(),
-            item.get('type') or 'yes-no',
-            item.get('icon') or 'default',
-            int(item.get('weight') or 1),
-            json.dumps(item.get('options') or []),
-            json.dumps(item.get('subResponse') or {}),
-            schedule_type,
-            json.dumps(schedule.get('days') or []),
-            schedule.get('target_per_week'),
-            position,
-        )
-
-        if slug in existing:
-            conn.execute(
-                'UPDATE habits SET name = ?, type = ?, icon = ?, weight = ?, '
-                'options = ?, sub_response = ?, schedule_type = ?, '
-                'schedule_days = ?, target_per_week = ?, position = ?, archived = 0 '
-                'WHERE id = ?',
-                (*values, existing[slug]['id']),
-            )
-        else:
-            conn.execute(
-                'INSERT INTO habits (user_id, group_id, slug, name, type, icon, '
-                'weight, options, sub_response, schedule_type, schedule_days, '
-                'target_per_week, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                (user_id, group_id, slug, *values),
-            )
-
-    for slug, row in existing.items():
-        if slug not in live_slugs and not row['archived']:
-            conn.execute('UPDATE habits SET archived = 1 WHERE id = ?', (row['id'],))
 
 
 def backfill_completions(conn, user_id):

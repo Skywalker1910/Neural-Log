@@ -12,7 +12,6 @@ from flask import Blueprint, jsonify, request, session
 
 import locks
 from assistant import actions as action_log
-import scoring
 from scoring.units import VOLUME_KG_SQL, normalise_unit, volume_kg_sql, weight_kg_sql
 
 training = Blueprint('training', __name__)

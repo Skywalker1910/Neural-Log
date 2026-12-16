@@ -87,7 +87,7 @@ def test_a_muscle_card_pre_ticks_nothing(app_module, client):
     register(client)
     ctx = context(app_module)
 
-    card = cards._exercise_card(ctx.conn, 1, ['chest'])
+    card = cards._area_card(ctx.conn, 1, ['chest'])
 
     assert card['rows'] and all(row['selected'] is False for row in card['rows'])
 
@@ -103,7 +103,7 @@ def test_a_card_opens_in_the_unit_the_person_lifts_in(app_module, client):
     ctx.conn.commit()
 
     assert cards.preferred_unit(ctx.conn, 1) == 'lb'
-    assert cards._exercise_card(ctx.conn, 1, ['chest'])['weight_unit'] == 'lb'
+    assert cards._area_card(ctx.conn, 1, ['chest'])['weight_unit'] == 'lb'
 
 
 def test_an_unknown_routine_produces_no_card(app_module, client):
