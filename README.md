@@ -111,6 +111,7 @@ Neural-Log/
     ├── CI.md               # what runs on a PR, and what main enforces
     ├── ASSISTANT.md        # Pulse, the assistant: tools, cards, undo, and what it costs
     ├── SECURITY.md         # what had to be true before the app was public
+    ├── SECURITY_REVIEW.md  # the Dec 2026 review and pen test: findings and fixes
     ├── BACKUPS.md          # what stands behind one disk on one instance
     ├── BENCHMARKING.md     # how many people one instance holds, measured
     ├── DEPLOYMENT.md       # where it runs, what it costs, and why
