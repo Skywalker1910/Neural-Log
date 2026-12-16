@@ -5,7 +5,12 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
-## Unreleased
+## v2.1.0 - Study plans, a tidier Learning page, and planning with Pulse
+
+Pulse finishes the plan it was given. It can now plan your studying as well as
+log it, and it can set up the longer-running parts of your life: goals, tasks,
+habits, routines and the targets your days are judged against. Everything it
+saves has Undo, like everything else it does.
 
 - **Study plans with Pulse.** Pulse asks the subject, your level and whether it
   is for an exam, then a form for hours and dates. The pace follows from the

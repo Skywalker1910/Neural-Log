@@ -12,11 +12,11 @@ The scoring system follows that goal. Logged sets, study time, sleep, and comple
 
 ## What it does today
 
-- **Pulse, the agentic assistant** - logs meals, sleep, workouts and study from a sentence or a few taps, suggests recipes and saves them to your recipe book, and gives feedback from your own data. Every change lands on its page with Undo. [How it works](docs/ASSISTANT.md).
+- **Pulse, the agentic assistant** - logs meals, sleep, workouts and study from a sentence or a few taps, suggests recipes and saves them to your recipe book, builds study plans and quizzes, sets goals, tasks, habits, routines and targets, and gives feedback from your own data. Every change lands on its page with Undo. [How it works](docs/ASSISTANT.md).
 - **Daily tracking** - shared survey, personal questions, schedules, completion history, and streaks.
 - **Training** - exercise library, routines, set logging, records, and volume trends.
 - **Nutrition and lifestyle** - foods, recipes, flexible measures, meals, sleep, hydration, steps, mood, and energy.
-- **Learning and goals** - study areas, timed sessions, milestones, tasks, and linked habits.
+- **Learning and goals** - study areas, timed sessions, week-by-week study plans, milestones, tasks, and linked habits.
 - **Progression** - eight attributes, XP transactions, levels, achievements, and privacy-aware leaderboards.
 - **Analytics** - comparisons, calendar heatmaps, and honest handling of unobserved days.
 - **History** - every log, searchable by date and sortable, editable for 7 days and then locked so scores stay honest. [How it works](docs/HISTORY-AND-LOCKS.md).
