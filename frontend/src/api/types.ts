@@ -111,6 +111,21 @@ export interface BackupStatus {
  * made - something the provider's own billing, which lags and reports the whole
  * organisation, cannot do. The invoice remains the authority.
  */
+/** Per action type, how often the assistant's changes were taken back. */
+export interface AiActionsReport {
+  days: number
+  total: number
+  types: {
+    type: string
+    applied: number
+    undone: number
+    corrected: number
+    corrected_by_hand: number
+    people: number
+    revision_rate: number
+  }[]
+}
+
 export interface AiUsageReport {
   days: number
   estimated: boolean
@@ -399,6 +414,8 @@ export interface LoggedSet {
 
 export interface Workout {
   id: number
+  /** Entered or last changed through the assistant. */
+  via_assistant?: boolean
   date: string
   name: string | null
   notes: string | null
@@ -526,6 +543,7 @@ export interface FoodEntry {
   /** The food's display unit, joined through from `foods`. */
   unit?: 'g' | 'ml'
   id: number
+  via_assistant?: boolean
   food_id: number
   name: string
   category: FoodCategory
@@ -740,6 +758,7 @@ export interface LearningTopic {
 
 export interface LearningSession {
   id: number
+  via_assistant?: boolean
   date: string
   topic_id: number | null
   /**

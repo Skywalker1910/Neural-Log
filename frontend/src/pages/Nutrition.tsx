@@ -31,6 +31,7 @@ import { isLocked } from '../lib/lock'
 import { LockBadge } from '../components/ui/LockBadge'
 import { SeeAllLink } from '../components/ui/SeeAllLink'
 import { spring } from '../lib/motion'
+import { ViaAssistant } from '../components/assistant/ViaAssistant'
 
 const MEALS: Meal[] = ['breakfast', 'lunch', 'dinner', 'snack']
 
@@ -183,10 +184,14 @@ function MealSection({
               key={entry.id}
               layout
               transition={spring.snappy}
+              data-entity={`food_entries:${entry.id}`}
               className="flex items-center gap-3 rounded-md border border-line bg-surface-base px-3 py-2"
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-label text-ink">{entry.name}</span>
+                <span className="flex items-center gap-1.5 text-label text-ink">
+                  <span className="truncate">{entry.name}</span>
+                  {entry.via_assistant && <ViaAssistant />}
+                </span>
                 <span className="block truncate text-meta text-ink-subtle">
                   {amountLabel(Math.round(entry.grams), entry)} · P {Math.round(entry.macros.protein_g)}g
                   {' · '}C {Math.round(entry.macros.carbs_g)}g

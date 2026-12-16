@@ -6,6 +6,7 @@ import { AssistantLauncher } from '../assistant/AssistantPanel'
 import { LevelUpCelebration } from '../gamification/LevelUpCelebration'
 import { pageTransition, reducedVariants } from '../../lib/motion'
 import { usePrefersReducedMotion } from '../../lib/usePrefersReducedMotion'
+import { useEntityHighlight } from '../../lib/useEntityHighlight'
 import { BottomNav } from './BottomNav'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
@@ -15,6 +16,7 @@ export function AppShell() {
   // toggle at the bottom of the rail expands it for the rest of the visit.
   const [collapsed, setCollapsed] = useState(true)
   const location = useLocation()
+  useEntityHighlight()
   const reduced = usePrefersReducedMotion()
 
   return (

@@ -14,6 +14,7 @@ import {
   RefreshCw,
   ShieldCheck,
   ShieldOff,
+  Sparkles,
   Ticket,
   Trash2,
   UserCheck,
@@ -25,6 +26,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../api/client'
 import {
   queryKeys,
+  useAdminAiActions,
   useAdminAiUsage,
   useAdminInviteCodes,
   useAdminOverview,
@@ -451,6 +453,55 @@ function AssistantSpend() {
   )
 }
 
+/**
+ * Where the assistant's changes get taken back.
+ *
+ * Every change it applies is logged with the rows it touched (see
+ * assistant/actions.py). One that is undone, or edited afterwards by hand or by
+ * asking, counts as revised. A type that is revised often is one where the
+ * assistant guesses wrong - the list to improve from, highest first.
+ */
+function AssistantActions() {
+  const query = useAdminAiActions(30)
+  const data = query.data
+  if (!data || data.total === 0) return null
+
+  const ranked = [...data.types].sort((a, b) => b.revision_rate - a.revision_rate)
+  const label = (type: string) => type.replace(/_/g, ' ')
+
+  return (
+    <Card
+      title="Assistant changes"
+      subtitle={`${data.total.toLocaleString()} applied in the last 30 days`}
+      icon={Sparkles}
+      accent="brand"
+    >
+      <DataTable
+        caption="Assistant changes by type"
+        rowKey={(row) => row.type}
+        rows={ranked}
+        columns={[
+          { key: 'type', header: 'Change', render: (row) => <span className="capitalize">{label(row.type)}</span> },
+          { key: 'applied', header: 'Applied', align: 'right', render: (row) => row.applied },
+          { key: 'undone', header: 'Undone', align: 'right', render: (row) => row.undone },
+          { key: 'corrected', header: 'Corrected', align: 'right', hideBelow: 'sm',
+            render: (row) => `${row.corrected}${row.corrected_by_hand ? ` (${row.corrected_by_hand} by hand)` : ''}` },
+          { key: 'rate', header: 'Revised', align: 'right',
+            render: (row) => (
+              <span className={row.revision_rate >= 0.25 ? 'text-warning' : undefined}>
+                {Math.round(row.revision_rate * 100)}%
+              </span>
+            ) },
+        ]}
+      />
+      <p className="mt-3 text-meta text-ink-subtle">
+        Revised means undone, or changed afterwards on its page or by asking. Not every
+        revision is a mistake, but the types at the top are the ones to look at first.
+      </p>
+    </Card>
+  )
+}
+
 function InviteCodeManagement() {
   const codes = useAdminInviteCodes()
   const queryClient = useQueryClient()
@@ -695,6 +746,7 @@ export function Admin() {
               <Reveal><InviteCodeManagement /></Reveal>
 
               <Reveal><AssistantSpend /></Reveal>
+              <Reveal><AssistantActions /></Reveal>
 
               <Reveal><UserManagement /></Reveal>
             </RevealGroup>

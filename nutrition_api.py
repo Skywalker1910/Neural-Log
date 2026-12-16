@@ -12,6 +12,7 @@ from datetime import date as _date
 from flask import Blueprint, jsonify, request, session
 
 import locks
+from assistant import actions as action_log
 import scoring
 from scoring import nutrition as nut
 from scoring.units import normalise_unit
@@ -464,6 +465,10 @@ def nutrition_day(date):
     conn = _get_db()
 
     entries = _entries_for(conn, user_id, date)
+    # Marks rows entered through the assistant, so a page can say so.
+    via = action_log.assistant_ids(conn, user_id, 'food_entries', [entry['id'] for entry in entries])
+    for entry in entries:
+        entry['via_assistant'] = entry['id'] in via
     totals = nut.total_macros([
         {**entry, 'grams': entry['grams']} for entry in entries
     ])
@@ -539,6 +544,8 @@ def entry_detail(entry_id):
         conn.close()
         return locked
 
+    # A change to a row the assistant wrote counts as a correction of it.
+    action_log.note_change(conn, user_id, 'food_entries', entry_id)
     if request.method == 'DELETE':
         conn.execute('DELETE FROM food_entries WHERE id = ?', (entry_id,))
     else:
@@ -599,6 +606,10 @@ def sleep():
                 'error': 'duration_minutes, or a bedtime and wake_time, are required',
             }), 400
 
+        existing = conn.execute('SELECT id FROM sleep_entries WHERE user_id = ? AND date = ?',
+                                (user_id, day)).fetchone()
+        if existing:
+            action_log.note_change(conn, user_id, 'sleep_entries', existing['id'])
         conn.execute(
             'INSERT INTO sleep_entries (user_id, date, bedtime, wake_time, '
             'duration_minutes, quality, notes) VALUES (?, ?, ?, ?, ?, ?, ?) '
@@ -644,6 +655,10 @@ def lifestyle_day(date):
         ).fetchone()
         merged = {f: (data[f] if f in data else (current[f] if current else None))
                   for f in fields}
+        # Only the fields the assistant writes count as correcting it; adding a
+        # journal line to the same day is not.
+        if current and any(merged[f] != current[f] for f in ('water_ml', 'steps', 'mood')):
+            action_log.note_change(conn, user_id, 'lifestyle_days', current['id'])
 
         conn.execute(
             'INSERT INTO lifestyle_days (user_id, date, water_ml, steps, '

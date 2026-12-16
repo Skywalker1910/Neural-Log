@@ -12,21 +12,84 @@ shaped it more than the conversation did.
 
 ## The one rule
 
-**The assistant cannot write to the app.**
+**Nothing the assistant does is invisible, and nothing it does is final.**
 
-Its write tools do not write. They validate what was said, turn it into a
-normalised action, and queue it. You see a card, you fix any number it got
-wrong, you press Save. Only then does anything reach the database.
+It started out unable to write at all: every change waited on a card for you to
+press Save. That was the right first version and the wrong long-term one. A
+check-in became a stack of confirmations, and the Save button trained people to
+tap without reading, which is the opposite of what it was for.
 
-This is not caution for its own sake. Logging a meal is not like opening a page:
-`recompute_after_change` runs, attribute scores move, XP is awarded, a streak
-extends, the leaderboard reorders. A misheard "eighty grams" that becomes eight
-hundred is not a wrong row you notice — it is a bend in the trend the whole app
-exists to show you, and the resulting chart looks completely normal.
+So it now applies what it hears, and the safety moved from *before* the change
+to *around* it:
 
-So the model is also *told* it cannot save, in as many words, because a model
-that thinks its tool call already wrote will say "logged your breakfast", you
-will believe it, and you will never press Save.
+- **You are shown where it landed.** One change in free chat takes the page
+  behind the panel there, with the new rows flashing once. Several at once, or
+  anything during a check-in, get an **Open** link instead, so the page does not
+  jump on every answer.
+- **Every change has Undo.** Created rows are deleted, overwritten ones are put
+  back exactly as they were. Undo is refused once you have edited the row since,
+  because it would silently throw your edit away, and on a day that has locked.
+- **Corrections are a sentence.** "Make the oats 60 g", "that was lunch",
+  "remove the eggs" go through edit and delete tools on the same rows.
+- **Deleting still waits for a tap.** A wrong edit is visible on the page you
+  are taken to. A wrong delete leaves nothing there to see, so `propose_delete`
+  is the one change held on a card with a **Delete** button.
+
+Applying is not taken lightly: `recompute_after_change` runs, attribute scores
+move, XP is awarded, a streak extends. That is exactly why every change is
+logged with the rows it touched, below, and why the model is still told in as
+many words not to claim something is saved before its turn ends: the turn can
+still fail, and "logged it" followed by an error is worse than either.
+
+## What it changed: the action log
+
+`ai_actions` (migration 027) has one row per applied change, and
+`ai_action_entities` links it to every row it created or overwrote. The applier
+describes what it did as an *effect*, `{"created": {table: [ids]}, "before":
+{table: [rows]}}`, and that one shape is enough for all three uses
+(`assistant/actions.py`):
+
+- **Undo** deletes what was created and restores what was overwritten, in
+  parent-before-child order so a deleted workout comes back with its sets.
+  `POST /api/assistant/actions/<id>/undo`.
+- **Corrections.** An edit or delete of a linked row counts against the action
+  that wrote it: from the Nutrition, Lifestyle, Learning, Training and Goals
+  endpoints as `manual`, and from the assistant's own edit and delete tools as
+  `assistant`. Lifestyle only counts a change to water, steps or mood, the
+  fields the assistant writes.
+- **The measure.** Admin shows, per action type, how many were applied, undone
+  and corrected (`GET /api/admin/ai-actions`). A type that is revised often is
+  where the assistant guesses wrong, and is the list to improve from. Not every
+  revision is a mistake, so it is a ranking, not an error rate.
+
+Rows written through the assistant carry `via_assistant` in the Nutrition,
+Learning and Training lists, and show a small sparkle. Pages mark rows with
+`data-entity="table:id"`, which is how the `?highlight=` link finds them.
+
+A check-in has no effect recorded and cannot be undone from the chat: it goes
+through `record_checklist_day`, which awards XP and writes the audit trail, and
+unwinding that by hand is a worse bug than asking you to change it on Today.
+
+## Cards the model chooses
+
+Some questions are better answered by tapping. "What was breakfast?" has four
+likely answers, all in your history; "how many hours a week?" is a slider.
+`present_card` lets the model show one instead of typing the question, and the
+turn ends there, the same as a typed question would. The answer comes back as
+an ordinary message, so a card is a faster way to say something and never a
+second way to save.
+
+The model supplies only content. The kinds are a closed list the panel draws:
+
+| Kind | Draws | Sends |
+|---|---|---|
+| `choice` | Option tiles, with an optional detail line | The tapped option, at once |
+| `multi_choice` | Toggle tiles and a Send button | The picks, comma-separated |
+| `form` | Fields: text, number, time, date, 1-5 rating, slider | `Label: value; Label: value` |
+
+Any choice card can add a "Something else" box (`allow_other`). The older
+check-in cards, picked by keyword in `assistant/cards.py`, still appear when the
+model does not choose one.
 
 ## How a turn works
 
@@ -34,13 +97,13 @@ will believe it, and you will never press Save.
 you                 "bowl of oats and a banana, slept 11:30 to 6:45"
   -> get_day         what is already recorded today
   -> search_foods    find oats, and what a serving of it weighs
-  -> propose_meal    queued, not written
-  -> propose_sleep   queued, not written
-  <- "Ready to save: 80 g of oats and a banana... I took a bowl as 80 g."
-  -> [ Save ]        now it is written
+  -> propose_meal    prepared
+  -> propose_sleep   prepared
+  <- "Adding 80 g of oats and a banana... I took a bowl as 80 g."
+  -> applied         both written, Nutrition opens with the rows flashing
 ```
 
-Four requests to the provider, one card, one tap.
+Four requests to the provider, no taps, and Undo beside each change.
 
 ### The panel, and what it remembers
 
@@ -59,11 +122,12 @@ already logged is not asked about. If you recorded your training this morning,
 the assistant asks about food and sleep instead — because being asked to repeat
 yourself is the fastest way to make a tool like this not worth opening.
 
-### Seven tools, not sixty
+### Nineteen tools, not sixty
 
-The app has sixty-odd endpoints. The assistant has seven tools. A model given
-sixty chooses worse than one given seven, and most of those endpoints are read
-paths that collapse into a single "what happened on this day" call.
+The app has sixty-odd endpoints. The assistant has nineteen tools. A model given
+sixty chooses worse than one given a short list of jobs, and most of those
+endpoints are read paths that collapse into a single "what happened on this
+day" call.
 
 | Tool | Reads or proposes |
 |---|---|
@@ -81,6 +145,11 @@ paths that collapse into a single "what happened on this day" call.
 | `get_open_work` | active goals and outstanding tasks |
 | `propose_tasks_done` | queues tasks as finished |
 | `propose_goal_progress` | queues a new total on a measured goal |
+| `get_recent_actions` | what the assistant itself changed lately, with row ids |
+| `propose_edit_food_entry` | corrects one logged food's amount, meal or food |
+| `propose_edit_study_session` | corrects one session's length or topic |
+| `propose_delete` | removes a food, workout, study session or night; waits for a tap |
+| `present_card` | shows a card to tap instead of a typed question |
 
 They talk to the database directly rather than to the app's own HTTP endpoints.
 Self-calling would mean carrying a session cookie and working around the CSRF

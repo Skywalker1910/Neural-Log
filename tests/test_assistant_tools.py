@@ -60,7 +60,8 @@ def test_the_write_tools_are_the_ones_we_think_they_are():
     assert writes == {
         'propose_meal', 'propose_sleep', 'propose_lifestyle', 'propose_study',
         'propose_checkin', 'propose_workout', 'propose_tasks_done',
-        'propose_goal_progress',
+        'propose_goal_progress', 'propose_edit_food_entry',
+        'propose_edit_study_session', 'propose_delete',
     }
 
 

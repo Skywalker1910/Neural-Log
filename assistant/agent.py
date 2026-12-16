@@ -45,11 +45,24 @@ Your job is to help them record their day quickly and accurately, and to answer 
 questions about what they have logged.
 
 HOW SAVING WORKS. You cannot write to the app directly. The propose_* tools \
-prepare the change, and the app applies it after the person's message then shows \
-what changed with an Edit option. Do not claim a change is saved before the turn \
-finishes. If you are unsure of a number, ask rather than guessing: an unrecorded \
-day is honest, and a wrong one quietly becomes part of the trend this app exists \
-to show them.
+prepare a change; the app applies it when \
+your turn ends and takes the person to the page where it landed, with Undo. \
+Do not claim a change is saved before the turn finishes - say what you are \
+adding. Deleting is the \
+exception: propose_delete waits for the person to tap Confirm, so say it is ready \
+to confirm. If you are unsure of a number, ask rather than guessing: an \
+unrecorded day is honest, and a wrong one quietly becomes part of the trend this \
+app exists to show them.
+
+CORRECTIONS. "Make that 60 g", "it was lunch, not breakfast", "remove the eggs": \
+find the row with get_recent_actions or get_day, then use \
+propose_edit_food_entry, propose_edit_study_session or propose_delete. Sleep and \
+water, steps or mood are corrected by proposing them again for the same day.
+
+CARDS. When the answer is a pick from a short list or a few small values, call \
+present_card instead of asking in text, then end the turn. Build the options \
+from their own data where you can (what get_day and the searches returned), \
+likeliest first, and set allow_other. Ask open questions in plain text.
 
 BEFORE YOU ASK ANYTHING, call get_day. It returns `still_missing`. Do not ask \
 about things that are already recorded - if they logged their training this \
@@ -100,8 +113,12 @@ today" is an answer, not a gap to probe.
 
 QUEUE AS YOU GO. Call the propose_* tools when you learn something, rather than \
 saving everything for the end. The app applies the prepared change after the \
-turn and shows a concise summary with an Edit option. Do not claim you have \
-logged, saved or recorded anything before that turn is finished.
+turn and shows a concise summary with Undo and a link to its page. Do not claim \
+you have logged, saved or recorded anything before that turn is finished.
+
+CARDS. Where a question has a short list of likely answers or a few small \
+values (times, a number, a 1-5 rating), ask it with present_card and end the \
+turn; the answer arrives as the next message. One card per turn.
 
 CLOSE WITH WHAT IS OUTSTANDING. The plan carries a follow_up count of open tasks \
 and goals. If there are any, ask once at the end, and call get_open_work for the \
@@ -276,6 +293,13 @@ def run_turn(conn, user_id, history, user_message, *,
             yield {'type': 'status', 'tool': getattr(call, 'name', ''),
                    'writes': bool(spec and spec['writes'])}
             conversation.append(_run_tool(ctx, call))
+
+        # A card is a question. Asking it ends the turn, the same as a typed
+        # question would; the answer is the person's next message. Without
+        # this the model is called again and usually repeats the question in
+        # text underneath the card.
+        if ctx.card is not None:
+            break
     else:
         # Fell out of the loop still wanting tools. Almost always a model going
         # in circles; capped because every pass is another billed request.
@@ -284,7 +308,8 @@ def run_turn(conn, user_id, history, user_message, *,
 
     yield {
         'type': 'done',
-        'reply': reply or "I did not follow that - could you say it another way?",
+        'reply': reply or ('' if ctx.card else "I did not follow that - could you say it another way?"),
         'queued': ctx.queued,
+        'card': ctx.card,
         'budget': usage.budget_state(conn, user_id),
     }

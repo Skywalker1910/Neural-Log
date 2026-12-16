@@ -11,6 +11,7 @@ import json
 from flask import Blueprint, jsonify, request, session
 
 import locks
+from assistant import actions as action_log
 import scoring
 from scoring.units import VOLUME_KG_SQL, normalise_unit, volume_kg_sql, weight_kg_sql
 
@@ -268,6 +269,9 @@ def workouts():
         'LIMIT ?', (user_id, limit),
     ).fetchall()
     payload = [_session_payload(conn, row) for row in rows]
+    via = action_log.assistant_ids(conn, user_id, 'workout_sessions', [row['id'] for row in rows])
+    for item in payload:
+        item['via_assistant'] = item.get('id') in via
     conn.close()
     return jsonify({'workouts': payload})
 
@@ -296,6 +300,8 @@ def workout_detail(workout_id):
         conn.close()
         return locked
 
+    # A change to a row the assistant wrote counts as a correction of it.
+    action_log.note_change(conn, user_id, 'workout_sessions', workout_id)
     if request.method == 'DELETE':
         conn.execute('DELETE FROM exercise_sets WHERE session_id = ?', (workout_id,))
         conn.execute('DELETE FROM workout_sessions WHERE id = ?', (workout_id,))
@@ -424,10 +430,12 @@ def training_summary():
         'ORDER BY date DESC LIMIT 20', (user_id,),
     ).fetchall()
 
+    via_recent = action_log.assistant_ids(conn, user_id, 'workout_sessions', [row['id'] for row in recent])
     payload = {
         'total_sessions': totals['sessions'],
         'total_volume': totals['volume'],
-        'recent': [_session_payload(conn, row) for row in recent],
+        'recent': [{**_session_payload(conn, row), 'via_assistant': row['id'] in via_recent}
+                   for row in recent],
         'volume_trend': [dict(row) for row in reversed(volume_by_day)],
         'by_muscle': [dict(row) for row in by_muscle],
         # weight_kg only exists to rank them; the row reports the load in

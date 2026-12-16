@@ -22,7 +22,7 @@ as that browser, and against a future version of the client with a bug in it.
 """
 import json
 
-from . import config, tools
+from . import actions as action_log, config, tools
 
 
 # --- conversations -------------------------------------------------------------
@@ -220,6 +220,22 @@ def create_proposal(conn, user_id, conversation_id, actions):
     return cursor.lastrowid
 
 
+def create_applied(conn, user_id, conversation_id, actions):
+    """A proposal for actions that apply straight away.
+
+    Its own row rather than merged into a pending one: a pending proposal now
+    only ever holds deletions waiting for their tap, and a meal mentioned while
+    one waits must not be held back with it.
+    """
+    cursor = conn.cursor()
+    cursor.execute(
+        'INSERT INTO ai_proposals (conversation_id, user_id, actions) VALUES (?, ?, ?)',
+        (conversation_id, user_id, json.dumps(actions)),
+    )
+    conn.commit()
+    return cursor.lastrowid
+
+
 def get_proposal(conn, user_id, proposal_id):
     """Scoped to the owner, so an id from somewhere else finds nothing."""
     return conn.execute(
@@ -282,14 +298,22 @@ def apply(conn, user_id, proposal_id, submitted_actions=None, recompute=None,
 
     ctx = tools.ToolContext(conn, user_id, today=today, username=username,
                             record_checklist=record_checklist)
-    applied, failed = [], None
+    applied, failed, logged = [], None, []
 
     for action in actions:
+        ctx.effect = None
         try:
-            applied.append(tools.apply_action(ctx, dict(action), recompute=recompute))
+            message = tools.apply_action(ctx, dict(action), recompute=recompute)
         except Exception as error:  # noqa: BLE001 - recorded, not swallowed
             failed = f'{action.get("type")}: {error}'
             break
+        applied.append(message)
+        # One row per action, with the rows it touched - see assistant/actions.py.
+        action_id = action_log.record(
+            conn, user_id, action, message, ctx.effect,
+            proposal_id=proposal_id, conversation_id=row['conversation_id'],
+        )
+        logged.append(action_log.describe(action_log.get(conn, user_id, action_id)))
 
     result = {'applied': applied, 'failed': failed}
     conn.execute(
@@ -298,7 +322,7 @@ def apply(conn, user_id, proposal_id, submitted_actions=None, recompute=None,
         ('applied' if failed is None else 'partial', json.dumps(result), proposal_id),
     )
     conn.commit()
-    return result
+    return {**result, 'actions': logged}
 
 
 def discard(conn, user_id, proposal_id):

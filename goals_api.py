@@ -12,6 +12,7 @@ goal are already scored; the goal itself is a lens on them.
 from datetime import date as _date, timedelta as _timedelta
 
 from flask import Blueprint, jsonify, request, session
+from assistant import actions as action_log
 
 goals_bp = Blueprint('goals', __name__)
 
@@ -252,6 +253,9 @@ def goal_detail(goal_id):
         conn.close()
         return jsonify({'error': 'not found'}), 404
 
+    if request.method in ('PUT', 'DELETE'):
+        action_log.note_change(conn, user_id, 'goals', goal_id)
+
     if request.method == 'DELETE':
         # Archived, not deleted. Milestones and tasks point here, and a goal you
         # gave up on is worth more in hindsight than a gap in the record.
@@ -430,6 +434,8 @@ def task_detail(task_id):
         conn.close()
         return jsonify({'error': 'not found'}), 404
 
+    # A change to a row the assistant wrote counts as a correction of it.
+    action_log.note_change(conn, user_id, 'tasks', task_id)
     if request.method == 'DELETE':
         conn.execute('UPDATE tasks SET archived = 1 WHERE id = ?', (task_id,))
     else:

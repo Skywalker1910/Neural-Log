@@ -50,6 +50,7 @@ import type {
   WeeklyFeed,
   CurrentUser,
   AdminOverview,
+  AiActionsReport,
   AiUsageReport,
   AdminUser,
   InviteCode,
@@ -103,6 +104,7 @@ export const queryKeys = {
   adminOverview: ['admin', 'overview'] as const,
   adminUsers: ['admin', 'users'] as const,
   adminAiUsage: (days: number) => ['admin', 'ai-usage', days] as const,
+  adminAiActions: (days: number) => ['admin', 'ai-actions', days] as const,
   adminInviteCodes: ['admin', 'invite-codes'] as const,
   assistantState: ['assistant', 'state'] as const,
   weeklyFeed: (end: string) => ['feed', 'weekly', end] as const,
@@ -156,6 +158,13 @@ export function useAdminAiUsage(days = 30) {
   return useQuery({
     queryKey: queryKeys.adminAiUsage(days),
     queryFn: () => api.get<AiUsageReport>(`/api/admin/ai-usage?days=${days}`),
+  })
+}
+
+export function useAdminAiActions(days = 30) {
+  return useQuery({
+    queryKey: queryKeys.adminAiActions(days),
+    queryFn: () => api.get<AiActionsReport>(`/api/admin/ai-actions?days=${days}`),
   })
 }
 

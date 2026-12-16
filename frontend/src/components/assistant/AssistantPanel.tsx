@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from 'react-router'
 import {
-  ArrowUp, BedDouble, CalendarCheck, CheckCircle2, Dumbbell, GraduationCap, Loader2, Pencil,
-  Sparkles, SquarePen, UtensilsCrossed, X, type LucideIcon,
+  ArrowUp, ArrowUpRight, BedDouble, CalendarCheck, CheckCircle2, Dumbbell, GraduationCap, Loader2, Pencil,
+  Sparkles, SquarePen, Undo2, UtensilsCrossed, X, type LucideIcon,
 } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 
 import { api } from '../../api/client'
 import { onOpenAssistant, type OpenAssistantRequest } from '../../lib/assistantBus'
 import {
-  streamChat, type AssistantInputCard, type AssistantState, type ProposedAction,
+  streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type ProposedAction,
   type WorkoutSubmission,
 } from '../../api/assistant'
 import { useAssistantState } from '../../api/queries'
@@ -55,6 +56,25 @@ const TOOL_LABELS: Record<string, string> = {
   propose_checkin: 'writing up your check-in',
   search_exercises: 'looking up exercises',
   propose_workout: 'writing up the session',
+  get_open_work: 'checking your tasks and goals',
+  propose_tasks_done: 'ticking off tasks',
+  propose_goal_progress: 'updating the goal',
+  get_recent_actions: 'finding what I changed',
+  propose_edit_food_entry: 'correcting the entry',
+  propose_edit_study_session: 'correcting the session',
+  propose_delete: 'preparing the deletion',
+  present_card: 'making you a card',
+}
+
+/**
+ * Whether a save should move the page behind the panel.
+ *
+ * Yes for one change in free chat: you asked for one thing, and seeing it land
+ * is the confirmation. No in a check-in or for several changes at once, where
+ * the page jumping on every answer would be noise; those get Open links.
+ */
+function shouldFollow(kind: string, actions: AppliedAction[]) {
+  return kind !== 'today' && actions.length === 1 && Boolean(actions[0].target)
 }
 
 /** What opens a guided check-in. The person pressed a button that means this,
@@ -97,6 +117,7 @@ export function AssistantPanel({
   request: OpenAssistantRequest
 }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
   const [status, setStatus] = useState<string | null>(null)
@@ -104,7 +125,8 @@ export function AssistantPanel({
   const [error, setError] = useState<string | null>(null)
   const [proposal, setProposal] = useState<{ id: number; actions: ProposedAction[] } | null>(null)
   const [inputCard, setInputCard] = useState<AssistantInputCard | null>(null)
-  const [applied, setApplied] = useState<{ actions: ProposedAction[]; result: string[]; failed: string | null } | null>(null)
+  const [applied, setApplied] = useState<{ actions: AppliedAction[]; failed: string | null } | null>(null)
+  const [undoing, setUndoing] = useState<number | null>(null)
   const [savingProposal, setSavingProposal] = useState(false)
 
   const [historyLoaded, setHistoryLoaded] = useState(false)
@@ -229,15 +251,18 @@ export function AssistantPanel({
         if (event.type === 'status') {
           setStatus(TOOL_LABELS[event.tool ?? ''] ?? 'working')
         } else if (event.type === 'done') {
-          if (autoApply && event.queued.length > 0) continue
+          if (autoApply && event.queued.length > 0 && !event.reply) continue
+          // A card can be the whole reply; it is drawn below, not as a bubble.
+          if (!event.reply.trim()) continue
           setTurns((current) => [...current, { role: 'assistant', text: event.reply }])
         } else if (event.type === 'proposal') {
           setProposal({ id: event.id, actions: event.actions })
         } else if (event.type === 'input_card') {
           setInputCard(event.card)
         } else if (event.type === 'applied') {
-          setApplied({ actions: event.actions, result: event.applied, failed: event.failed })
+          setApplied({ actions: event.actions, failed: event.failed })
           void queryClient.invalidateQueries()
+          if (shouldFollow(request.kind, event.actions)) navigate(event.actions[0].target!.path)
         } else if (event.type === 'error') {
           setError(event.message)
         }
@@ -256,7 +281,7 @@ export function AssistantPanel({
     setError(null)
     try {
       const path = `/api/assistant/proposals/${proposal.id}/${accept ? 'apply' : 'discard'}`
-      const result = await api.post<{ success: boolean; failed?: string | null }>(
+      const result = await api.post<{ success: boolean; failed?: string | null; actions?: AppliedAction[] }>(
         path,
         accept ? { actions } : {},
       )
@@ -269,12 +294,36 @@ export function AssistantPanel({
         // everything cached is now potentially stale. Broad on purpose: this
         // happens once per conversation, not per keystroke.
         await queryClient.invalidateQueries()
-        setTurns((current) => [...current, { role: 'assistant', text: 'Saved.' }])
+        if (result.actions?.length) {
+          setApplied({ actions: result.actions, failed: result.failed ?? null })
+          if (shouldFollow(request.kind, result.actions)) navigate(result.actions[0].target!.path)
+        } else {
+          setTurns((current) => [...current, { role: 'assistant', text: 'Done.' }])
+        }
       }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save that.')
     } finally {
       setSavingProposal(false)
+    }
+  }
+
+  async function undo(action: AppliedAction) {
+    setUndoing(action.id)
+    setError(null)
+    try {
+      const result = await api.post<{ success: boolean; action: AppliedAction }>(
+        `/api/assistant/actions/${action.id}/undo`, {},
+      )
+      setApplied((current) => current && {
+        ...current,
+        actions: current.actions.map((item) => (item.id === action.id ? result.action : item)),
+      })
+      await queryClient.invalidateQueries()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not undo that.')
+    } finally {
+      setUndoing(null)
     }
   }
 
@@ -397,20 +446,47 @@ export function AssistantPanel({
           )}
 
           {applied && (
-            <section className="ml-9 max-w-[88%] rounded-md border border-success/35 bg-success/10 p-3">
+            <section aria-label="Changes made" className="assistant-applied ml-9 max-w-[88%] rounded-md border border-success/35 bg-success/10 p-3">
               <div className="flex items-center justify-between gap-3">
                 <span className="flex items-center gap-2 text-label font-semibold text-ink">
-                  <CheckCircle2 size={16} className="text-success" aria-hidden /> Changes added
+                  <CheckCircle2 size={16} className="text-success" aria-hidden />
+                  {applied.actions.every((action) => action.status === 'undone') ? 'Undone' : 'Done'}
                 </span>
-                <Button size="sm" variant="secondary" icon={Pencil} onClick={() => {
-                  setInput(`I need to correct: ${applied.actions.map((action) => action.summary).join('; ')}`)
+                <Button size="sm" variant="ghost" icon={Pencil} onClick={() => {
+                  setInput('Change ')
                   inputRef.current?.focus()
                 }}>
-                  Edit
+                  Correct
                 </Button>
               </div>
-              <ul className="mt-2 space-y-1 text-meta text-ink-muted">
-                {applied.actions.map((action, index) => <li key={index}>{action.summary}</li>)}
+              <ul className="mt-2 space-y-2">
+                {applied.actions.map((action) => (
+                  <li key={action.id} className="flex items-start gap-2">
+                    <span className={cn('min-w-0 flex-1 text-meta', action.status === 'undone' ? 'text-ink-subtle line-through' : 'text-ink-muted')}>
+                      {action.summary}
+                    </span>
+                    {action.target && action.status === 'applied' && (
+                      <Link
+                        to={action.target.path}
+                        onClick={() => { if (window.matchMedia('(max-width: 639px)').matches) onClose() }}
+                        className="inline-flex shrink-0 items-center gap-0.5 text-caption font-medium text-brand-hover hover:underline"
+                      >
+                        {action.target.label} <ArrowUpRight size={12} aria-hidden />
+                      </Link>
+                    )}
+                    {action.undoable && (
+                      <button
+                        type="button"
+                        onClick={() => void undo(action)}
+                        disabled={undoing !== null}
+                        className="inline-flex shrink-0 items-center gap-1 text-caption font-medium text-ink-subtle hover:text-ink disabled:opacity-50"
+                      >
+                        {undoing === action.id ? <Loader2 size={12} className="animate-spin" aria-hidden /> : <Undo2 size={12} aria-hidden />}
+                        Undo
+                      </button>
+                    )}
+                  </li>
+                ))}
               </ul>
               {applied.failed && <p className="mt-2 text-meta text-danger">Partly added: {applied.failed}</p>}
             </section>

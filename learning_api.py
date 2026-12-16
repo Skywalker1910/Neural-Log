@@ -9,6 +9,7 @@ from datetime import date as _date, timedelta as _timedelta
 from flask import Blueprint, jsonify, request, session
 
 import locks
+from assistant import actions as action_log
 from scoring import producers
 from scoring.config import DEFAULT_CONFIG
 
@@ -283,8 +284,9 @@ def sessions():
         ''',
         (user_id, limit),
     ).fetchall()
+    via = action_log.assistant_ids(conn, user_id, 'learning_sessions', [row['id'] for row in rows])
     conn.close()
-    return jsonify({'sessions': [dict(row) for row in rows]})
+    return jsonify({'sessions': [{**dict(row), 'via_assistant': row['id'] in via} for row in rows]})
 
 
 @learning_bp.route('/api/learning/sessions/<int:session_id>', methods=['PUT', 'DELETE'])
@@ -303,6 +305,8 @@ def session_detail(session_id):
         conn.close()
         return locked
 
+    # A change to a row the assistant wrote counts as a correction of it.
+    action_log.note_change(conn, user_id, 'learning_sessions', session_id)
     if request.method == 'DELETE':
         conn.execute('DELETE FROM learning_sessions WHERE id = ?', (session_id,))
     else:
@@ -427,9 +431,10 @@ def learning_summary():
         entry = computed.get(today.isoformat(), {}).get('Focus')
         depth_ratio = round(entry[0] * 100) if entry else None
 
+    via = action_log.assistant_ids(conn, user_id, 'learning_sessions', [row['id'] for row in recent])
     conn.close()
     return jsonify({
-        'recent': [dict(row) for row in recent],
+        'recent': [{**dict(row), 'via_assistant': row['id'] in via} for row in recent],
         'by_day': [dict(row) for row in by_day],
         'by_topic': [dict(row) for row in by_topic],
         'totals': {
