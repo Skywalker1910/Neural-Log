@@ -90,9 +90,9 @@ page.on('pageerror', error => errors.push(error.message))
 
 try {
   await page.goto(baseURL + '/settings')
-  await page.getByRole('button', { name: 'Open the assistant' }).click()
-  const panel = page.getByRole('dialog', { name: 'Assistant' })
-  await panel.getByRole('textbox', { name: 'Message the assistant' }).fill('log breakfast')
+  await page.getByRole('button', { name: 'Open Pulse' }).click()
+  const panel = page.getByRole('dialog', { name: 'Pulse' })
+  await panel.getByRole('textbox', { name: 'Message Pulse' }).fill('log breakfast')
   await panel.getByRole('button', { name: 'Send', exact: true }).click()
 
   // 1. The model's card: options from history, tap sends at once.
@@ -112,7 +112,7 @@ try {
   const row = page.locator('[data-entity="food_entries:41"]')
   await row.waitFor()
   await page.waitForFunction(() => document.querySelector('[data-entity="food_entries:41"]')?.classList.contains('entity-flash'))
-  assert.equal(await row.getByText('Added by the assistant').count(), 1)
+  assert.equal(await row.getByText('Added by Pulse').count(), 1)
   await page.screenshot({ path: `${artifacts}/applied.png` })
 
   await changes.getByRole('button', { name: 'Undo' }).click()
@@ -121,14 +121,14 @@ try {
   assert.equal(await changes.getByRole('button', { name: 'Undo' }).count(), 0)
 
   // 3. A deletion waits for a tap.
-  await panel.getByRole('textbox', { name: 'Message the assistant' }).fill('remove the oats')
+  await panel.getByRole('textbox', { name: 'Message Pulse' }).fill('remove the oats')
   await panel.getByRole('button', { name: 'Send', exact: true }).click()
   await panel.getByText('Confirm to delete').waitFor()
   assert.ok(await panel.getByRole('button', { name: 'Delete', exact: true }).isVisible())
   await panel.getByRole('button', { name: 'Keep it' }).click()
 
   // 4. A form card: slider and rating compose one message.
-  await panel.getByRole('textbox', { name: 'Message the assistant' }).fill('plan my study')
+  await panel.getByRole('textbox', { name: 'Message Pulse' }).fill('plan my study')
   await panel.getByRole('button', { name: 'Send', exact: true }).click()
   const form = panel.getByRole('region', { name: 'Plan details' })
   await form.waitFor()

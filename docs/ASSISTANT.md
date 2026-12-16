@@ -1,4 +1,8 @@
-# The assistant
+# Pulse, the assistant
+
+Pulse is the assistant inside Neural Log. It logs what you tell it, asks with
+cards instead of questions, suggests recipes, and gives feedback from your own
+data. The rest of this document calls it "the assistant" where the code does.
 
 Logging a day by typing is fast if you already know where everything lives. It
 is slow if you have to remember that sleep is under Lifestyle, open the right

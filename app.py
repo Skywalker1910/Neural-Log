@@ -1192,6 +1192,23 @@ def spa_assets(filename):
     return send_from_directory(FRONTEND_DIST / 'assets', filename)
 
 
+#: Files Vite copies from frontend/public to the root of the build. Named one by
+#: one rather than serving the whole folder, so the SPA's own routes stay the
+#: only other thing at the top level.
+ROOT_FILES = ('favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'logo-192.png', 'logo-512.png')
+
+
+@app.route('/<any(' + ', '.join(f'"{name}"' for name in ROOT_FILES) + '):filename>')
+def spa_root_file(filename):
+    """The tab icon and app icons. No auth, the same as /assets."""
+    if not (FRONTEND_DIST / filename).exists():
+        abort(404)
+    response = send_from_directory(FRONTEND_DIST, filename)
+    response.cache_control.max_age = 86400
+    response.cache_control.public = True
+    return response
+
+
 def serve_spa_shell():
     if not (FRONTEND_DIST / 'index.html').exists():
         return SPA_NOT_BUILT_HTML, 200

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import {
-  ArrowUp, ArrowUpRight, BedDouble, CalendarCheck, CheckCircle2, Dumbbell, GraduationCap, Loader2, Pencil,
+  ArrowUp, ArrowUpRight, BedDouble, CalendarCheck, CheckCircle2, ChefHat, Dumbbell, GraduationCap, Loader2, Pencil,
   Sparkles, SquarePen, Undo2, UtensilsCrossed, X, type LucideIcon,
 } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
@@ -98,6 +98,7 @@ const STARTERS: { icon: LucideIcon; accent: Accent; label: string; text: string 
   { icon: BedDouble, accent: 'recovery', label: 'Log last night’s sleep', text: 'I want to log last night’s sleep.' },
   { icon: Dumbbell, accent: 'fitness', label: 'Log a workout', text: 'I want to log a workout.' },
   { icon: GraduationCap, accent: 'learning', label: 'Log a study session', text: 'I want to log a study session.' },
+  { icon: ChefHat, accent: 'lifestyle', label: 'Suggest a recipe', text: 'Suggest a recipe for me.' },
   { icon: CalendarCheck, accent: 'discipline', label: 'What have I logged today?', text: 'What have I logged today?' },
 ]
 
@@ -339,7 +340,7 @@ export function AssistantPanel({
       exit={{ x: '100%' }}
       transition={{ type: 'spring', stiffness: 380, damping: 38 }}
       role="dialog"
-      aria-label="Assistant"
+      aria-label="Pulse"
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !(event.target as HTMLElement).closest('[role="listbox"]')) onClose()
       }}
@@ -351,16 +352,16 @@ export function AssistantPanel({
       <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3">
         <AssistantMark />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-label font-semibold text-ink">{checkIn ? 'Daily check-in' : 'Assistant'}</p>
+          <p className="truncate text-label font-semibold text-ink">{checkIn ? 'Daily check-in' : 'Pulse'}</p>
           <p className="truncate text-caption text-ink-subtle">
-            {checkIn ? `For ${weekdayMonthDay(subjectDate)}` : 'Meals, sleep, training and study, in your words'}
+            {checkIn ? `For ${weekdayMonthDay(subjectDate)}` : 'Logs, ideas and feedback for your day'}
           </p>
         </div>
         {turns.length > 0 && (
           <Button variant="ghost" size="sm" icon={SquarePen} onClick={() => void newChat()}
                   disabled={busy} aria-label="New chat" title="New chat" />
         )}
-        <Button variant="ghost" size="sm" icon={X} onClick={onClose} aria-label="Close assistant" title="Close" />
+        <Button variant="ghost" size="sm" icon={X} onClick={onClose} aria-label="Close Pulse" title="Close" />
       </header>
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5" aria-live="polite">
@@ -369,7 +370,7 @@ export function AssistantPanel({
             <AssistantMark size="lg" />
             <h2 className="mt-4 text-section font-semibold text-ink">How was your day?</h2>
             <p className="mt-1.5 max-w-[300px] text-meta leading-relaxed text-ink-muted">
-              Tell me in your own words. I&rsquo;ll write it up and show you what was added.
+              I&rsquo;m Pulse. Tell me what you did and I&rsquo;ll log it, or ask me for ideas and feedback.
             </p>
             <div className="mt-6 grid w-full gap-2 text-left">
               {STARTERS.map((starter) => (
@@ -518,7 +519,7 @@ export function AssistantPanel({
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={composerKey}
             placeholder={checkIn ? 'Answer, or tell me anything else about today' : 'What did you have for lunch?'}
-            aria-label="Message the assistant"
+            aria-label="Message Pulse"
             maxLength={2000}
             className="max-h-36 min-w-0 flex-1 resize-none bg-transparent py-2 text-label leading-relaxed text-ink outline-none placeholder:text-ink-subtle"
           />
@@ -563,7 +564,7 @@ export function AssistantLauncher() {
         <button
           type="button"
           onClick={() => setRequest({ kind: 'general' })}
-          aria-label="Open the assistant"
+          aria-label="Open Pulse"
           title="Ask the assistant"
           className={cn(
             'assistant-launcher fixed bottom-20 right-4 z-40 flex h-12 items-center gap-2.5 rounded-full lg:bottom-6 lg:right-6',
@@ -574,7 +575,7 @@ export function AssistantLauncher() {
           <span className="assistant-mark flex size-9 items-center justify-center rounded-full text-white">
             <Sparkles size={18} aria-hidden />
           </span>
-          <span className="hidden text-label font-medium text-ink lg:inline">Ask Neural Log</span>
+          <span className="hidden text-label font-medium text-ink lg:inline">Ask Pulse</span>
         </button>
       )}
 

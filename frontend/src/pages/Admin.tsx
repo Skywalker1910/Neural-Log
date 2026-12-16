@@ -405,7 +405,7 @@ function AssistantSpend() {
 
   return (
     <Card
-      title="Assistant spend"
+      title="Pulse spend"
       subtitle="Last 30 days, estimated from configured rates"
       icon={Bot}
       accent="brand"
@@ -471,13 +471,13 @@ function AssistantActions() {
 
   return (
     <Card
-      title="Assistant changes"
+      title="Pulse changes"
       subtitle={`${data.total.toLocaleString()} applied in the last 30 days`}
       icon={Sparkles}
       accent="brand"
     >
       <DataTable
-        caption="Assistant changes by type"
+        caption="Pulse changes by type"
         rowKey={(row) => row.type}
         rows={ranked}
         columns={[

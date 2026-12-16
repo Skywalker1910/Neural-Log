@@ -86,15 +86,15 @@ page.on('pageerror', error => errors.push(error.message))
 
 try {
   await page.goto(baseURL + '/settings')
-  await page.getByRole('button', { name: 'Open the assistant' }).click()
-  const panel = page.getByRole('dialog', { name: 'Assistant' })
+  await page.getByRole('button', { name: 'Open Pulse' }).click()
+  const panel = page.getByRole('dialog', { name: 'Pulse' })
 
   // 1. A starter sends at once; nothing is left in the composer.
   await panel.getByRole('button', { name: /Log today’s meals/ }).click()
   const card = panel.getByRole('region', { name: 'What was breakfast?' })
   await card.waitFor()
   assert.equal(sent[0], 'Help me log today’s meals.')
-  assert.equal(await panel.getByRole('textbox', { name: 'Message the assistant' }).inputValue(), '')
+  assert.equal(await panel.getByRole('textbox', { name: 'Message Pulse' }).inputValue(), '')
 
   // 2. Grouped: recent first, then their usual.
   assert.ok(await card.getByText('Recent', { exact: true }).isVisible())
@@ -115,7 +115,7 @@ try {
   assert.ok(new URL(page.url()).pathname.endsWith('/settings'))
 
   // 5. The sleep form arrives prefilled and sends its tag.
-  await panel.getByRole('textbox', { name: 'Message the assistant' }).fill('log my sleep')
+  await panel.getByRole('textbox', { name: 'Message Pulse' }).fill('log my sleep')
   // The composer's own button: the lunch card's "Send" is still on screen.
   await panel.locator('button[type="submit"]').click()
   const form = panel.getByRole('region', { name: 'How did you sleep?' })

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, m } from 'motion/react'
-import { ArrowLeft, ArrowRight, Check, Sparkles } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 
 import { ApiError } from '../api/client'
 import { useOnboarding, useSaveOnboarding } from '../api/queries'
@@ -16,6 +16,7 @@ import { SkeletonGrid } from '../components/ui/Skeleton'
 import { cn } from '../lib/cn'
 import { duration, EASE } from '../lib/motion'
 import { usePrefersReducedMotion } from '../lib/usePrefersReducedMotion'
+import logoUrl from '../assets/brand/logo.png'
 
 type Answers = Partial<OnboardingAnswers>
 
@@ -379,9 +380,7 @@ function Flow({ state }: { state: OnboardingState }) {
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col justify-center gap-6 px-4 py-10">
       <div className="flex items-center justify-between gap-4">
         <span className="flex items-center gap-2 text-label text-ink-muted">
-          <span className="flex size-7 items-center justify-center rounded-md bg-brand text-white">
-            <Sparkles size={15} aria-hidden />
-          </span>
+          <img src={logoUrl} alt="" aria-hidden className="size-7 object-contain" />
           Setting up
         </span>
         <StepDots total={state.steps.length} current={index} />

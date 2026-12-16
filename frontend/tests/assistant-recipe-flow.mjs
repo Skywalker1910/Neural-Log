@@ -74,9 +74,9 @@ page.on('pageerror', error => errors.push(error.message))
 
 try {
   await page.goto(baseURL + '/settings')
-  await page.getByRole('button', { name: 'Open the assistant' }).click()
-  const panel = page.getByRole('dialog', { name: 'Assistant' })
-  await panel.getByRole('textbox', { name: 'Message the assistant' }).fill('suggest a protein rich dinner')
+  await page.getByRole('button', { name: 'Open Pulse' }).click()
+  const panel = page.getByRole('dialog', { name: 'Pulse' })
+  await panel.getByRole('textbox', { name: 'Message Pulse' }).fill('suggest a protein rich dinner')
   await panel.locator('button[type="submit"]').click()
 
   // 1. Ideas, one per row so the details fit.

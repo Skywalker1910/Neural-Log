@@ -5,6 +5,82 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## v2.0.0 - Pulse, the agentic assistant
+
+The assistant has a name, Pulse, and a different job. Until now it wrote a
+proposal and waited for you to press Save. Pulse does the work: it makes the
+change, takes you to the page where it landed, and gives you Undo. You answer
+with taps on cards instead of typing, and it can suggest what to cook as well
+as record what you did.
+
+It is a major version because the contract changed. In v1 nothing the
+assistant heard was saved until you confirmed it. In v2 it is saved straight
+away, with Undo, and only deletions wait for a tap. Two migrations (027-028)
+apply on startup. Every v1 screen and endpoint still works.
+
+### Pulse does it, and shows you where
+
+- **Changes apply straight away.** One change in free chat moves the page
+  behind the panel to where it landed, and the new rows flash once. During a
+  check-in or a multi-step flow you get an Open link instead, so the page does
+  not jump around while you answer.
+- **Undo on every change.** New rows are removed and overwritten values put
+  back. Undo is refused once you have edited the row yourself, so it can never
+  throw your edit away, and it respects the 7-day lock.
+- **Corrections in plain words.** "Make the oats 60 g", "that was lunch".
+- **Deletions wait for one tap**, and can still be undone.
+
+### Cards instead of questions
+
+- **Meals.** "Log my meals" walks breakfast, lunch, dinner and snacks, starting
+  at the first one you have not logged. Each card shows your recent and usual
+  choices for that meal with their calories. One tap logs it and brings the
+  next meal.
+- **Workouts.** Pick a saved routine, do a recent session again with last
+  time's numbers filled in, or pick a body area and see your usual exercises
+  first. Then fill in each exercise's sets, reps and weight.
+- **Sleep.** Bedtime and wake time filled in with your usual times, and a 1-5
+  rating.
+- **Anything else** Pulse wants to ask can be a card: tap one, pick several,
+  or a small form with times, dates, numbers, a star rating or a slider.
+- Tapping a starter sends it at once, and taps whose next step is fixed are
+  answered without an AI call, so they are instant and free.
+
+### Recipes
+
+"Suggest a protein-rich meal" asks which meal, what kind of food and which
+cuisine, then offers two or three recipes with calories and protein per
+serving. Pick one to see the ingredients and the method, and add it to your
+recipe book, where it is also a dish you can log. Ingredients are matched to
+the food catalogue strictly ("rice" never becomes "rice cakes"), and one that
+matches nothing is shown as not counted rather than swapped for something
+close. Nothing in this flow logs a meal: you are about to cook.
+
+### Feedback and suggestions
+
+Ask how you are doing or what to change, about training, food, sleep, study
+or habits, and Pulse answers from your own records with a few specific points.
+
+### What Pulse changed, on record
+
+Every change Pulse makes is logged with the rows it touched (`ai_actions`,
+migration 027). Admin has a **Pulse changes** card that ranks each kind of
+change by how often it is undone or corrected afterwards, which is where to
+improve it next. Rows Pulse added carry a small sparkle on Nutrition, Learning
+and Training.
+
+### A logo
+
+Neural Log has a mark: the red N with three nodes. It is in the browser tab,
+the home-screen icon and the navigation rail.
+
+### Running it
+
+- `ai_suggestions` (migration 028) keeps suggested recipes until one is picked.
+- The recipe page and Pulse share one `create_recipe`, so a recipe saved from
+  chat is the same rows as one typed in.
+- 750 backend tests and 6 browser suites, none touching the network.
+
 ## v1.2.0 - The weekly letter
 
 v1.1.0 made logging easier. This release is about what you get back. Your

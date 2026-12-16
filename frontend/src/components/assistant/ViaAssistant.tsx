@@ -11,11 +11,11 @@ import { cn } from '../../lib/cn'
 export function ViaAssistant({ className }: { className?: string }) {
   return (
     <span
-      title="Added by the assistant"
+      title="Added by Pulse"
       className={cn('inline-flex shrink-0 items-center text-brand-hover', className)}
     >
       <Sparkles size={12} aria-hidden />
-      <span className="sr-only">Added by the assistant</span>
+      <span className="sr-only">Added by Pulse</span>
     </span>
   )
 }
