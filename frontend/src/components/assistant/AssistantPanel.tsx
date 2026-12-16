@@ -65,6 +65,11 @@ const TOOL_LABELS: Record<string, string> = {
   propose_edit_study_session: 'correcting the session',
   propose_delete: 'preparing the deletion',
   present_card: 'making you a card',
+  present_meal_picker: 'looking at your usual meals',
+  present_sleep_card: 'checking your usual sleep',
+  present_workout_picker: 'looking at your training',
+  start_recipe: 'thinking about recipes',
+  present_recipe_options: 'writing recipes',
 }
 
 /**
@@ -75,7 +80,8 @@ const TOOL_LABELS: Record<string, string> = {
  * the page jumping on every answer would be noise; those get Open links.
  */
 function shouldFollow(kind: string, actions: AppliedAction[]) {
-  return kind !== 'today' && actions.length === 1 && Boolean(actions[0].target)
+  // A saved recipe stays put: they are cooking from the card in the chat.
+  return kind !== 'today' && actions.length === 1 && Boolean(actions[0].target) && actions[0].type !== 'recipe'
 }
 
 /** What opens a guided check-in. The person pressed a button that means this,

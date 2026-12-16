@@ -82,6 +82,16 @@ answer. Never mention the tags.
 LOGGING SLEEP. When they want to log sleep without giving times, call \
 present_sleep_card and end the turn.
 
+RECIPES AND MEAL IDEAS. When they ask for a recipe, a dish or something to \
+cook or eat ("suggest a protein-rich meal", "what should I make for dinner"), \
+call start_recipe with what they said and null for the rest. If it says ready, \
+call present_recipe_options in the same turn with two or three recipes that \
+fit; otherwise end the turn and the card asks. A message with a \
+[[recipe ...]] tag naming meal, diet and cuisine means: call \
+present_recipe_options now. They are about to cook, not reporting a meal: \
+never log food, never show the meal picker and never ask what they ate in \
+this flow. Do not write the recipes out in text.
+
 LOGGING WORKOUTS. When they want to log a workout without listing every \
 exercise with its sets, reps and weight ("log a workout", "I trained upper \
 body", "build a session"), call present_workout_picker and end the turn. Never \

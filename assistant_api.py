@@ -30,7 +30,7 @@ from datetime import date as _date
 
 from flask import Blueprint, Response, jsonify, request, session, stream_with_context
 
-from assistant import actions as action_log, agent, cards, config, label, store, tools, usage
+from assistant import actions as action_log, agent, cards, config, label, recipes, store, tools, usage
 
 assistant_bp = Blueprint('assistant', __name__)
 
@@ -206,6 +206,15 @@ def _queue_structured(conn, user_id, payload, today):
     return ctx.queued
 
 
+def _answer_tap(conn, user_id, message):
+    """{'reply', 'card', 'queued'} for a tap that needs no model, else None."""
+    answer = recipes.handle(conn, user_id, message)
+    if answer:
+        return answer
+    card = cards.card_for_tag(conn, user_id, message)
+    return {'reply': '', 'card': card, 'queued': []} if card else None
+
+
 @assistant_bp.route('/api/assistant/chat', methods=['POST'])
 @_auth
 def chat():
@@ -236,13 +245,14 @@ def chat():
             store.add_message(conn, conversation_id, 'user', message)
 
             queued, reply, model_card = [], '', None
-            # A tapped workout choice names its exercises already: the rows
-            # card comes straight back, with no model turn to ask in between.
-            tag_card = None if structured else cards.card_for_tag(conn, user_id, message)
-            if tag_card:
-                model_card = tag_card
+            # A tapped card whose next step is fixed - a workout area's
+            # exercises, the next recipe question, saving a picked recipe - is
+            # answered here, with no model turn to ask anything in between.
+            handled = None if structured else _answer_tap(conn, user_id, message)
+            if handled:
+                queued, reply, model_card = handled['queued'], handled['reply'], handled['card']
                 yield 'data: ' + json.dumps({
-                    'type': 'done', 'reply': '', 'queued': [], 'card': tag_card,
+                    'type': 'done', 'reply': reply, 'queued': queued, 'card': model_card,
                     'budget': usage.budget_state(conn, user_id),
                 }) + '\n\n'
 
@@ -263,7 +273,7 @@ def chat():
                     'budget': usage.budget_state(conn, user_id),
                 }) + '\n\n'
 
-            for event in ([] if structured or tag_card else agent.run_turn(
+            for event in ([] if structured or handled else agent.run_turn(
                 conn, user_id, prior, message,
                 feature=kind, today=_today(), recompute=_recompute,
                 username=username, record_checklist=_record_checklist,
@@ -315,9 +325,9 @@ def chat():
             # The model's own card wins. Otherwise a card is a faster answer to
             # the next routine check-in question, picked by the old heuristics,
             # and either way the answer comes back as an ordinary message.
-            input_card = model_card or cards.input_card(
+            input_card = model_card or (None if handled else cards.input_card(
                 conn, user_id, kind, subject_date, message, prior, queued
-            )
+            ))
             if input_card:
                 yield 'data: ' + json.dumps({
                     'type': 'input_card', 'card': input_card,

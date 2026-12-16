@@ -46,12 +46,14 @@ UNDOABLE_TABLES = {
     'exercise_sets': None,
     'tasks': 'user_id',
     'goals': 'user_id',
+    # Archived on undo, not deleted - see undo().
+    'recipes': 'user_id',
 }
 
 #: Parents first, so re-inserting a deleted workout puts the session back
 #: before its sets. Deletion runs in the reverse order.
 _TABLE_ORDER = ['workout_sessions', 'exercise_sets', 'food_entries', 'sleep_entries',
-                'lifestyle_days', 'learning_sessions', 'tasks', 'goals']
+                'lifestyle_days', 'learning_sessions', 'tasks', 'goals', 'recipes']
 
 #: The rows people look at, which is what "via assistant" marks and what
 #: corrections are counted against. exercise_sets is excluded: a set belongs
@@ -87,6 +89,8 @@ def target(action):
         return {'path': f'/today?date={day}' if day else '/today', 'label': 'Today'}
     if kind in ('tasks_done', 'goal_progress'):
         return {'path': '/goals', 'label': 'Goals'}
+    if kind == 'recipe':
+        return {'path': '/nutrition/book', 'label': 'Recipe book'}
     return None
 
 
@@ -288,6 +292,13 @@ def undo(conn, user_id, action_id, today=None, recompute=None):
         for table in reversed(_TABLE_ORDER):
             for entity_id in created.get(table, []):
                 if not _owned(conn, user_id, table, entity_id):
+                    continue
+                if table == 'recipes':
+                    # Archived, the way the recipe page removes one: a meal
+                    # logged with the dish in the meantime still points at it.
+                    conn.execute('UPDATE foods SET archived = 1 WHERE id = '
+                                 '(SELECT food_id FROM recipes WHERE id = ?)', (entity_id,))
+                    conn.execute('UPDATE recipes SET archived = 1 WHERE id = ?', (entity_id,))
                     continue
                 if table == 'workout_sessions':
                     conn.execute('DELETE FROM exercise_sets WHERE session_id = ?', (entity_id,))

@@ -1606,3 +1606,121 @@ def present_workout_picker(ctx, date=None):
         'note': ('The card is on screen. End your turn now with at most one short '
                  'sentence. Do not ask about exercises: the next card collects them.'),
     }
+
+
+# --- recipe suggestions ---------------------------------------------------------------
+#
+# See assistant/recipes.py for the flow. The model starts it and writes the
+# recipes; the taps in between are answered without it.
+
+@tool(
+    name='start_recipe',
+    description=(
+        'Start suggesting recipes or meal ideas. Pass what the request already '
+        'says and null for the rest: the app asks for anything missing with a '
+        'card. If it returns ready, call present_recipe_options in this same '
+        'turn; otherwise stop and wait. Never log food during this flow.'
+    ),
+    parameters=_obj(
+        {
+            'meal': {'type': ['string', 'null'], 'enum': ['breakfast', 'lunch', 'dinner', 'snack', None]},
+            'diet': {'type': ['string', 'null'], 'enum': ['vegetarian', 'non-veg', 'vegan', 'eggetarian', None]},
+            'cuisine': {'type': ['string', 'null'], 'description': 'e.g. "indian", or "any" if they do not mind.'},
+            'wish': {'type': ['string', 'null'], 'description': 'Anything else asked for, e.g. "high protein", "under 20 minutes".'},
+        },
+        ['meal', 'diet', 'cuisine', 'wish'],
+    ),
+)
+def start_recipe(ctx, meal=None, diet=None, cuisine=None, wish=None):
+    from . import recipes
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    choices = {'meal': meal, 'diet': diet, 'cuisine': recipes._slug(cuisine) or None,
+               'wish': recipes._slug(wish)[:40] or None}
+    card = recipes.next_question(choices)
+    if card:
+        ctx.card = card
+        return {'shown': True, 'note': ('The card is on screen. End your turn now with at most one '
+                                        'short sentence.')}
+    return {'ready': True, 'for': recipes.describe(choices),
+            'note': 'Everything is known. Call present_recipe_options now.'}
+
+
+@tool(
+    name='present_recipe_options',
+    description=(
+        'Show two or three recipes to choose from, after start_recipe or a '
+        'message whose [[recipe ...]] tag has meal, diet and cuisine. Give each '
+        'ingredient a plain catalogue-style name ("Chicken breast", "Black beans", '
+        '"Basmati rice, cooked") and its grams for the whole recipe; the app works '
+        'out calories and protein per serving. Then stop: they pick one next.'
+    ),
+    parameters=_obj(
+        {
+            'title': {'type': 'string', 'description': 'e.g. "Three high-protein dinners".'},
+            'recipes': {
+                'type': 'array',
+                'items': _obj(
+                    {
+                        'name': {'type': 'string'},
+                        'summary': {'type': 'string', 'description': 'One short line, e.g. "Smoky, ready in 25 minutes".'},
+                        'servings': {'type': 'integer'},
+                        'minutes': {'type': ['integer', 'null']},
+                        'ingredients': {
+                            'type': 'array',
+                            'items': _obj({'name': {'type': 'string'}, 'grams': {'type': 'number'}},
+                                          ['name', 'grams']),
+                        },
+                        'steps': {'type': 'array', 'items': {'type': 'string'}},
+                    },
+                    ['name', 'summary', 'servings', 'minutes', 'ingredients', 'steps'],
+                ),
+            },
+        },
+        ['title', 'recipes'],
+    ),
+)
+def present_recipe_options(ctx, title='', recipes=None):
+    from . import recipes as flow
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    given = [recipe for recipe in (recipes or []) if recipe.get('name') and recipe.get('ingredients')]
+    if not 2 <= len(given) <= 3:
+        raise ToolError('Give two or three recipes, each with ingredients.')
+    resolved = [flow.resolve(ctx.conn, ctx.user_id, recipe) for recipe in given]
+    ids = flow.save_suggestions(ctx.conn, ctx.user_id, resolved)
+    ctx.card = flow.options_card(resolved, ids, (title or 'A few ideas').strip()[:80])
+    return {
+        'shown': True,
+        'note': ('The card is on screen. End your turn now with at most one short sentence. '
+                 'Do not list the recipes in text, and do not offer to log a meal.'),
+    }
+
+
+def _apply_recipe(ctx, action, recompute):
+    from . import recipes as flow
+    import nutrition_api
+    row, recipe = flow.load(ctx.conn, ctx.user_id, action.get('suggestion_id'))
+    if row is None:
+        raise ToolError('That suggestion is gone.')
+    if row['saved_recipe_id']:
+        raise ToolError(f'{recipe["name"]} is already in your recipe book.')
+    ingredients = nutrition_api._load_ingredients(ctx.conn, [
+        {'food_id': item['food_id'], 'grams': item['grams']}
+        for item in recipe['ingredients'] if item['food_id']
+    ])
+    if not ingredients:
+        raise ToolError('None of the ingredients matched the food list.')
+    uncounted = [item['name'] for item in recipe['ingredients'] if not item['food_id']]
+    notes = recipe['summary'] + (f' Not counted: {", ".join(uncounted)}.' if uncounted else '')
+    recipe_id = nutrition_api.create_recipe(
+        ctx.conn, ctx.user_id, recipe['name'], ingredients, None, recipe['servings'],
+        notes.strip() or None, recipe['steps'],
+    )
+    ctx.conn.execute('UPDATE ai_suggestions SET saved_recipe_id = ? WHERE id = ?', (recipe_id, row['id']))
+    ctx.conn.commit()
+    ctx.effect = {'created': {'recipes': [recipe_id]}}
+    return f'Added {recipe["name"]} to the recipe book'
+
+
+_APPLIERS['recipe'] = _apply_recipe

@@ -116,6 +116,29 @@ asks to log meals or sleep and the model answers in plain text,
 `cards.input_card` shows the picker or the form anyway. The same goes for the
 next meal after a tap.
 
+## Recipes, from idea to recipe book
+
+"Suggest a protein-rich meal" starts a flow that never logs anything, because
+someone choosing a recipe is about to cook, not reporting what they ate.
+
+1. `start_recipe` takes what the request already said. Anything missing (which
+   meal, the diet, the cuisine) is asked with a card, one at a time.
+2. Those taps are answered by the server without a model turn
+   (`assistant/recipes.py`), since the next question is fixed.
+3. With everything chosen, the model writes two or three recipes with
+   `present_recipe_options`. Ingredients are matched to the food catalogue
+   strictly: the main noun must agree, so "rice" never becomes "Rice Cakes".
+   An ingredient that matches nothing is marked "not counted" rather than
+   swapped for something close. Each recipe is kept in `ai_suggestions`
+   (migration 028) and the tap carries only its id.
+4. Picking one shows its ingredients and method. "Add to my recipe book"
+   writes the same recipe and food rows as the recipe page
+   (`nutrition_api.create_recipe`), as an applied action with Undo, which
+   archives it. The page does not move: they are cooking from the card.
+
+Workout taps work the same way: a picked routine, a session to repeat or a
+body area comes straight back as the exercise-rows card, without the model.
+
 ## How a turn works
 
 ```
@@ -147,9 +170,9 @@ already logged is not asked about. If you recorded your training this morning,
 the assistant asks about food and sleep instead — because being asked to repeat
 yourself is the fastest way to make a tool like this not worth opening.
 
-### Twenty-one tools, not sixty
+### Twenty-four tools, not sixty
 
-The app has sixty-odd endpoints. The assistant has twenty-one tools. A model given
+The app has sixty-odd endpoints. The assistant has twenty-four tools. A model given
 sixty chooses worse than one given a short list of jobs, and most of those
 endpoints are read paths that collapse into a single "what happened on this
 day" call.
@@ -177,6 +200,9 @@ day" call.
 | `present_card` | shows a card to tap instead of a typed question |
 | `present_meal_picker` | shows a meal's recent and usual choices from their history |
 | `present_sleep_card` | shows the sleep form, prefilled with their usual times |
+| `present_workout_picker` | shows their routines, recent sessions and body areas to log a workout from |
+| `start_recipe` | starts recipe suggestions, asking for meal, diet and cuisine with cards |
+| `present_recipe_options` | shows two or three recipes, matched to the catalogue, to choose from |
 
 They talk to the database directly rather than to the app's own HTTP endpoints.
 Self-calling would mean carrying a session cookie and working around the CSRF

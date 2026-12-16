@@ -137,6 +137,10 @@ export interface AssistantInputCard {
   message?: string
   /** Appended to what a form sends, e.g. a hidden [[sleep date=...]] tag. */
   message_suffix?: string
+  /** 'list' stacks options one per row, for long labels such as recipes. */
+  layout?: 'list'
+  /** Read-only lists under the prompt: a recipe's ingredients and method. */
+  sections?: { heading: string; items: string[]; ordered?: boolean }[]
 }
 
 /**

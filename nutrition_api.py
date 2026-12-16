@@ -280,6 +280,44 @@ def _recipe_instructions(value):
     return steps
 
 
+def create_recipe(conn, user_id, name, ingredients, total_grams, servings, notes, instructions):
+    """Write a recipe and the food it produces. Returns the recipe id; no commit.
+
+    Shared by the recipe page and the assistant, so a recipe added from chat is
+    the same two rows - the recipe, and the food it is logged as - as one
+    typed in by hand. `ingredients` come from _load_ingredients.
+    """
+    slug = _slugify(name, 'recipe-')
+    existing = {r['slug'] for r in conn.execute(
+        'SELECT slug FROM foods WHERE user_id = ?', (user_id,))}
+    candidate, suffix = slug, 2
+    while candidate in existing:
+        candidate, suffix = f'{slug}-{suffix}', suffix + 1
+
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT INTO foods (user_id, slug, source, name, category, kcal_per_100g) "
+        "VALUES (?, ?, 'recipe', ?, 'prepared', 0)",
+        (user_id, candidate, name),
+    )
+    food_id = cursor.lastrowid
+    _write_recipe_food(conn, food_id, name, ingredients, total_grams, servings)
+
+    cursor.execute(
+        'INSERT INTO recipes (user_id, food_id, name, servings, total_grams, notes, instructions) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?)',
+        (user_id, food_id, name, servings, total_grams, notes, json.dumps(instructions)),
+    )
+    recipe_id = cursor.lastrowid
+    for position, ingredient in enumerate(ingredients):
+        conn.execute(
+            'INSERT INTO recipe_ingredients (recipe_id, food_id, grams, position) '
+            'VALUES (?, ?, ?, ?)',
+            (recipe_id, ingredient['food_id'], ingredient['grams'], position),
+        )
+    return recipe_id
+
+
 @nutrition_bp.route('/api/recipes', methods=['GET', 'POST'])
 @_auth
 def recipes():
@@ -304,38 +342,8 @@ def recipes():
             conn.close()
             return jsonify({'error': 'a recipe needs at least one ingredient'}), 400
 
-        slug = _slugify(name, 'recipe-')
-        existing = {r['slug'] for r in conn.execute(
-            'SELECT slug FROM foods WHERE user_id = ?', (user_id,))}
-        candidate, suffix = slug, 2
-        while candidate in existing:
-            candidate, suffix = f'{slug}-{suffix}', suffix + 1
-
-        cursor = conn.cursor()
-        cursor.execute(
-            "INSERT INTO foods (user_id, slug, source, name, category, kcal_per_100g) "
-            "VALUES (?, ?, 'recipe', ?, 'prepared', 0)",
-            (user_id, candidate, name),
-        )
-        food_id = cursor.lastrowid
-
-        total_grams = data.get('total_grams')
-        servings = float(data.get('servings') or 1)
-        _write_recipe_food(conn, food_id, name, ingredients, total_grams, servings)
-
-        cursor.execute(
-            'INSERT INTO recipes (user_id, food_id, name, servings, total_grams, notes, instructions) '
-            'VALUES (?, ?, ?, ?, ?, ?, ?)',
-            (user_id, food_id, name, servings, total_grams, data.get('notes'),
-             json.dumps(instructions)),
-        )
-        recipe_id = cursor.lastrowid
-        for position, ingredient in enumerate(ingredients):
-            conn.execute(
-                'INSERT INTO recipe_ingredients (recipe_id, food_id, grams, position) '
-                'VALUES (?, ?, ?, ?)',
-                (recipe_id, ingredient['food_id'], ingredient['grams'], position),
-            )
+        recipe_id = create_recipe(conn, user_id, name, ingredients, data.get('total_grams'),
+                                  float(data.get('servings') or 1), data.get('notes'), instructions)
         conn.commit()
 
         row = conn.execute('SELECT * FROM recipes WHERE id = ?', (recipe_id,)).fetchone()
@@ -369,11 +377,13 @@ def recipe_detail(recipe_id):
         # produced, and removing it would rewrite past calorie totals.
         conn.execute('UPDATE recipes SET archived = 1 WHERE id = ?', (recipe_id,))
         conn.execute('UPDATE foods SET archived = 1 WHERE id = ?', (row['food_id'],))
+        action_log.note_change(conn, user_id, 'recipes', recipe_id)
         conn.commit()
         conn.close()
         return jsonify({'success': True})
 
     if request.method == 'PUT':
+        action_log.note_change(conn, user_id, 'recipes', recipe_id)
         data = request.json or {}
         name = (data.get('name') or row['name']).strip()
         total_grams = data.get('total_grams', row['total_grams'])

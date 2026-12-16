@@ -280,6 +280,10 @@ def general_input_card(conn, user_id, message, prior, day=None):
     text = _conversation_text(message, prior)
     # Only this message: a meal mentioned three turns ago is not a request now.
     said = message.lower()
+    # Asking for ideas is not reporting: "suggest a protein-rich meal" is about
+    # to cook, so it gets the recipe flow and never a logging card.
+    if SUGGESTING.search(said) or '_recipe=' in said or '[[recipe' in said:
+        return None
     if day and re.search(r'\b(breakfast|lunch|dinner|snacks?|meals?|food|calories?|nutrition|eat|ate)\b', said):
         skipped = set(re.findall(r'\[\[skip meal=(\w+)', text))
         named = None if skipped else next((meal for meal in MEAL_ORDER if meal in said), None)
@@ -363,6 +367,8 @@ def checkin_plan(conn, user_id, subject_date):
 # again, which is the difference between a two-second turn and a ten-second one.
 
 MEAL_ORDER = ('breakfast', 'lunch', 'dinner', 'snack')
+SUGGESTING = re.compile(r'\b(suggest|suggestion|suggestions|recipe|recipes|idea|ideas|recommend|'
+                        r'cook|cooking|what should i (?:eat|make|have))\b')
 HISTORY_DAYS = 120
 
 

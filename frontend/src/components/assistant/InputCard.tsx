@@ -248,6 +248,18 @@ export function InputCard({
         {card.prompt && <p className="text-meta text-ink-muted">{card.prompt}</p>}
         {card.reason && <p className="mt-1 text-caption text-ink-subtle">Why now: {card.reason}</p>}
 
+        {card.sections?.map((section) => {
+          const List = section.ordered ? 'ol' : 'ul'
+          return (
+            <div key={section.heading} className="mt-3">
+              <h4 className="text-caption uppercase tracking-[0.14em] text-ink-subtle">{section.heading}</h4>
+              <List className={cn('mt-1.5 space-y-1 pl-5 text-meta text-ink', section.ordered ? 'list-decimal' : 'list-disc')}>
+                {section.items.map((item, index) => <li key={index}>{item}</li>)}
+              </List>
+            </div>
+          )
+        })}
+
         {fields.length > 0 && (
           <div className="mt-3 grid gap-2.5">
             {fields.map((field) => (
@@ -264,7 +276,7 @@ export function InputCard({
         )}
 
         {optionTiles && (
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className={cn('mt-3 grid gap-2', card.layout === 'list' ? 'grid-cols-1' : 'grid-cols-2')}>
             {card.options!.map((option, index) => {
               const active = selected.includes(option.value)
               const heading = option.group && option.group !== card.options![index - 1]?.group ? option.group : null
