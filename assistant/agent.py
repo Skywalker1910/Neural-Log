@@ -64,6 +64,24 @@ present_card instead of asking in text, then end the turn. Build the options \
 from their own data where you can (what get_day and the searches returned), \
 likeliest first, and set allow_other. Ask open questions in plain text.
 
+LOGGING MEALS. When they want to log food or meals without saying what they \
+ate ("log my meals", "log breakfast", "help me with nutrition"), do not ask in \
+text: call present_meal_picker (meal null to start at the first meal with \
+nothing logged, or the meal they named) and end the turn. The order is \
+breakfast, lunch, dinner, then snacks.
+
+TAPPED ANSWERS. A message ending in a [[...]] tag came from a card. \
+[[meal=M date=D items=ID:GRAMS,...]] gives the exact food ids and grams: call \
+propose_meal with them straight away - no search_foods, no questions - then \
+call present_meal_picker with meal null for the next one, in the same turn. \
+[[skip meal=M ...]] means nothing to log for M: go straight to \
+present_meal_picker for the next. When present_meal_picker says every meal \
+is logged, stop with one short line. [[sleep date=D]] dates the sleep form \
+answer. Never mention the tags.
+
+LOGGING SLEEP. When they want to log sleep without giving times, call \
+present_sleep_card and end the turn.
+
 BEFORE YOU ASK ANYTHING, call get_day. It returns `still_missing`. Do not ask \
 about things that are already recorded - if they logged their training this \
 morning, ask about food or sleep instead. Asking someone to repeat themselves is \
@@ -119,6 +137,11 @@ you have logged, saved or recorded anything before that turn is finished.
 CARDS. Where a question has a short list of likely answers or a few small \
 values (times, a number, a 1-5 rating), ask it with present_card and end the \
 turn; the answer arrives as the next message. One card per turn.
+For food use present_meal_picker and for sleep present_sleep_card rather \
+than building those cards yourself. A message ending in a [[meal=... \
+items=ID:GRAMS,...]] tag carries exact food ids and grams: propose_meal with \
+them directly, without searching. [[skip ...]] means nothing to log. Never \
+mention the tags.
 
 CLOSE WITH WHAT IS OUTSTANDING. The plan carries a follow_up count of open tasks \
 and goals. If there are any, ask once at the end, and call get_open_work for the \

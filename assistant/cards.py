@@ -275,9 +275,22 @@ def _routine_exercise_card(conn, user_id, text):
     )
 
 
-def general_input_card(conn, user_id, message, prior):
+def general_input_card(conn, user_id, message, prior, day=None):
     """Return a useful form after a free-form assistant reply, if one fits."""
     text = _conversation_text(message, prior)
+    # Only this message: a meal mentioned three turns ago is not a request now.
+    said = message.lower()
+    if day and re.search(r'\b(breakfast|lunch|dinner|snacks?|meals?|food|calories?|nutrition|eat|ate)\b', said):
+        skipped = set(re.findall(r'\[\[skip meal=(\w+)', text))
+        named = None if skipped else next((meal for meal in MEAL_ORDER if meal in said), None)
+        meal = named or next_meal(conn, user_id, day, skipped)
+        if meal is None:
+            return None
+        return meal_picker(conn, user_id, meal, day)
+
+    if day and re.search(r'\b(sleep|slept|bed|bedtime|wake|woke)\b', said):
+        return sleep_card(conn, user_id, day)
+
     training_words = ('workout', 'train', 'training', 'gym', 'exercise', 'lift', 'routine')
     if any(word in text for word in training_words):
         from_routine = _routine_exercise_card(conn, user_id, text)
@@ -311,30 +324,6 @@ def general_input_card(conn, user_id, message, prior):
             ], 'submit_label': 'Continue', 'message': '',
         }
 
-    if any(word in text for word in ('breakfast', 'lunch', 'dinner', 'meal', 'food', 'calorie')):
-        return {
-            'id': 'meal-entry', 'topic': 'food', 'eyebrow': 'Nutrition',
-            'title': 'Add a meal', 'prompt': 'Name the meal and what you had.',
-            'reason': 'A rough amount is enough to get a useful first draft.',
-            'fields': [
-                {'id': 'meal', 'label': 'Meal', 'type': 'select',
-                 'options': ['Breakfast', 'Lunch', 'Dinner', 'Snack']},
-                {'id': 'details', 'label': 'What and how much?', 'type': 'text',
-                 'placeholder': 'e.g. chicken rice, about 250 g'},
-            ], 'submit_label': 'Log meal', 'message': 'For {meal}, I had {details}.',
-        }
-
-    if any(word in text for word in ('sleep', 'bed', 'wake', 'tired')):
-        return {
-            'id': 'sleep-entry', 'topic': 'sleep', 'eyebrow': 'Recovery',
-            'title': 'Add sleep', 'prompt': 'Use the time you went to bed and woke up.',
-            'reason': 'Clock times calculate the duration without a second question.',
-            'fields': [
-                {'id': 'bedtime', 'label': 'Bedtime', 'type': 'time'},
-                {'id': 'wake_time', 'label': 'Wake time', 'type': 'time'},
-            ], 'submit_label': 'Log sleep', 'message': 'I slept from {bedtime} to {wake_time}.',
-        }
-
     if any(word in text for word in ('water', 'steps', 'mood', 'walk')):
         return {
             'id': 'lifestyle-entry', 'topic': 'lifestyle', 'eyebrow': 'Lifestyle',
@@ -365,11 +354,192 @@ def input_card(conn, user_id, kind, subject_date, message, prior, queued=()):
     if kind == 'today':
         return next_input_card(checkin_plan(conn, user_id, subject_date), queued)
     if queued:
+        # Mid-way through the meal flow: a tapped meal was just queued, so the
+        # next card is the next meal, whether or not the model asked for it.
+        if '[[meal=' in message and all(action.get('type') == 'meal' for action in queued):
+            history = _conversation_text(message, prior)
+            done = set(re.findall(r'\[\[(?:skip )?meal=(\w+)', history))
+            done |= {action.get('meal') for action in queued}
+            meal = next_meal(conn, user_id, subject_date, done)
+            return meal_picker(conn, user_id, meal, subject_date) if meal else None
         return None
-    return general_input_card(conn, user_id, message, prior)
+    return general_input_card(conn, user_id, message, prior, subject_date)
 
 
 def checkin_plan(conn, user_id, subject_date):
     """Imported lazily to keep this presentation module independent of Flask."""
     from . import checkin
     return checkin.plan(conn, user_id, subject_date)
+
+
+# --- Cards built from the person's own history --------------------------------
+#
+# The model is told to show these rather than compose a card itself: the
+# options come from a query, so they are the person's real meals with real
+# weights, and a tap carries the food ids along in a [[...]] tag the panel
+# hides. The model can then queue the meal without searching the catalogue
+# again, which is the difference between a two-second turn and a ten-second one.
+
+MEAL_ORDER = ('breakfast', 'lunch', 'dinner', 'snack')
+HISTORY_DAYS = 120
+
+
+def _when(day, today):
+    from datetime import date as _d
+    gap = (_d.fromisoformat(today) - _d.fromisoformat(day)).days
+    if gap <= 0:
+        return 'Today'
+    if gap == 1:
+        return 'Yesterday'
+    if gap < 7:
+        return _d.fromisoformat(day).strftime('%A')
+    parsed = _d.fromisoformat(day)
+    return f'{parsed.day} {parsed.strftime("%b")}'
+
+
+def _meal_label(items):
+    names = [item['name'] for item in items]
+    if len(names) > 3:
+        return f'{", ".join(names[:2])} +{len(names) - 2}'
+    return ', '.join(names)
+
+
+def _meal_value(meal, day, items):
+    shown = ', '.join(f'{item["name"]} {item["grams"]:g} g' for item in items)
+    tag = ','.join(f'{item["food_id"]}:{item["grams"]:g}' for item in items)
+    return f'{meal.title()}: {shown} [[meal={meal} date={day} items={tag}]]'
+
+
+def meal_history(conn, user_id, meal, today):
+    """Recent and usual combinations for one meal slot, newest first."""
+    from datetime import date as _d, timedelta
+    since = (_d.fromisoformat(today) - timedelta(days=HISTORY_DAYS)).isoformat()
+    rows = conn.execute(
+        'SELECT food_entries.date, food_entries.food_id, foods.name, food_entries.grams, '
+        '       foods.kcal_per_100g AS kcal100 '
+        'FROM food_entries JOIN foods ON foods.id = food_entries.food_id '
+        'WHERE food_entries.user_id = ? AND food_entries.meal = ? '
+        '  AND food_entries.date >= ? AND food_entries.date < ? '
+        '  AND COALESCE(foods.archived, 0) = 0 '
+        'ORDER BY food_entries.date DESC, food_entries.position',
+        (user_id, meal, since, today),
+    ).fetchall()
+
+    days = {}
+    for row in rows:
+        days.setdefault(row['date'], []).append({
+            'food_id': row['food_id'], 'name': row['name'], 'grams': round(float(row['grams']), 1),
+            'kcal': (row['kcal100'] or 0) * float(row['grams']) / 100.0,
+        })
+    combos = {}
+    for day, items in days.items():  # newest first, so the first sighting is the latest
+        key = tuple(sorted(item['food_id'] for item in items))
+        if key not in combos:
+            combos[key] = {'items': items, 'last': day, 'count': 0}
+        combos[key]['count'] += 1
+    return combos
+
+
+def meal_picker(conn, user_id, meal, day, today=None):
+    """A tap-one card of this person's recent and usual choices for a meal."""
+    meal = meal if meal in MEAL_ORDER else 'snack'
+    today = today or day
+    combos = meal_history(conn, user_id, meal, day)
+
+    options, seen = [], set()
+
+    def add(key, combo, group, detail):
+        seen.add(key)
+        kcal = round(sum(item['kcal'] for item in combo['items']))
+        options.append({
+            'label': _meal_label(combo['items']),
+            'value': _meal_value(meal, day, combo['items']),
+            'detail': f'{detail} · {kcal} kcal' if kcal else detail,
+            'group': group,
+        })
+
+    for key, combo in list(combos.items())[:3]:
+        add(key, combo, 'Recent', _when(combo['last'], today))
+    usual = sorted((pair for pair in combos.items() if pair[0] not in seen and pair[1]['count'] >= 2),
+                   key=lambda pair: -pair[1]['count'])
+    for key, combo in usual[:3]:
+        add(key, combo, 'Your usual', f'{combo["count"]} times')
+
+    # Few repeated combinations: offer the single foods they reach for most.
+    if len(options) < 5:
+        singles = {}
+        for combo in combos.values():
+            for item in combo['items']:
+                entry = singles.setdefault(item['food_id'], {'item': item, 'count': 0})
+                entry['count'] += combo['count']
+        for food_id, entry in sorted(singles.items(), key=lambda pair: -pair[1]['count']):
+            if len(options) >= 6:
+                break
+            key = (food_id,)
+            if key in seen:
+                continue
+            add(key, {'items': [entry['item']]}, 'Your usual', f'{entry["count"]} times')
+
+    options.append({
+        'label': 'Skip for now', 'detail': 'Not eaten, or not yet',
+        'value': f'I have nothing to log for {meal} [[skip meal={meal} date={day}]]',
+        'group': None,
+    })
+
+    title = {'snack': 'Any snacks?'}.get(meal, f'What was {meal}?')
+    return {
+        'id': f'meal-{meal}-{day}',
+        'source': 'server',
+        'mode': 'choice',
+        'topic': 'nutrition',
+        'eyebrow': 'Nutrition',
+        'title': title,
+        'prompt': ('Tap what you had. You can correct the amounts afterwards.' if len(options) > 1
+                   else 'Type what you had below.'),
+        'allow_other': True,
+        'submit_label': 'Continue',
+        'options': options,
+    }
+
+
+def next_meal(conn, user_id, day, skipped=()):
+    """The first of breakfast, lunch, dinner, snack with nothing logged that day."""
+    logged = {row['meal'] for row in conn.execute(
+        'SELECT DISTINCT meal FROM food_entries WHERE user_id = ? AND date = ?', (user_id, day))}
+    return next((meal for meal in MEAL_ORDER if meal not in logged and meal not in skipped), None)
+
+
+def sleep_card(conn, user_id, day):
+    """Bedtime and wake time, prefilled with what they usually log."""
+    rows = conn.execute(
+        'SELECT bedtime, wake_time FROM sleep_entries WHERE user_id = ? AND date < ? '
+        '  AND bedtime IS NOT NULL AND wake_time IS NOT NULL ORDER BY date DESC LIMIT 7',
+        (user_id, day),
+    ).fetchall()
+
+    def usual(column, fallback):
+        values = sorted(row[column] for row in rows if row[column])
+        return values[len(values) // 2] if values else fallback
+
+    return {
+        'id': f'sleep-{day}',
+        'source': 'server',
+        'mode': 'form',
+        'topic': 'sleep',
+        'eyebrow': 'Recovery',
+        'title': 'How did you sleep?',
+        'prompt': 'Prefilled with your usual times. Adjust and send.',
+        'allow_other': False,
+        'submit_label': 'Log sleep',
+        'fields': [
+            {'id': 'bedtime', 'label': 'Bedtime', 'type': 'time', 'required': True,
+             'value': usual('bedtime', '23:00'), 'placeholder': None, 'min': None, 'max': None,
+             'step': None, 'unit': None},
+            {'id': 'wake_time', 'label': 'Wake time', 'type': 'time', 'required': True,
+             'value': usual('wake_time', '07:00'), 'placeholder': None, 'min': None, 'max': None,
+             'step': None, 'unit': None},
+            {'id': 'quality', 'label': 'Quality', 'type': 'rating', 'required': False,
+             'value': None, 'placeholder': None, 'min': 1, 'max': 5, 'step': None, 'unit': None},
+        ],
+        'message_suffix': f'[[sleep date={day}]]',
+    }

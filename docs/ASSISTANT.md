@@ -91,6 +91,31 @@ Any choice card can add a "Something else" box (`allow_other`). The older
 check-in cards, picked by keyword in `assistant/cards.py`, still appear when the
 model does not choose one.
 
+## Cards built from your history
+
+Two cards are not left to the model to compose, because the right options are a
+query, not a guess.
+
+- **The meal picker** (`present_meal_picker`). Breakfast, then lunch, dinner and
+  snacks, starting at the first with nothing logged. It offers the last few
+  combinations you had for that meal ("Recent") and the ones you repeat most
+  ("Your usual"), each with its calories, plus "Skip for now" and a box for
+  something else.
+- **The sleep form** (`present_sleep_card`). Bedtime and wake time prefilled
+  with your usual times, and a 1-5 quality rating.
+
+A tap sends a sentence with a `[[...]]` tag on the end, such as
+`Breakfast: Oats 60 g [[meal=breakfast date=2026-12-16 items=12:60]]`. The tag
+carries the food ids and grams, so the model queues the meal without searching
+the catalogue again. The panel never shows the tag. A tapped meal then brings
+up the next meal's picker in the same turn, and because the flow is still going,
+the change gets an Open link instead of pulling the page away.
+
+The panel never depends on the model remembering to show a card. If someone
+asks to log meals or sleep and the model answers in plain text,
+`cards.input_card` shows the picker or the form anyway. The same goes for the
+next meal after a tap.
+
 ## How a turn works
 
 ```
@@ -122,9 +147,9 @@ already logged is not asked about. If you recorded your training this morning,
 the assistant asks about food and sleep instead — because being asked to repeat
 yourself is the fastest way to make a tool like this not worth opening.
 
-### Nineteen tools, not sixty
+### Twenty-one tools, not sixty
 
-The app has sixty-odd endpoints. The assistant has nineteen tools. A model given
+The app has sixty-odd endpoints. The assistant has twenty-one tools. A model given
 sixty chooses worse than one given a short list of jobs, and most of those
 endpoints are read paths that collapse into a single "what happened on this
 day" call.
@@ -150,6 +175,8 @@ day" call.
 | `propose_edit_study_session` | corrects one session's length or topic |
 | `propose_delete` | removes a food, workout, study session or night; waits for a tap |
 | `present_card` | shows a card to tap instead of a typed question |
+| `present_meal_picker` | shows a meal's recent and usual choices from their history |
+| `present_sleep_card` | shows the sleep form, prefilled with their usual times |
 
 They talk to the database directly rather than to the app's own HTTP endpoints.
 Self-calling would mean carrying a session cookie and working around the CSRF

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import {
   ArrowUpRight, BedDouble, Droplets, Dumbbell, GraduationCap, Sparkles, Star, Target,
   UtensilsCrossed, type LucideIcon,
@@ -140,7 +140,10 @@ export function InputCard({
   disabled: boolean
   onSend: (message: string, autoApply: boolean, structured?: WorkoutSubmission) => void
 }) {
-  const [values, setValues] = useState<Record<string, string>>({})
+  // Prefilled fields (their usual bedtime) start with the value already in.
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(
+    (card.fields ?? []).filter((field) => field.value).map((field) => [field.id, field.value as string]),
+  ))
   const [selected, setSelected] = useState<string[]>([])
   const [other, setOther] = useState('')
   const [sent, setSent] = useState(false)
@@ -186,7 +189,7 @@ export function InputCard({
         return `${field.label}: ${shown}`
       })
       .filter(Boolean)
-    finish(parts.join('; '))
+    finish([parts.join('; '), card.message_suffix].filter(Boolean).join(' '))
   }
 
   function sendMulti() {
@@ -262,11 +265,17 @@ export function InputCard({
 
         {optionTiles && (
           <div className="mt-3 grid grid-cols-2 gap-2">
-            {card.options!.map((option) => {
+            {card.options!.map((option, index) => {
               const active = selected.includes(option.value)
+              const heading = option.group && option.group !== card.options![index - 1]?.group ? option.group : null
               return (
+                <Fragment key={option.value}>
+                {heading && (
+                  <span className="col-span-2 mt-1 text-caption uppercase tracking-[0.14em] text-ink-subtle first:mt-0">
+                    {heading}
+                  </span>
+                )}
                 <button
-                  key={option.value}
                   type="button"
                   disabled={locked}
                   aria-pressed={mode === 'choice' ? undefined : active}
@@ -287,6 +296,7 @@ export function InputCard({
                   <span className="block text-label">{option.label}</span>
                   {option.detail && <span className="mt-0.5 block text-caption text-ink-subtle">{option.detail}</span>}
                 </button>
+                </Fragment>
               )
             })}
           </div>

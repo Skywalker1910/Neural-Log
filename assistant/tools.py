@@ -1527,3 +1527,59 @@ def present_card(ctx, kind='choice', topic='general', title='', prompt='', optio
         'note': ('The card is on screen. End your turn now with at most one short '
                  'sentence; their answer arrives as the next message.'),
     }
+
+
+@tool(
+    name='present_meal_picker',
+    description=(
+        'Show a tap-one card of this person\'s recent and usual choices for one '
+        'meal, built from their history, then stop and wait. Use it whenever they '
+        'want to log food without saying what they ate. Pass meal null to start '
+        'at the first of breakfast, lunch, dinner, snack with nothing logged.'
+    ),
+    parameters=_obj(
+        {
+            'meal': {'type': ['string', 'null'], 'enum': ['breakfast', 'lunch', 'dinner', 'snack', None]},
+            'date': {'type': ['string', 'null']},
+        },
+        ['meal', 'date'],
+    ),
+)
+def present_meal_picker(ctx, meal=None, date=None):
+    from . import cards
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    day = _date_or_today(ctx, date)
+    queued = {action.get('meal') for action in ctx.queued
+              if action.get('type') == 'meal' and action.get('date') == day}
+    meal = meal or cards.next_meal(ctx.conn, ctx.user_id, day, queued)
+    if meal is None:
+        return {'shown': False, 'note': 'Every meal is logged for that day. Say so briefly.'}
+    ctx.card = cards.meal_picker(ctx.conn, ctx.user_id, meal, day, ctx.today)
+    return {
+        'shown': True, 'meal': meal,
+        'note': ('The card is on screen. End your turn now with at most one short '
+                 'sentence; their answer arrives as the next message.'),
+    }
+
+
+@tool(
+    name='present_sleep_card',
+    description=(
+        'Show a form for last night\'s sleep - bedtime, wake time and a 1-5 '
+        'quality rating - prefilled with their usual times, then stop and wait. '
+        'Use it whenever they want to log sleep without giving the times.'
+    ),
+    parameters=_obj({'date': {'type': ['string', 'null'], 'description': 'The morning they woke up.'}}, ['date']),
+)
+def present_sleep_card(ctx, date=None):
+    from . import cards
+    if ctx.card is not None:
+        raise ToolError('One card at a time. Wait for the answer to the first.')
+    day = _date_or_today(ctx, date)
+    ctx.card = cards.sleep_card(ctx.conn, ctx.user_id, day)
+    return {
+        'shown': True,
+        'note': ('The card is on screen. End your turn now with at most one short '
+                 'sentence; their answer arrives as the next message.'),
+    }

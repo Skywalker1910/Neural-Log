@@ -71,6 +71,8 @@ export interface AssistantInputField {
   max?: number | null
   step?: number | null
   unit?: string | null
+  /** A starting value, e.g. their usual bedtime. */
+  value?: string | null
 }
 
 /** One exercise on a training card, with its own numbers. */
@@ -121,16 +123,28 @@ export interface AssistantInputCard {
    * one message.
    */
   mode?: 'choice' | 'multi' | 'form'
-  source?: 'model'
+  /** 'server' cards are built from the person's history (meal picker, sleep). */
+  source?: 'model' | 'server'
   allow_other?: boolean
   fields?: AssistantInputField[]
   choices?: { label: string; message: string }[]
-  options?: { label: string; value: string; detail?: string | null }[]
+  /** `group` heads a run of options, e.g. "Recent" and "Your usual". */
+  options?: { label: string; value: string; detail?: string | null; group?: string | null }[]
   rows?: WorkoutRow[]
   weight_unit?: 'kg' | 'lb'
   allow_add?: boolean
   submit_label: string
   message?: string
+  /** Appended to what a form sends, e.g. a hidden [[sleep date=...]] tag. */
+  message_suffix?: string
+}
+
+/**
+ * Cards append a [[...]] tag carrying ids and dates for the model. It is for
+ * the model, not the person, so it is never shown in a bubble.
+ */
+export function visibleText(text: string): string {
+  return text.replace(/\s*\[\[[^\]]*\]\]/g, '').trim()
 }
 
 export interface Budget {

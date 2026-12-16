@@ -12,6 +12,7 @@ import { onOpenAssistant, type OpenAssistantRequest } from '../../lib/assistantB
 import {
   streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type ProposedAction,
   type WorkoutSubmission,
+  visibleText,
 } from '../../api/assistant'
 import { useAssistantState } from '../../api/queries'
 import { Button } from '../ui/Button'
@@ -82,16 +83,16 @@ function shouldFollow(kind: string, actions: AppliedAction[]) {
 const CHECKIN_OPENER = "Let's run through today."
 
 /**
- * Ways to start, on an empty chat. Most put a sentence opener in the composer
- * rather than sending it: free chat saves what it hears, and a sample meal
- * sent with one tap would be logged as if it had been eaten.
+ * Ways to start, on an empty chat. Each one sends straight away and asks for
+ * the card that collects the details - the meal picker, the sleep form - so a
+ * tap starts the flow rather than leaving half a sentence to finish.
  */
-const STARTERS: { icon: LucideIcon; accent: Accent; label: string; text: string; send?: boolean }[] = [
-  { icon: UtensilsCrossed, accent: 'lifestyle', label: 'Log a meal', text: 'For breakfast I had ' },
-  { icon: BedDouble, accent: 'recovery', label: 'Log last night’s sleep', text: 'Last night I slept from ' },
-  { icon: Dumbbell, accent: 'fitness', label: 'Log a workout', text: 'Today I trained ' },
-  { icon: GraduationCap, accent: 'learning', label: 'Log a study session', text: 'I studied ' },
-  { icon: CalendarCheck, accent: 'discipline', label: 'What have I logged today?', text: 'What have I logged today?', send: true },
+const STARTERS: { icon: LucideIcon; accent: Accent; label: string; text: string }[] = [
+  { icon: UtensilsCrossed, accent: 'lifestyle', label: 'Log today’s meals', text: 'Help me log today’s meals.' },
+  { icon: BedDouble, accent: 'recovery', label: 'Log last night’s sleep', text: 'I want to log last night’s sleep.' },
+  { icon: Dumbbell, accent: 'fitness', label: 'Log a workout', text: 'I want to log a workout.' },
+  { icon: GraduationCap, accent: 'learning', label: 'Log a study session', text: 'I want to log a study session.' },
+  { icon: CalendarCheck, accent: 'discipline', label: 'What have I logged today?', text: 'What have I logged today?' },
 ]
 
 /** The assistant's mark: the same sparkle the app uses for everything AI-written. */
@@ -202,16 +203,7 @@ export function AssistantPanel({
   }
 
   function startWith(starter: (typeof STARTERS)[number]) {
-    if (starter.send) {
-      void send(starter.text)
-      return
-    }
-    setInput(starter.text)
-    window.requestAnimationFrame(() => {
-      const box = inputRef.current
-      box?.focus()
-      box?.setSelectionRange(starter.text.length, starter.text.length)
-    })
+    void send(starter.text)
   }
 
   function composerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -240,6 +232,9 @@ export function AssistantPanel({
     setTurns((current) => [...current, { role: 'user', text: message }])
     setBusy(true)
     setStatus('thinking')
+    // A turn that ends on another card is mid-flow (breakfast, then lunch):
+    // the change gets an Open link instead of pulling the page away.
+    let continues = /\[\[(?:skip )?meal=/.test(message)
 
     try {
       for await (const event of streamChat(message, {
@@ -251,6 +246,7 @@ export function AssistantPanel({
         if (event.type === 'status') {
           setStatus(TOOL_LABELS[event.tool ?? ''] ?? 'working')
         } else if (event.type === 'done') {
+          if (event.card) continues = true
           if (autoApply && event.queued.length > 0 && !event.reply) continue
           // A card can be the whole reply; it is drawn below, not as a bubble.
           if (!event.reply.trim()) continue
@@ -262,7 +258,7 @@ export function AssistantPanel({
         } else if (event.type === 'applied') {
           setApplied({ actions: event.actions, failed: event.failed })
           void queryClient.invalidateQueries()
-          if (shouldFollow(request.kind, event.actions)) navigate(event.actions[0].target!.path)
+          if (!continues && shouldFollow(request.kind, event.actions)) navigate(event.actions[0].target!.path)
         } else if (event.type === 'error') {
           setError(event.message)
         }
@@ -378,7 +374,6 @@ export function AssistantPanel({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-label text-ink">{starter.label}</span>
-                    {!starter.send && <span className="block truncate text-caption text-ink-subtle">&ldquo;{starter.text}…&rdquo;</span>}
                   </span>
                 </button>
               ))}
@@ -404,7 +399,7 @@ export function AssistantPanel({
                     : 'rounded-bl-md border border-line bg-surface-card text-ink',
                 )}
               >
-                {message.text}
+                {message.role === 'user' ? visibleText(message.text) : message.text}
               </div>
             </m.div>
           ))}
@@ -493,7 +488,7 @@ export function AssistantPanel({
           )}
 
           {inputCard && !proposal && (
-            <InputCard card={inputCard} disabled={busy} onSend={(message, autoApply, structured) => void send(message, autoApply, structured)} />
+            <InputCard key={inputCard.id} card={inputCard} disabled={busy} onSend={(message, autoApply, structured) => void send(message, autoApply, structured)} />
           )}
 
           {error && !proposal && (
