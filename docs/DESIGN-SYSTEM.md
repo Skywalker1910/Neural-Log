@@ -399,16 +399,14 @@ every other page title. Below that is a 2x2 grid:
 
 - **Your progress** (top left): the level and XP bar, then current streak,
   longest streak and days logged.
-- **Character sheet** (top right).
-- **Your books** (bottom, both columns): the exercise book, recipe book, journal
+- **Your story so far** (top right): the exercise book, recipe book, journal
   and weekly letter, lined up so each one overlaps the right side of the one
   before it. The first starts pulled out. Pointing at another (or tabbing to it)
   slides it out to show its whole cover. The books after it shift right, and the
   row recentres so nothing leaves the card. A click opens the same reader as the
   Library. On touch screens there is no hover, so the first tap pulls a book out
   and the second opens it.
-
-The daily score trend follows the grid.
+- **Character sheet** (bottom left) and **Daily score** (bottom right).
 
 `BookFan` computes the positions rather than leaving them to flex, because each
 book moves by a different amount depending on which one is revealed. CSS has no

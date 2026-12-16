@@ -8,6 +8,8 @@ const PEEK = 0.42
 /** Space between the revealed cover and the next book along. */
 const GAP = 14
 const MAX_COVER = 232
+/** Breathing room either side of the row, inside the card. */
+const MARGIN = 12
 const BOOK_KINDS: BookKind[] = ['exercise', 'recipe', 'journal', 'newspaper']
 
 /*
@@ -40,7 +42,7 @@ export function BookFan() {
   const count = BOOK_KINDS.length
   // Widest cover whose revealed layout still fits: one full cover, one cover's
   // worth of slide-out, and a peek of every other book.
-  const cover = Math.max(0, Math.min(MAX_COVER, (width - GAP) / (2 + (count - 2) * PEEK)))
+  const cover = Math.max(0, Math.min(MAX_COVER, (width - GAP - MARGIN * 2) / (2 + (count - 2) * PEEK)))
   const step = cover * PEEK
   const span = cover * 2 + (count - 2) * step + GAP
   const start = Math.max(0, (width - span) / 2)

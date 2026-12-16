@@ -1,4 +1,4 @@
-.book-fan { position: relative; width: 100%; min-height: 220px; padding-top: 18px; }
+.book-fan { position: relative; width: 100%; min-height: 120px; padding-top: 18px; }
 .book-fan .book-fan-item {
   position: absolute; top: 18px; left: 0; max-width: none;
   transition: transform 520ms cubic-bezier(.2, .8, .2, 1), filter 300ms;

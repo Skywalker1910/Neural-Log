@@ -30,8 +30,8 @@ const RADAR_MIN_AXES = 3
   now says what it is and when it is from.
 
   Layout: the day as an open header (no box, like every other page title), then
-  a 2x2 grid - progress and the character sheet side by side, the books across
-  the bottom - and the score trend after it.
+  a 2x2 grid - progress beside the books, the character sheet beside the score
+  trend.
 */
 
 function TodayHeader({ today, date }: { today: HomeSummary['today']; date: string }) {
@@ -158,12 +158,12 @@ function ProgressPanel({ data }: { data: HomeSummary }) {
   )
 }
 
-/** Quadrants three and four: the books, fanned along one shelf. */
+/** Quadrant two: everything you have logged, kept as books, fanned along one shelf. */
 function BookShelfPanel() {
   return (
-    <Card title="Your books" subtitle="Point at a cover to pull it out, click to read" icon={Library} accent="goals"
+    <Card title="Your story so far" subtitle="Your training, meals, days and weeks, bound as books" icon={Library} accent="goals"
           action={<Link to="/library" className="inline-flex items-center gap-1 text-meta text-ink-muted hover:text-ink">Library <ArrowUpRight size={14} aria-hidden /></Link>}
-          bodyClassName="px-4 pb-3 pt-1 sm:px-8">
+          className="flex h-full flex-col" bodyClassName="flex flex-1 items-center px-4 pb-3 pt-1 sm:px-6">
       <BookFan />
     </Card>
   )
@@ -188,6 +188,7 @@ function TrendPanel({ data }: { data: HomeSummary }) {
   return (
     <Card
       title="Daily score"
+      className="h-full"
       subtitle={first ? `${monthDay(first)} – today` : undefined}
       icon={ChartLine}
       accent="learning"
@@ -210,7 +211,7 @@ function TrendPanel({ data }: { data: HomeSummary }) {
         />
       ) : (
         <>
-          <TrendChart data={points} accent="learning" height={220} name="Daily score" domain={[0, 100]} />
+          <TrendChart data={points} accent="learning" height={280} name="Daily score" domain={[0, 100]} />
           <p className="mt-2 text-meta text-ink-subtle">Gaps are days without a check-in.</p>
         </>
       )}
@@ -267,13 +268,13 @@ export function Home() {
 
           <Reveal><TodayHeader today={data.today} date={data.date} /></Reveal>
 
+          {/* Where you stand, what you have kept; what you are made of, how it has been going. */}
           <div className="grid gap-4 lg:grid-cols-2">
             <Reveal className="h-full"><ProgressPanel data={data} /></Reveal>
+            <Reveal className="h-full"><BookShelfPanel /></Reveal>
             <Reveal className="h-full"><AttributePanel attributes={data.attributes} /></Reveal>
-            <Reveal className="lg:col-span-2"><BookShelfPanel /></Reveal>
+            <Reveal className="h-full"><TrendPanel data={data} /></Reveal>
           </div>
-
-          <Reveal><TrendPanel data={data} /></Reveal>
         </RevealGroup>
       )}
     </QueryBoundary>
