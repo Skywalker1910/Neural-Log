@@ -5,6 +5,35 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## Unreleased - Retiring the classic dashboard, and a cleanup
+
+The classic dashboard was no longer supported, so it is gone, along with
+everything that existed only for it. The rest of this pass is housekeeping you
+should only notice as speed. Full details, with measurements:
+[REFACTOR_REPORT.md](REFACTOR_REPORT.md).
+
+- **The classic dashboard is retired.** `/classic` now redirects to Home. Its
+  page, script, stylesheet and images are removed, along with the endpoints only
+  it used (`/api/activities`, `/api/milestones/<days>`, `/api/user/profile`,
+  `/api/stats` and an unused admin endpoint). Excel export stays, in Settings.
+  Milestone insights and the leaderboard's screen lived only there and have not
+  been rebuilt; the leaderboard API and its opt-out still work.
+- **A faster leaderboard.** Streaks stop reading at the first missed day, dates
+  parse on a fast path, and a new covering index (migration 030) answers the XP
+  sums. About ten times faster on a 1,000-account benchmark.
+- **Fewer queries on list pages.** Goals, routines and study plans load their
+  milestones, tasks, exercises and plan items in one query per list rather than
+  one per row. Migration 030 also indexes routines and drops three duplicate
+  indexes that only slowed check-ins.
+- **Exports stay off the server.** The Excel workbook is built in memory and
+  streamed, rather than saved to disk first.
+- **A lighter first load.** Pulse's panel is its own chunk, fetched in the
+  background, so the app's entry bundle is 34 kB smaller.
+- **Less duplication.** Shared helpers for blueprint auth and ownership
+  (`api_support.py`), for Pulse's cards (`assistant/cardkit.py`) and for
+  duration labels (`lib/duration.ts`); dead hooks, types, components and
+  functions removed.
+
 ## v2.1.0 - Study plans, a tidier Learning page, and planning with Pulse
 
 Pulse finishes the plan it was given. It can now plan your studying as well as

@@ -223,8 +223,6 @@ Honest list, in rough order of how much it would matter:
   reset it. Email-based reset needs a mail sender and is its own attack surface.
 - **No 2FA.**
 - **No audit log** of administrative actions.
-- **The admin panel lives in the classic Jinja app**, which is the least-exercised
-  part of the codebase.
 - **Registration codes are shared, not per-invite**, so one leaked code is one
   environment-variable change away from being fixed, but until then it is a code
   anyone who has it can use repeatedly.

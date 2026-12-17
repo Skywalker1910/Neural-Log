@@ -145,5 +145,5 @@ typed here becomes `set` and is never overruled by an estimate. Changing one
 re-judges history rather than just today, because a new calorie target changes
 what every past day was aiming at — and the page says so.
 
-Excel export and the admin screens are linked out to `/classic`, which is still
-their only home.
+Settings also holds the Excel export (`/api/export/excel`). The admin screens
+live at `/admin`.

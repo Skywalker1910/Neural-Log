@@ -68,8 +68,8 @@ had to clean up. R1 replaced the *frontend* stack without touching the backend's
 working endpoints:
 
 - **React + Vite + TypeScript** SPA in `frontend/`, served by Flask at `/`. Flask
-  serves the JSON API alongside the frontend; legacy Jinja surfaces remain at
-  `/classic`.
+  serves the JSON API alongside the frontend; the legacy Jinja surfaces moved to
+  `/classic` and were retired in December 2026.
 - **Design system** - dark charcoal tokens, Inter, a type scale, category accents.
   See [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md).
 - **App shell** - sidebar on desktop, bottom tab bar on mobile, ten routed sections.
@@ -80,7 +80,8 @@ working endpoints:
 - **Migrations** - numbered SQL files and a ledger table, replacing ad-hoc
   `CREATE TABLE IF NOT EXISTS`. See [DATA-MODEL.md](DATA-MODEL.md).
 
-The SPA now serves `/`; the classic Jinja app remains available at `/classic`.
+The SPA now serves `/`. The classic Jinja app lived on at `/classic` until it was
+retired in December 2026 (see *Retiring the Jinja app* below).
 
 ## R2 - Home and Today
 
@@ -121,10 +122,12 @@ Parity is reached phase by phase, not in one step:
 | Daily checklist wizard | R2 (done - Today) |
 | Stats, streaks, progress chart | R2 (done - Home) |
 | Path management, custom items | R6 - Goals and Habits |
-| Badges, leaderboard | R7 - Gamification depth |
-| Milestone insights, Excel export | R8 - Analytics (export surfaced; insights still `/classic`) |
+| Badges | R7 - Gamification depth (done - Achievements) |
+| Leaderboard | Not ported - the API and its opt-out remain, with no screen |
+| Excel export | R8 - Analytics (done - Settings) |
+| Milestone insights | Not ported - retired with the classic dashboard |
 | Profile, password, settings | R9 - Onboarding (done) |
-| Admin dashboard | Not yet - still `/classic` |
+| Admin dashboard | Done - `/admin` in the SPA |
 
 **This plan was wrong, and the interface pass corrected it.** Waiting for parity
 assumed the two apps were equally discoverable. They were not: `/login` redirects
@@ -139,9 +142,12 @@ and `/app` redirects so existing bookmarks keep working. Both still share one
 database, so anything logged in either shows in both.
 
 Retiring the Jinja templates was going to fall out of the Ship re-platform for
-free, because a rewrite would have deleted them anyway. Now that Ship deploys the
-Flask app as it is, that is a separate job nobody has done - so `/classic` stays,
-and the admin panel and milestone insights stay with it.
+free, because a rewrite would have deleted them anyway. Once Ship deployed the
+Flask app as it is, that became a separate job, finished in December 2026: the
+admin panel had already moved to `/admin` in the SPA and export to Settings, so
+the classic dashboard was removed and `/classic` now redirects to `/`. Milestone
+insights and the leaderboard's only screen went with it; see
+[REFACTOR_REPORT.md](REFACTOR_REPORT.md).
 
 ## R3 - Training
 
@@ -217,8 +223,8 @@ Done. See [HABITS.md](HABITS.md) for the full write-up.
 
 This is where the Paths JSON system converted into `habits` / `habit_completions`,
 and it was the riskiest phase so far: Paths are the one feature used every day,
-and they are consumed by the Jinja app at `/`, `static/js/app.js` and the SPA's
-Today page.
+and they were consumed by the Jinja app at `/`, its `static/js/app.js` and the
+SPA's Today page.
 
 The conversion was deliberately a MOVE. `load_user_paths()` returns the same
 payload it always did, so all three clients kept working untouched. The signal
@@ -265,8 +271,8 @@ Not in the original plan. It happened because the redesign was unreachable in
 normal use - see the cutover note above - and because the visual language had
 drifted from what was asked for.
 
-- **`/` serves the SPA.** The classic dashboard moves to `/classic`, `/app`
-  redirects, and a catch-all serves the shell for client-side routes so a refresh
+- **`/` serves the SPA.** The classic dashboard moves to `/classic` (since
+  retired), `/app` redirects, and a catch-all serves the shell for client-side routes so a refresh
   on `/training/session/12` works. Unknown paths under `/api`, `/static` and
   `/assets` return 404 rather than the shell, decided *before* the auth check -
   otherwise a mistyped API path answers 302-to-login and a `fetch()` follows it
@@ -303,8 +309,9 @@ every unsubmitted day, so a user who had logged twice - scoring 100 and 95 - was
 being shown a 30-day average of 13.0.
 
 The Excel export and milestone insights that the parity table assigned to this
-phase are reachable here rather than rebuilt: Export is a button on the page,
-pointing at the endpoint the classic dashboard already used.
+phase were reachable here rather than rebuilt: Export is a link in Settings,
+pointing at the endpoint the classic dashboard already used. Milestone insights
+were never rebuilt and went with the classic dashboard.
 
 ## R9 - Onboarding
 
@@ -365,8 +372,8 @@ Dockerized Flask/Gunicorn app with SQLite on the instance disk and Caddy
 terminating TLS. Verified nightly local backups and restore tooling are installed;
 off-instance backup storage and deployment automation remain follow-up work.
 
-The remaining follow-up is retiring the legacy Jinja app and moving its admin and
-milestone-insight surfaces into the SPA. Until then, `/classic` remains supported.
+The legacy Jinja app was retired in December 2026; its admin surface had already
+moved to `/admin`. See [REFACTOR_REPORT.md](REFACTOR_REPORT.md).
 
 ## Beyond
 

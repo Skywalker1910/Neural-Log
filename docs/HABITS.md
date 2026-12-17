@@ -27,8 +27,8 @@ underneath it is just a note, and the app already has notes.
  'selected_path_id': ...}
 ```
 
-Twelve call sites across `app.py`, the Jinja templates, `static/js/app.js` and
-the SPA's Today page consume that shape. Changing the storage underneath without
+Twelve call sites across `app.py`, the (since retired) classic dashboard and the
+SPA's Today page consumed that shape. Changing the storage underneath without
 changing the shape is what let the daily checklist keep working while it moved.
 
 The proof this worked is not a new test — it is that the **245 tests that existed

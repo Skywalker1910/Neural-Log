@@ -742,4 +742,6 @@ Nothing in the suite reaches the network.
   your bedtime
 - [`assistant/store.py`](../assistant/store.py) — `apply()` is the security
   boundary
+- [`assistant/cardkit.py`](../assistant/cardkit.py) — the card and field shapes
+  every flow builds, defined once so the cards cannot drift apart
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how the app is built

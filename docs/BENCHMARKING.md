@@ -239,6 +239,14 @@ At 1,000 accounts with about 200 check-ins each, that is roughly 200,000 rows
 read and parsed for one page view. With 10 clients those requests pile up on
 two CPUs, which is how one 0.9-second request becomes a 17-second wait.
 
+**Since December 2026** the streak walk stops at the first missed day, so an
+account costs one row per day of its *current* streak rather than one per
+check-in ever, and a covering index answers the XP sums. In-process on a
+1,000-account database (`scripts/measure_queries.py`) that took the leaderboard
+from about 1.6 s to 0.16 s. It is still one query per account and still returns
+the whole board; see [REFACTOR_REPORT.md](REFACTOR_REPORT.md). The load-test
+figures above predate the change and have not been re-run.
+
 ### Storage
 
 About **1.6 MB per account** with seven months of complete daily logging:
@@ -283,7 +291,7 @@ almost never hit this. Under sustained load it is a steady trickle.
 
 | Finding | Severity now | Fix | Status |
 |---|---|---|---|
-| Leaderboard is O(accounts × history) | none at today's size; bites in the low hundreds of visible accounts | store each user's current streak (updated when a check-in is saved) instead of recomputing it per row; page the board (top N plus the viewer's own rank) | open |
+| Leaderboard is O(accounts × history) | none at today's size; bites in the low hundreds of visible accounts | store each user's current streak (updated when a check-in is saved) instead of recomputing it per row; page the board (top N plus the viewer's own rank) | partly done: streaks stop at the first gap and XP sums are index-only (about 10x); storing streaks and paging remain open |
 | 502s from worker recycling | rare at current traffic | have Caddy close idle upstream connections before gunicorn's keep-alive does, or raise `max_requests` and add jitter | open |
 | Writes are CPU-heavy | fine for tens of concurrent writers | only if needed: move achievement evaluation off the request path | not needed |
 | Login throughput ~20/s | fine; deliberately slow hashing | none | by design |

@@ -1,129 +1,138 @@
 # Architecture
 
-This describes the system as it exists today. See [ROADMAP.md](ROADMAP.md) for where
-it's headed.
+This describes the system as it exists today. See [ROADMAP.md](ROADMAP.md) for how
+it got here and [DEPLOYMENT.md](DEPLOYMENT.md) for where it runs.
+
+## Why it is shaped like this
+
+Neural Log is used every day by a handful of people, on one small instance. That
+favours the fewest moving parts that do the job: one process type, one database
+file, one origin. Flask serves the React app, the JSON API and two server-rendered
+pages (sign-in and sign-out) from the same place, so the session cookie just works
+and there is nothing to keep in step across services.
 
 ## Overview
-
-Flask serves the React SPA at `/`, the JSON API, and the original server-rendered
-Jinja dashboard at `/classic`. The classic dashboard remains for administration
-and Excel export while the SPA owns the daily product experience.
 
 ```
 Browser
   |
-  |-- /            --> React SPA from frontend/dist
-  |-- /classic     --> Jinja templates + static/js/app.js
-  |-- /api/*       --> JSON, session-cookie authenticated
+  |-- /                 --> React SPA from frontend/dist (client-side routing)
+  |-- /login, /logout   --> Jinja templates (templates/), the only server pages
+  |-- /api/*            --> JSON, session-cookie authenticated, CSRF-checked
+  |-- /classic, /app    --> redirect to / (retired addresses kept for bookmarks)
   v
-Flask app (app.py)
+Flask app (app.py + one blueprint per workspace)
   |
-  |-- sqlite3 -------------> neural_log.db  (users, activities, milestones,
-  |                                          daily_xp, user_badges, schema_migrations)
-  |
-  '-- filesystem (JSON) ---> artifacts/paths/<username>.json       (checklist templates)
-                              artifacts/checklists/<username>.jsonl (daily submissions)
+  |-- sqlite3 ----------> neural_log.db  (everything: users, check-ins, scores,
+  |                                       XP, workouts, food, study, goals, Pulse)
+  '-- append-only ------> artifacts/checklists/<username>.jsonl
+                          (audit trail of every check-in submission)
 ```
 
-In development the SPA runs on Vite's own server (`:5173`) and proxies `/api`,
-`/static` and `/login` to Flask (`:5000`), so the browser sees a single origin and
-the existing session cookie works without CORS or any change to auth. In production
-Flask serves the built bundle from `frontend/dist`.
+In production Docker Compose runs two containers on AWS Lightsail: Caddy for
+HTTPS, and the app under gunicorn (two `gthread` workers). The database lives on a
+host directory mounted into the app container, so the container can be replaced
+freely. In development the SPA runs on Vite (`:5173`) and proxies `/api`, `/login`,
+`/logout`, `/register`, `/admin` and `/static` to Flask (`:5000`).
 
-## Schema migrations
+## The backend
 
-Numbered SQL files under `migrations/`, applied once each and recorded in a
-`schema_migrations` ledger by `run_migrations()` in `app.py`. This replaced the
-ad-hoc `CREATE TABLE IF NOT EXISTS` block that `init_db()` used to be. Full
-rationale, plus the map of planned entities to phases:
+`app.py` holds what every part of the app shares: configuration, migrations,
+sign-in and registration, the `login_required` / `admin_required` decorators,
+the daily check-in and its scoring, XP and badges, Home, the leaderboard, Excel
+export, the admin API, and serving the SPA.
+
+Each workspace is a blueprint in its own module: `training_api.py`,
+`nutrition_api.py`, `learning_api.py`, `habits_api.py`, `goals_api.py`,
+`analytics_api.py`, `history_api.py`, `onboarding_api.py`, `survey_api.py`,
+`feed_api.py` and `assistant_api.py`. They never import `app.py` - the test suite
+reloads modules per test, and an import would bind to a stale copy - so `app.py`
+hands each one its database helper and decorators at registration time.
+`api_support.py` holds the two things they all need: `deferred()`, the wrapper
+that applies the injected `login_required` at request time, and `owns()`, the
+"does this row belong to this user" check.
+
+Supporting modules:
+
+- `scoring/` - turns logged behaviour into the eight attributes. See
+  [SCORING.md](SCORING.md).
+- `xp.py`, `xp_config.py`, `achievements.py` - the XP ledger and achievements.
+  See [XP.md](XP.md) and [GAMIFICATION.md](GAMIFICATION.md).
+- `habits.py` - the shared daily survey and per-habit completions. See
+  [HABITS.md](HABITS.md).
+- `locks.py` - the 7-day edit window. See [HISTORY-AND-LOCKS.md](HISTORY-AND-LOCKS.md).
+- `weekly_reviews.py`, `weekly_template.py` - the Sunday weekly letter.
+- `security.py` - secret key, cookie flags, CSRF, the JSON error shape. See
+  [SECURITY.md](SECURITY.md).
+- `assistant/` - Pulse, the assistant: its tools, the cards it shows and the
+  flows behind them. `assistant/cardkit.py` builds the card and field shapes
+  every flow shares. See [ASSISTANT.md](ASSISTANT.md).
+
+## Storage
+
+SQLite is the only store that matters. Numbered SQL files under `migrations/` are
+applied once each and recorded in a `schema_migrations` ledger by
+`run_migrations()`; a shipped migration is never edited, only followed by a new
+one. `scripts/check_migrations.py` proves in CI that they apply to an empty
+database and that re-running is a no-op. Rationale and the entity map:
 [DATA-MODEL.md](DATA-MODEL.md).
 
-## Why two storage systems
-
-Relational data (users, activities, milestones) lives in SQLite because it's queried,
-joined, and aggregated (stats, streaks, admin dashboards). The per-user checklist
-system - "Paths" - is structured, user-editable JSON (arbitrary item lists, custom
-sub-questions) that's read/written as a whole document far more often than it's
-queried piecemeal, so it's stored as flat JSON keyed by username under `artifacts/`.
-
-This is a pragmatic split, not a textbook one - the trade-off is real:
-
-- **Upside**: no schema migration needed every time the checklist item shape changes;
-  a user's whole Path system is one readable file.
-- **Downside**: no transactions across the two stores, and renaming a user means
-  manually renaming files (`update_user_profile()` in `app.py`) rather than a single
-  `UPDATE` statement. At this user count (~10) that's an acceptable trade. It's called
-  out in the roadmap as something to revisit if the app grows.
+The daily checklist used to live in per-user JSON files under `artifacts/`. It
+moved into SQL in R6. What remains on disk is `artifacts/checklists/`, an
+append-only JSONL audit trail of every check-in submission, corrections included;
+`daily_log` holds the current truth. Deleting an account removes the user's file
+along with their rows.
 
 ## Request flow
 
-1. `login_required` / `admin_required` decorators (`app.py`) gate every route via
-   Flask's signed session cookie (`session['user_id']`, `session['is_admin']`).
-2. The first account ever registered is auto-promoted to admin (`register()`).
-3. Passwords are hashed with `werkzeug.security` - never stored or logged in plaintext.
-4. Admin routes re-check `is_admin` from the database on every request rather than
-   trusting the session value, so a stale/forged client-side flag can't grant access.
+1. `login_required` / `admin_required` (`app.py`) gate every API route on the
+   signed session cookie, and re-read `is_admin` and `is_active` from the database
+   on each request, so a deactivated or demoted account loses access immediately.
+2. Every write must echo the CSRF cookie in an `X-CSRF-Token` header. The SPA does
+   it in its one `request()` function; the sign-in page uses `static/js/csrf.js`.
+3. Unknown paths under server-owned prefixes (`/api/...`) answer 404 rather than
+   the SPA shell, so a typo in a `fetch()` fails loudly.
 
-## The Paths system
-
-A "Path" is a named list of daily checklist items (yes/no, rating, time-range, free
-text, each with an optional follow-up sub-question). Four defaults ship in
-`DEFAULT_PATH_LIBRARY` (Batman / Thor / Captain America / Ironman - see `app.py`);
-users can also create, rename, reorder, and delete their own. `load_user_paths()`
-lazily creates a user's `artifacts/paths/<username>.json` on first access and migrates
-legacy `selected_path` string values into the newer path-id based format.
-
-## Gamification
-
-XP, levels, streak multipliers, and badges are computed from `daily_xp` and
-`user_badges` (SQL, since it's aggregate/queried data - see above) whenever a daily
-checklist is submitted. Full scoring spec: [GAMIFICATION.md](GAMIFICATION.md).
-
-## Frontend: the redesign (`frontend/`)
+## The frontend (`frontend/`)
 
 React 19 + Vite + TypeScript, strict mode. Routed with react-router, data via
-TanStack Query, styled with Tailwind v4 driven by the token layer in
-`src/index.css`. Full component and token reference:
-[DESIGN-SYSTEM.md](DESIGN-SYSTEM.md).
+TanStack Query, animation via `motion` (LazyMotion), icons from Lucide only,
+styled with Tailwind v4 driven by the token layer in `src/index.css`. Full
+component and token reference: [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md).
 
 ```
 frontend/src/
-  api/         client.ts (fetch wrapper), queries.ts (hooks), types.ts
+  api/         client.ts (fetch wrapper), queries.ts (hooks), types.ts, assistant.ts
   components/  ui/ (primitives) charts/ (lazy Recharts) layout/ (shell)
-  pages/       one per workspace; placeholders until their phase lands
-  navigation.ts  the ten sections, their icons and accents - single source
+               assistant/ (Pulse) and one folder per workspace
+  lib/         dates, durations, units, the edit lock, motion helpers
+  pages/       one per route
+  navigation.ts  the sections, their icons and accents - single source
 ```
 
+Bundle shape: Home and Today load eagerly; every other page is a lazy chunk.
+Recharts is its own lazy chunk (import charts from `components/charts`), and so
+is the Pulse panel - the shell ships only its launcher button, which prefetches
+the panel once the instance reports an API key.
+
 Two things that bite if you don't know them: Tailwind only sees class names that
-appear as literal strings (hence the accent maps in `navigation.ts`), and charts
-must be imported from `components/charts` so Recharts stays in its own lazy chunk.
+appear as literal strings (hence the accent maps in `navigation.ts`), and a chart
+imported from anywhere but `components/charts` pulls Recharts into the importing
+chunk.
 
-## Frontend: the classic app (being retired)
+## Retired: the classic dashboard
 
-Still serving `/` until the SPA replaces it workspace by workspace.
+Until December 2026 the original Jinja dashboard lived at `/classic`, kept for
+Excel export and a few legacy views after the SPA took over `/`. Export moved to
+Settings and the rest stopped being supported, so it was removed along with its
+templates, script, stylesheet, icon set and the endpoints only it called. See
+[REFACTOR_REPORT.md](REFACTOR_REPORT.md) for the full list and what, if anything,
+replaced each piece.
 
-- `templates/index.html` - stats cards, the step-by-step checklist wizard,
-  path/profile modals, a Chart.js progress chart.
-- `static/js/app.js` - wizard engine, Paths CRUD, checklist submission, stats.
-- `static/css/style.css` - one hand-written stylesheet shared by all three Jinja
-  pages.
+## Known rough edges
 
-## Icons
-
-Two sources with a clear split - Lucide SVG for UI chrome in the SPA, and the
-hand-made PNG artwork for achievements and attributes.
-
-`static/images/icons/` holds the circular-badge-ready PNGs generated from the source
-art in `artifacts/` by `scripts/build_icons.py` (Pillow, dev-time only - not a
-runtime dependency). Every default-Path checklist item carries an `icon` key
-(`ICON_KEYS` in `app.py`). Re-run the script after adding or replacing anything in
-`artifacts/`.
-
-## Known rough edges (tracked, not yet fixed)
-
-- `artifacts/checklist_items/` is orphaned - current code reads from
-  `artifacts/paths/` and `artifacts/checklists/` only. Left in place rather than
-  deleted since it's real (if stale) user data; worth a manual cleanup pass.
-- Three `.venv*` folders exist locally from earlier experimentation - harmless
-  (gitignored) but worth pruning to just one when convenient.
+- `artifacts/paths/` and `artifacts/checklist_items/` may still exist on older
+  installs: per-user files from before R6 that nothing reads. They are untracked,
+  and account deletion removes a user's `paths` file; a manual cleanup pass would
+  remove the rest.
 - Account recovery, MFA, and an administrative audit log are not built yet.
