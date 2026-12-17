@@ -12,8 +12,8 @@ from flask import Blueprint, jsonify, request, session
 
 import locks
 from assistant import actions as action_log
-import scoring
 from scoring.units import VOLUME_KG_SQL, normalise_unit, volume_kg_sql, weight_kg_sql
+from api_support import deferred
 
 training = Blueprint('training', __name__)
 
@@ -32,12 +32,7 @@ def init_training(app, get_db_connection, login_required, recompute):
     app.register_blueprint(training)
 
 
-def _auth(view):
-    """Defers to the app's login_required, which is injected after import."""
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
 def _json_list(value):
@@ -243,12 +238,14 @@ def workouts():
         # so "Push" beats "Workout" in the history without the client restating it.
         routine_id = data.get('routine_id')
         name = (data.get('name') or '').strip()
-        if not name and routine_id:
-            routine = conn.execute(
-                'SELECT name FROM routines WHERE id = ? AND user_id = ?',
-                (routine_id, user_id),
-            ).fetchone()
-            name = routine['name'] if routine else ''
+        routine = conn.execute(
+            'SELECT name FROM routines WHERE id = ? AND user_id = ?',
+            (routine_id, user_id),
+        ).fetchone() if routine_id else None
+        # Somebody else's routine is not one this session was trained from.
+        routine_id = routine_id if routine else None
+        if not name and routine:
+            name = routine['name']
 
         cursor = conn.cursor()
         cursor.execute(
@@ -450,25 +447,39 @@ def training_summary():
     return jsonify(payload)
 
 
+def _routine_payloads(conn, rows):
+    """Routines with their exercises, in one query for the lot rather than one
+    per routine."""
+    by_routine = {row['id']: [] for row in rows}
+    if by_routine:
+        marks = ', '.join('?' for _ in by_routine)
+        for exercise in conn.execute(
+            f'''
+            SELECT r.routine_id, r.id, r.exercise_id, r.position, r.target_sets, r.target_reps,
+                   r.notes, e.name, e.category, e.primary_muscle
+            FROM routine_exercises r
+            JOIN exercises e ON e.id = r.exercise_id
+            WHERE r.routine_id IN ({marks}) ORDER BY r.routine_id, r.position
+            ''',
+            tuple(by_routine),
+        ):
+            entry = dict(exercise)
+            by_routine[entry.pop('routine_id')].append(entry)
+    return [
+        {
+            'id': row['id'],
+            'name': row['name'],
+            'split_type': row['split_type'],
+            'notes': row['notes'],
+            'archived': bool(row['archived']),
+            'exercises': by_routine[row['id']],
+        }
+        for row in rows
+    ]
+
+
 def _routine_payload(conn, row):
-    exercises = conn.execute(
-        '''
-        SELECT r.id, r.exercise_id, r.position, r.target_sets, r.target_reps, r.notes,
-               e.name, e.category, e.primary_muscle
-        FROM routine_exercises r
-        JOIN exercises e ON e.id = r.exercise_id
-        WHERE r.routine_id = ? ORDER BY r.position
-        ''',
-        (row['id'],),
-    ).fetchall()
-    return {
-        'id': row['id'],
-        'name': row['name'],
-        'split_type': row['split_type'],
-        'notes': row['notes'],
-        'archived': bool(row['archived']),
-        'exercises': [dict(e) for e in exercises],
-    }
+    return _routine_payloads(conn, [row])[0]
 
 
 def _write_routine_exercises(conn, routine_id, exercises):
@@ -521,7 +532,7 @@ def routines():
         'SELECT * FROM routines WHERE user_id = ? AND archived = 0 ORDER BY name',
         (user_id,),
     ).fetchall()
-    payload = [_routine_payload(conn, row) for row in rows]
+    payload = _routine_payloads(conn, rows)
     conn.close()
     return jsonify({'routines': payload})
 

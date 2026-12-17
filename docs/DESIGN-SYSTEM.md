@@ -209,8 +209,8 @@ cost a request each. A line icon from the same family as the rest of the chrome
 inherits `currentColor`, stays sharp at any size, and ships in a bundle already
 loaded.
 
-`scripts/build_icons.py` and `static/images/icons/` are left in place - the classic
-dashboard at `/classic` still uses them.
+The PNG set, `static/images/icons/`, and the script that generated it were
+removed with the classic dashboard, their last user.
 
 ### `ItemIcon` and inferred glyphs
 

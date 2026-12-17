@@ -5,16 +5,15 @@ import {
   ArrowUp, ArrowUpRight, BedDouble, CalendarCheck, CheckCircle2, ChefHat, Dumbbell, GraduationCap, Loader2, Pencil,
   Sparkles, SquarePen, Target, Undo2, UtensilsCrossed, X, type LucideIcon,
 } from 'lucide-react'
-import { AnimatePresence, m } from 'motion/react'
+import { m } from 'motion/react'
 
 import { api } from '../../api/client'
-import { onOpenAssistant, type OpenAssistantRequest } from '../../lib/assistantBus'
+import { type OpenAssistantRequest } from '../../lib/assistantBus'
 import {
   streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type ProposedAction,
   type WorkoutSubmission,
   visibleText,
 } from '../../api/assistant'
-import { useAssistantState } from '../../api/queries'
 import { Button } from '../ui/Button'
 import { cn } from '../../lib/cn'
 import { todayISO, weekdayMonthDay } from '../../lib/date'
@@ -566,56 +565,5 @@ export function AssistantPanel({
         <p className="mt-1.5 hidden px-1 text-caption text-ink-subtle sm:block">Enter to send · Shift + Enter for a new line</p>
       </form>
     </m.aside>
-  )
-}
-
-/**
- * The button, and the panel it opens.
- *
- * Renders nothing when the instance has no API key - see the file docstring.
- */
-export function AssistantLauncher() {
-  const [request, setRequest] = useState<OpenAssistantRequest | null>(null)
-  const assistant = useAssistantState()
-
-  // Today's "check in by chat" button fires this. Subscribed unconditionally:
-  // hooks cannot be called after an early return, and it costs nothing.
-  useEffect(() => onOpenAssistant(setRequest), [])
-
-  if (!assistant.data?.configured) return null
-
-  return (
-    <>
-      {!request && (
-        <button
-          type="button"
-          onClick={() => setRequest({ kind: 'general' })}
-          aria-label="Open Pulse"
-          title="Ask Pulse"
-          className={cn(
-            'assistant-launcher fixed bottom-20 right-4 z-40 flex h-12 items-center gap-2.5 rounded-full lg:bottom-6 lg:right-6',
-            'border border-line-strong bg-surface-raised/90 p-1.5 backdrop-blur-md lg:pr-4',
-            'transition-[transform,border-color] duration-200 ease-apple hover:-translate-y-0.5 hover:border-brand/50',
-          )}
-        >
-          <span className="assistant-mark flex size-9 items-center justify-center rounded-full text-white">
-            <Sparkles size={18} aria-hidden />
-          </span>
-          <span className="hidden text-label font-medium text-ink lg:inline">Ask Pulse</span>
-        </button>
-      )}
-
-      <AnimatePresence>
-        {request && (
-          <AssistantPanel
-            // Keyed by mode: switching from free chat to a check-in should
-            // start a fresh panel, not carry the old transcript into it.
-            key={request.kind}
-            request={request}
-            onClose={() => setRequest(null)}
-          />
-        )}
-      </AnimatePresence>
-    </>
   )
 }

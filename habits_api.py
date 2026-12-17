@@ -11,6 +11,7 @@ from datetime import date as _date
 from flask import Blueprint, jsonify, request, session
 
 import habits as habits_store
+from api_support import deferred
 
 habits_bp = Blueprint('habits', __name__)
 
@@ -25,11 +26,7 @@ def init_habits(app, get_db_connection, login_required):
     app.register_blueprint(habits_bp)
 
 
-def _auth(view):
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
 @habits_bp.route('/api/habits')

@@ -1,0 +1,13 @@
+-- A counter that lets a password change sign out every other session.
+--
+-- Sessions are signed cookies, so the server keeps no list of them to delete.
+-- A cookie stolen from a shared computer stayed valid for its full thirty days,
+-- even after the owner noticed and changed their password, because nothing on
+-- the server knew it was stale.
+--
+-- Each session now carries the account's session_version from when it signed
+-- in, and login_required compares it on every request. Changing a password, or
+-- an admin resetting one, bumps the number, and every older cookie stops
+-- working. Existing cookies carry no version and are read as 0, which matches
+-- this default, so the deploy itself signs nobody out.
+ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0;

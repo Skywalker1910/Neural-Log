@@ -14,6 +14,7 @@ import re
 from datetime import date as _date, timedelta
 
 from . import study
+from .cardkit import choice_card as _card, field as _field, short_date as _short
 
 # --- goals ---------------------------------------------------------------------------
 
@@ -40,23 +41,6 @@ def parse_goal(message):
 
 def goal_tag(choices):
     return '[[goal ' + ' '.join(f'{k}={v}' for k, v in choices.items() if v) + ']]'
-
-
-def _card(card_id, topic, eyebrow, title, prompt, **extra):
-    return {
-        'id': card_id, 'source': 'server', 'mode': 'choice', 'topic': topic,
-        'eyebrow': eyebrow, 'title': title, 'prompt': prompt,
-        'allow_other': False, 'submit_label': 'Continue', **extra,
-    }
-
-
-def _field(field_id, label, kind, value=None, required=False, placeholder=None,
-           minimum=None, maximum=None, step=None, unit=None, options=None):
-    field = {'id': field_id, 'label': label, 'type': kind, 'required': required, 'value': value,
-             'placeholder': placeholder, 'min': minimum, 'max': maximum, 'step': step, 'unit': unit}
-    if options:
-        field['options'] = options
-    return field
 
 
 def goal_question(choices, today, wish=None):
@@ -135,12 +119,6 @@ def clean_goal(title, category, description, metric, target, current, by, milest
         'current': float(current or 0) if metric else 0, 'by': by,
         'milestones': clean_milestones, 'tasks': clean_tasks,
     }
-
-
-def _short(day):
-    """'Mar 4': strftime's %-d is not portable to Windows, so strip the zero by hand."""
-    moment = _date.fromisoformat(day)
-    return f'{moment.strftime("%b")} {moment.day}'
 
 
 def goal_card(suggestion_id, goal, saved=False):

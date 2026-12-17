@@ -63,12 +63,14 @@ frontend/node_modules/
 frontend/dist/
 
 # Per-user data written at runtime - personal log content (wake times, workouts,
-# notes) and the Path templates the app regenerates on demand. This repo is
-# public; none of it belongs here. Source art for the icon set lives directly in
-# artifacts/ and stays tracked.
+# notes) and the Path templates older versions wrote. This repo is public; none
+# of it belongs here.
 artifacts/checklists/
 artifacts/paths/
 artifacts/checklist_items/
 
 # Benchmark replica secrets (see deploy/bench/bench.env.example)
 deploy/bench/bench.env
+
+# TypeScript build cache
+*.tsbuildinfo

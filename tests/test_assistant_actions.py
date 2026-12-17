@@ -10,7 +10,7 @@ import json
 import assistant.actions as actions
 import assistant.agent as agent
 from conftest import register
-from test_assistant_api import FakeClient, call, food_id, sse, turn, use_fake
+from test_assistant_api import call, food_id, sse, turn, use_fake
 
 
 def meal_call(conn, grams=80):

@@ -8,11 +8,10 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Neural Log - Sign in</title>
     <!--
-      Deliberately not linked to static/css/style.css. That stylesheet is the
-      classic app's light theme, and this page is the first thing anyone sees -
-      it has to look like the app they are about to be let into, not the one it
-      replaced. Self-contained also means the sign-in screen cannot be broken by
-      an edit to a stylesheet nobody thought applied to it.
+      Self-contained on purpose. This page is the first thing anyone sees, so it
+      has to look like the app they are about to be let into, and keeping its
+      styles inline means the sign-in screen cannot be broken by an edit to a
+      stylesheet nobody thought applied to it.
 
       The tokens below are the same values as frontend/src/index.css.
     -->
@@ -74,15 +73,11 @@
         }
 
         .mark {
-            width: 3.25rem;
-            height: 3.25rem;
-            margin: 0 auto 1.5rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 14px;
-            background: var(--brand);
-            color: #fff;
+            display: block;
+            width: 4rem;
+            height: 4rem;
+            margin: 0 auto 1.25rem;
+            object-fit: contain;
         }
 
         h1 {
@@ -317,12 +312,7 @@
 </head>
 <body>
     <main class="shell">
-        <div class="mark" aria-hidden="true">
-            <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24"
-                 fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>
-            </svg>
-        </div>
+        <img class="mark" src="/logo-192.png" width="64" height="64" alt="" aria-hidden="true" />
 
         <h1>Neural Log</h1>
         <p class="tagline">Track what you actually did.</p>
@@ -394,7 +384,6 @@
             {% endif %}
         </div>
 
-        <p class="foot">Looking for the old dashboard? <a href="/classic">Open the classic view</a></p>
     </main>
 
     <div id="login-loading" class="login-loading" role="status" aria-live="polite" aria-hidden="true">

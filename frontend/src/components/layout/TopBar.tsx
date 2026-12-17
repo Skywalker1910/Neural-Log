@@ -91,9 +91,27 @@ export function TopBar() {
               </div>
             </div>
 
-            <span className="flex size-9 items-center justify-center rounded-pill bg-discipline/12 text-label font-bold text-discipline sm:hidden">
-              {summary.data.level}
-            </span>
+            {/*
+              On a phone there is no room for "Level 24" and its bar, and a bare
+              number in a circle read as anything at all. So it says LV, its
+              ring fills toward the next level, and a tap opens Achievements.
+            */}
+            <Link
+              to="/achievements"
+              className="relative flex size-10 shrink-0 flex-col items-center justify-center rounded-pill text-discipline sm:hidden"
+              aria-label={`Level ${summary.data.level}: ${summary.data.xp_into_level.toLocaleString()} of ${summary.data.xp_for_next_level.toLocaleString()} XP to level ${summary.data.level + 1}`}
+              title={`Level ${summary.data.level} · ${summary.data.xp_into_level.toLocaleString()} / ${summary.data.xp_for_next_level.toLocaleString()} XP`}
+            >
+              <svg viewBox="0 0 40 40" className="absolute inset-0 -rotate-90" aria-hidden>
+                <circle cx="20" cy="20" r="18" fill="none" strokeWidth="2.5" className="stroke-discipline/20" />
+                <circle cx="20" cy="20" r="18" fill="none" strokeWidth="2.5" strokeLinecap="round"
+                        className="stroke-discipline transition-[stroke-dashoffset] duration-700 ease-apple"
+                        strokeDasharray={2 * Math.PI * 18}
+                        strokeDashoffset={2 * Math.PI * 18 * (1 - Math.max(xpPct, 2) / 100)} />
+              </svg>
+              <span className="text-[7px] font-semibold uppercase leading-none tracking-[0.12em] opacity-80" aria-hidden>Lv</span>
+              <span className="tabular text-[13px] font-bold leading-tight" aria-hidden>{summary.data.level}</span>
+            </Link>
           </>
         ) : null}
         <Link to="/profile" className="profile-nav-link" aria-label={user.data?.username ? `${user.data.username}'s profile` : 'Your profile'} title="Your profile">

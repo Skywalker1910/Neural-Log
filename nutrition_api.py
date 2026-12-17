@@ -16,6 +16,7 @@ from assistant import actions as action_log
 import scoring
 from scoring import nutrition as nut
 from scoring.units import normalise_unit
+from api_support import deferred
 
 nutrition_bp = Blueprint('nutrition', __name__)
 
@@ -32,11 +33,7 @@ def init_nutrition(app, get_db_connection, login_required, recompute):
     app.register_blueprint(nutrition_bp)
 
 
-def _auth(view):
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
 def _slugify(name, prefix=''):
@@ -244,15 +241,26 @@ def _write_recipe_food(conn, food_id, name, ingredients, total_grams, servings=1
     return per_100g
 
 
-def _load_ingredients(conn, entries):
-    """Attach per-100g values to the {food_id, grams} pairs a client sends."""
+def _load_ingredients(conn, entries, user_id):
+    """Attach per-100g values to the {food_id, grams} pairs a client sends.
+
+    Only the library and `user_id`'s own foods resolve. Looking ids up across
+    every account let a recipe borrow somebody else's custom food, and the
+    recipe then echoed that food's name and macros back to the borrower - so
+    walking the ids listed everyone's private foods and dishes.
+    """
     resolved = []
     for entry in entries or []:
+        if not isinstance(entry, dict):
+            continue
         food_id = entry.get('food_id')
         grams = entry.get('grams')
         if not food_id or not grams:
             continue
-        food = conn.execute('SELECT * FROM foods WHERE id = ?', (food_id,)).fetchone()
+        food = conn.execute(
+            'SELECT * FROM foods WHERE id = ? AND (user_id IS NULL OR user_id = ?)',
+            (food_id, user_id),
+        ).fetchone()
         if food is None:
             continue
         resolved.append({
@@ -337,7 +345,7 @@ def recipes():
             conn.close()
             return jsonify({'error': str(error)}), 400
 
-        ingredients = _load_ingredients(conn, data.get('ingredients'))
+        ingredients = _load_ingredients(conn, data.get('ingredients'), user_id)
         if not ingredients:
             conn.close()
             return jsonify({'error': 'a recipe needs at least one ingredient'}), 400
@@ -396,7 +404,7 @@ def recipe_detail(recipe_id):
             return jsonify({'error': str(error)}), 400
 
         if 'ingredients' in data:
-            ingredients = _load_ingredients(conn, data['ingredients'])
+            ingredients = _load_ingredients(conn, data['ingredients'], user_id)
             if not ingredients:
                 conn.close()
                 return jsonify({'error': 'a recipe needs at least one ingredient'}), 400
@@ -413,7 +421,7 @@ def recipe_detail(recipe_id):
                 for r in conn.execute(
                     'SELECT food_id, grams FROM recipe_ingredients WHERE recipe_id = ? '
                     'ORDER BY position', (recipe_id,))
-            ])
+            ], user_id)
 
         servings = float(data.get('servings') or row['servings'] or 1)
         _write_recipe_food(conn, row['food_id'], name, ingredients, total_grams, servings)

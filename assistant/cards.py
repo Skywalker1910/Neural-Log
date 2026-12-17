@@ -8,6 +8,8 @@ typed answer.
 """
 import re
 
+from .cardkit import field
+
 
 MUSCLES = {
     'back': ('back',),
@@ -193,40 +195,6 @@ def _rows_card(card_id, title, prompt, reason, rows, unit):
         'allow_add': True,
         'submit_label': 'Log session',
     }
-
-
-def _exercise_card(conn, user_id, muscles):
-    values = sorted({muscle for group in muscles for muscle in MUSCLES[group]})
-    marks = ', '.join('?' for _ in values)
-    rows = conn.execute(
-        'SELECT id, name, primary_muscle, equipment, category FROM exercises '
-        f'WHERE primary_muscle IN ({marks}) '
-        'AND (user_id IS NULL OR user_id = ?) AND COALESCE(archived, 0) = 0 '
-        'ORDER BY is_compound DESC, name LIMIT 12',
-        (*values, user_id),
-    ).fetchall()
-    if not rows:
-        return None
-
-    return _rows_card(
-        card_id=f"exercise-picker-{'-'.join(muscles)}",
-        title='What did you do?',
-        prompt='Tick what you did and fill in each one. Empty rows are ignored.',
-        reason='Your muscle groups shape this list.',
-        rows=[
-            {
-                'exercise_id': row['id'], 'name': row['name'],
-                'detail': ' - '.join(part for part in (row['primary_muscle'], row['equipment']) if part),
-                'category': row['category'],
-                # Nothing pre-ticked: this is a menu of what they *could* have
-                # done, and a pre-ticked menu logs the menu.
-                'selected': False,
-                'sets': None, 'reps': None, 'weight': None,
-            }
-            for row in rows
-        ],
-        unit=preferred_unit(conn, user_id),
-    )
 
 
 def _routine_exercise_card(conn, user_id, text):
@@ -561,14 +529,9 @@ def sleep_card(conn, user_id, day):
         'allow_other': False,
         'submit_label': 'Log sleep',
         'fields': [
-            {'id': 'bedtime', 'label': 'Bedtime', 'type': 'time', 'required': True,
-             'value': usual('bedtime', '23:00'), 'placeholder': None, 'min': None, 'max': None,
-             'step': None, 'unit': None},
-            {'id': 'wake_time', 'label': 'Wake time', 'type': 'time', 'required': True,
-             'value': usual('wake_time', '07:00'), 'placeholder': None, 'min': None, 'max': None,
-             'step': None, 'unit': None},
-            {'id': 'quality', 'label': 'Quality', 'type': 'rating', 'required': False,
-             'value': None, 'placeholder': None, 'min': 1, 'max': 5, 'step': None, 'unit': None},
+            field('bedtime', 'Bedtime', 'time', value=usual('bedtime', '23:00'), required=True),
+            field('wake_time', 'Wake time', 'time', value=usual('wake_time', '07:00'), required=True),
+            field('quality', 'Quality', 'rating', minimum=1, maximum=5),
         ],
         'message_suffix': f'[[sleep date={day}]]',
     }

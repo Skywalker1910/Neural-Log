@@ -2,8 +2,10 @@ from flask import (
     Flask, abort, render_template, request, jsonify, send_file, send_from_directory,
     session, redirect, url_for
 )
-from datetime import datetime, timedelta, timezone
+from datetime import date as date_cls, datetime, timedelta, timezone
+import io
 import sqlite3
+import io
 import json
 from pathlib import Path
 import openpyxl
@@ -95,8 +97,9 @@ def _resolve_user_id(conn, username):
 def load_user_paths(user_row, conn=None):
     """The user's paths, in the shape every caller has always received.
 
-    Storage moved into SQL in R6; the payload did not change, which is what keeps
-    the Jinja app, static/js/app.js and the SPA's Today page working untouched.
+    Storage moved into SQL in R6; the payload did not change, which is what kept
+    every client working untouched. Today, the SPA's Today page and Pulse's
+    check-in read it.
 
     Since migration 011 there is exactly one path in it, synthesised from the
     shared daily survey plus that person's own questions. Four hero Paths became
@@ -283,6 +286,26 @@ STREAK_MULTIPLIER_PCT_PER_DAY = 2   # +2% total XP per consecutive day logged...
 STREAK_MULTIPLIER_CAP_PCT = 50      # ...capped at +50% (a 25-day streak)
 
 
+def _parse_log_date(value):
+    """A logged date as a date, or None if it does not parse.
+
+    Accepts exactly what strptime('%Y-%m-%d') accepts - which includes unpadded
+    dates like '2026-1-5' - but takes date.fromisoformat's much faster path for
+    the canonical 'YYYY-MM-DD' that every writer produces. The leaderboard
+    parses one of these per streak day per account, so the difference is most
+    of its cost.
+    """
+    if isinstance(value, str) and len(value) == 10 and value[4] == '-' and value[7] == '-':
+        try:
+            return date_cls.fromisoformat(value)
+        except ValueError:
+            pass
+    try:
+        return datetime.strptime(value, '%Y-%m-%d').date()
+    except (ValueError, TypeError):
+        return None
+
+
 def calculate_current_streak(conn, user_id, as_of=None):
     """Consecutive-day streak, as of a date (default: today).
 
@@ -292,41 +315,38 @@ def calculate_current_streak(conn, user_id, as_of=None):
     silently lose its multiplier, and a day earned with no streak at all would
     gain one.
     """
-    streak_rows = conn.execute('''
+    # Read newest-first and stop at the first gap. The cursor streams off the
+    # covering (user_id, date) index, so a streak of n days costs n rows no
+    # matter how long the history behind it is - which is what keeps the
+    # leaderboard, calling this once per account, from reading every check-in
+    # everyone has ever logged.
+    rows = conn.execute('''
         SELECT DISTINCT date
         FROM activities
         WHERE user_id = ? AND (? IS NULL OR date <= ?)
         ORDER BY date DESC
-    ''', (user_id, as_of, as_of)).fetchall()
-
-    activity_dates = []
-    for row in streak_rows:
-        try:
-            activity_dates.append(datetime.strptime(row['date'], '%Y-%m-%d').date())
-        except (ValueError, TypeError):
-            continue
-
-    if not activity_dates:
-        return 0
+    ''', (user_id, as_of, as_of))
 
     today = (datetime.strptime(as_of, '%Y-%m-%d').date() if as_of
              else datetime.now().date())
-    latest_date = activity_dates[0]
-
-    if latest_date < (today - timedelta(days=1)):
-        return 0
-
-    streak = 1
-    previous_date = latest_date
-    for activity_date in activity_dates[1:]:
-        day_gap = (previous_date - activity_date).days
-        if day_gap == 0:
+    streak = 0
+    previous_date = None
+    for row in rows:
+        activity_date = _parse_log_date(row['date'])
+        if activity_date is None:
             continue
-        if day_gap == 1:
+        if previous_date is None:
+            if activity_date < (today - timedelta(days=1)):
+                return 0
+            streak = 1
+        else:
+            day_gap = (previous_date - activity_date).days
+            if day_gap == 0:
+                continue
+            if day_gap != 1:
+                break
             streak += 1
-            previous_date = activity_date
-            continue
-        break
+        previous_date = activity_date
 
     return streak
 
@@ -431,10 +451,10 @@ def _extract_self_rating(checklist_items, custom_responses):
 def compute_completion_percent(checklist_items, custom_responses):
     """Weight-based completion for one day, computed server-side.
 
-    The client sends its own completion_percent, but it counts *answered*
-    items rather than *completed* ones (static/js/app.js), and the wizard
-    refuses to advance without an answer - so it reports 100 even for a day
-    answered entirely "No". Scoring and badges must not trust it.
+    The retired classic wizard sent its own completion_percent, but it counted
+    *answered* items rather than *completed* ones and refused to advance without
+    an answer - so it reported 100 even for a day answered entirely "No".
+    Scoring and badges never trust a client's figure.
 
     Rating items are excluded, matching calculate_daily_xp.
     """
@@ -680,6 +700,26 @@ def _todays_completion_percent(conn, user_id):
     return row['completion_pct'] if row else 0
 
 
+def _session_is_current(user):
+    """Whether this signed-in session still speaks for `user`.
+
+    Suspended accounts are refused, and so is any session older than the
+    account's last password change: the cookie carries the session_version it
+    was issued under (migration 030), and a password change bumps the number.
+    A cookie from before that migration carries none and reads as 0, the
+    column's default, so upgrading signs nobody out.
+    """
+    if not user or not user['is_active']:
+        return False
+    return int(session.get('session_version') or 0) == int(user['session_version'] or 0)
+
+
+def _bump_session_version(conn, user_id):
+    """Invalidate every session of `user_id`. Returns the new version."""
+    conn.execute('UPDATE users SET session_version = session_version + 1 WHERE id = ?', (user_id,))
+    return conn.execute('SELECT session_version FROM users WHERE id = ?', (user_id,)).fetchone()[0]
+
+
 # Decorator for routes that require login
 def login_required(f):
     @wraps(f)
@@ -689,12 +729,12 @@ def login_required(f):
 
         conn = get_db_connection()
         user = conn.execute(
-            'SELECT is_admin, is_active FROM users WHERE id = ?',
+            'SELECT is_admin, is_active, session_version FROM users WHERE id = ?',
             (session['user_id'],),
         ).fetchone()
         conn.close()
 
-        if not user or not user['is_active']:
+        if not _session_is_current(user):
             session.clear()
             return redirect(url_for('login'))
 
@@ -711,12 +751,12 @@ def admin_required(f):
         
         conn = get_db_connection()
         user = conn.execute(
-            'SELECT is_admin, is_active FROM users WHERE id = ?',
+            'SELECT is_admin, is_active, session_version FROM users WHERE id = ?',
             (session['user_id'],),
         ).fetchone()
         conn.close()
 
-        if not user or not user['is_active']:
+        if not _session_is_current(user):
             session.clear()
             return redirect(url_for('login'))
 
@@ -744,9 +784,10 @@ def render_login_page():
 def login():
     """Handle user login"""
     if request.method == 'POST':
-        data = request.json or {}
-        username = (data.get('username') or '').strip()
-        password = data.get('password') or ''
+        data = request.get_json(silent=True)
+        data = data if isinstance(data, dict) else {}
+        username = str(data.get('username') or '').strip()
+        password = data.get('password') if isinstance(data.get('password'), str) else ''
         ip = security.client_ip()
 
         conn = get_db_connection()
@@ -761,7 +802,12 @@ def login():
 
         user = conn.execute('SELECT * FROM users WHERE username = ?', (username,)).fetchone()
 
-        if user and user['is_active'] and check_password_hash(user['password_hash'], password):
+        # An unknown username still pays for a hash, so how long the refusal
+        # takes does not say whether the account exists.
+        password_ok = (check_password_hash(user['password_hash'], password)
+                       if user else security.burn_password_check(password))
+
+        if user and user['is_active'] and password_ok:
             security.clear_login_failures(conn, username, ip)
             conn.close()
 
@@ -769,6 +815,7 @@ def login():
             session['user_id'] = user['id']
             session['username'] = user['username']
             session['is_admin'] = bool(user['is_admin'])
+            session['session_version'] = user['session_version']
             paths_payload = load_user_paths(user)
             selected_path = get_selected_path(paths_payload)
 
@@ -793,12 +840,21 @@ def login():
 def register():
     """Handle user registration"""
     if request.method == 'POST':
-        data = request.json
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({'success': False, 'message': 'Username and password required'}), 400
         username = data.get('username')
         password = data.get('password')
         email = data.get('email', '')
         if not username or not password:
             return jsonify({'success': False, 'message': 'Username and password required'}), 400
+        if not isinstance(email, str):
+            email = ''
+        # Checked before the invite code is, so a refusal here says nothing
+        # about the code; the same rules hold on rename and password change.
+        problem = security.username_problem(username) or security.password_problem(password)
+        if problem:
+            return jsonify({'success': False, 'message': problem}), 400
 
         # No path to choose since migration 011. Everyone gets the shared daily
         # survey, and anything they want on top of it they add afterwards.
@@ -822,7 +878,9 @@ def register():
         # without it the old first-user-wins rule stands, which is fine on a
         # laptop and a land-grab on a fresh public database.
         user_count = conn.execute('SELECT COUNT(*) as count FROM users').fetchone()['count']
-        is_admin = 1 if security.grants_admin(username, user_count) else 0
+        admin_count = conn.execute(
+            'SELECT COUNT(*) AS count FROM users WHERE is_admin = 1').fetchone()['count']
+        is_admin = 1 if security.grants_admin(username, user_count, admin_count) else 0
         
         # Create new user
         password_hash = generate_password_hash(password)
@@ -836,20 +894,27 @@ def register():
             'VALUES (?, ?, ?, ?, NULL)',
             (username, password_hash, email, is_admin)
         )
-        conn.commit()
         user_id = cursor.lastrowid
 
-        # If a DB-backed invite code was used, mark it redeemed.
-        invite_code = (data.get('invite_code') or '').strip()
-        if invite_code:
-            security.redeem_invite_code(conn, invite_code, user_id)
-
+        # A DB-backed code is claimed in the same transaction as the account.
+        # If somebody else claimed it since check_registration looked, the
+        # account is rolled back rather than created on a spent code.
+        invite_code = str(data.get('invite_code') or '').strip()
+        claimed = bool(invite_code) and security.redeem_invite_code(conn, invite_code, user_id)
+        if (security.registration_mode() == security.INVITE and not claimed
+                and not security.is_shared_code(invite_code)):
+            conn.rollback()
+            conn.close()
+            return jsonify({'success': False, 'message': 'That invite code is not valid.'}), 403
+        conn.commit()
         conn.close()
 
-        # Log in the new user
+        # Log in the new user, starting from an empty session.
+        session.clear()
         session['user_id'] = user_id
         session['username'] = username
         session['is_admin'] = bool(is_admin)
+        session['session_version'] = 0
         
         return jsonify({
             'success': True,
@@ -869,9 +934,9 @@ def logout():
     rule CSRF protection exists to enforce: a request the user did not make
     should not change their state.
 
-    GET now renders a confirmation instead of a redirect, so the links in the
-    classic app and any old bookmark still lead somewhere sensible rather than
-    404ing. The SPA posts directly and never sees it.
+    GET now renders a confirmation instead of a redirect, so an old bookmark
+    still leads somewhere sensible rather than 404ing. The SPA posts directly
+    and never sees it.
     """
     if request.method == 'GET':
         return render_template('logout.html')
@@ -912,9 +977,8 @@ def current_user():
 def update_privacy():
     """Whether this account appears on the leaderboard.
 
-    Its own endpoint rather than a field on the profile update, because that one
-    renames the account and rewrites path selections - a toggle should not be
-    able to fail because a username is taken.
+    Its own endpoint, so a privacy toggle can never fail for a reason that has
+    nothing to do with privacy.
     """
     data = request.json or {}
     opt_out = 1 if data.get('leaderboard_opt_out') else 0
@@ -928,80 +992,6 @@ def update_privacy():
     conn.close()
 
     return jsonify({'success': True, 'leaderboard_opt_out': bool(opt_out)})
-
-@app.route('/api/user/profile', methods=['PUT'])
-@login_required
-def update_user_profile():
-    """Update current user's profile settings"""
-    user_id = session.get('user_id')
-    data = request.json or {}
-
-    new_username = (data.get('username') or '').strip()
-    selected_path_id = (data.get('selected_path') or '').strip()
-
-    if not new_username:
-        return jsonify({'success': False, 'message': 'Username is required'}), 400
-
-    conn = get_db_connection()
-    current_user_row = conn.execute('SELECT username, selected_path, custom_path_items FROM users WHERE id = ?', (user_id,)).fetchone()
-
-    if not current_user_row:
-        conn.close()
-        return jsonify({'success': False, 'message': 'User not found'}), 404
-
-    old_username = current_user_row['username']
-
-    # Ensure username uniqueness (excluding current user)
-    existing_user = conn.execute(
-        'SELECT id FROM users WHERE username = ? AND id != ?',
-        (new_username, user_id)
-    ).fetchone()
-    if existing_user:
-        conn.close()
-        return jsonify({'success': False, 'message': 'Username already exists'}), 400
-
-    paths_payload = load_user_paths(current_user_row, conn)
-    if selected_path_id and not any(path['id'] == selected_path_id for path in paths_payload['paths']):
-        conn.close()
-        return jsonify({'success': False, 'message': 'Invalid path selection'}), 400
-
-    if selected_path_id:
-        paths_payload['selected_path_id'] = selected_path_id
-
-    selected_path = get_selected_path(paths_payload)
-    selected_path_name = selected_path['name'] if selected_path else 'Batman Path'
-
-    conn.execute(
-        'UPDATE users SET username = ?, selected_path = ? WHERE id = ?',
-        (new_username, selected_path_name, user_id)
-    )
-    conn.commit()
-    conn.close()
-
-    # Keep session in sync with updated username
-    session['username'] = new_username
-
-    # Rename checklist artifact file if username changed
-    if old_username != new_username:
-        old_file = get_checklist_file_path(old_username)
-        new_file = get_checklist_file_path(new_username)
-        if old_file.exists() and not new_file.exists():
-            old_file.rename(new_file)
-
-        old_paths_file = get_user_paths_file_path(old_username)
-        new_paths_file = get_user_paths_file_path(new_username)
-        if old_paths_file.exists() and not new_paths_file.exists():
-            old_paths_file.rename(new_paths_file)
-
-    # Nothing to rewrite. Questions live in SQL keyed by user id, not by name,
-    # so a rename no longer touches them.
-
-    return jsonify({
-        'success': True,
-        'username': new_username,
-        'selected_path': selected_path_name,
-        'selected_path_id': paths_payload.get('selected_path_id')
-    })
 
 @app.route('/api/checklist-items', methods=['GET', 'PUT'])
 @login_required
@@ -1036,10 +1026,9 @@ def checklist_items():
 # ---------------------------------------------------------------------------
 # Paths, retired.
 #
-# GET survives as a read-only compatibility view - the Jinja app,
-# static/js/app.js and the SPA's Today page all read
-# `{paths: [...], selected_path_id}`, and all three only ever used it to find the
-# list of questions. It now returns exactly one path: the shared daily survey.
+# GET survives as a read-only compatibility view - the SPA's Today page reads
+# `{paths: [...], selected_path_id}`, and only ever used it to find the list of
+# questions. It now returns exactly one path: the shared daily survey.
 #
 # The write half is gone. Creating, renaming, deleting and selecting a Path are
 # all operations on a concept that no longer exists, and answering them with a
@@ -1087,7 +1076,6 @@ def paths_write_retired(path_id=None):
     return jsonify(PATHS_RETIRED), 410
 
 
-
 @app.route('/api/user/reset-password', methods=['POST'])
 @login_required
 def reset_current_user_password():
@@ -1116,6 +1104,9 @@ def reset_current_user_password():
         return jsonify({'success': False, 'message': 'Current password is incorrect'}), 400
 
     conn.execute('UPDATE users SET password_hash = ? WHERE id = ?', (generate_password_hash(new_password), user_id))
+    # Every other session ends - the reason to change a password is usually
+    # that somebody else might have it. This one carries on.
+    session['session_version'] = _bump_session_version(conn, user_id)
     conn.commit()
     conn.close()
 
@@ -1130,10 +1121,9 @@ def reset_current_user_password():
 # only way to see it was to type the URL. The redesign was invisible to the
 # person it was built for.
 #
-# So / is the SPA, and the classic dashboard keeps its own address at /classic
-# until the last few features that only exist there (notably Excel export) are
-# ported. /app still resolves, because it is in the browser history of everyone
-# who has been testing.
+# So / is the SPA. The classic dashboard that used to live at /classic has been
+# retired; that address and /app both redirect to /, because they are in the
+# browser history of everyone who has been using the app.
 # ---------------------------------------------------------------------------
 
 SPA_NOT_BUILT_HTML = """<!doctype html>
@@ -1147,7 +1137,6 @@ border-radius:6px}a{color:#2997ff}</style></head><body>
 <a href="http://localhost:5173/">localhost:5173</a></p>
 <p>Or build it once so Flask can serve it from here:</p>
 <p><code>cd frontend &amp;&amp; npm run build</code></p>
-<p><a href="/classic">Back to the classic dashboard</a></p>
 </body></html>"""
 
 # Prefixes Flask owns. Werkzeug already prefers a specific rule over the
@@ -1155,7 +1144,7 @@ border-radius:6px}a{color:#2997ff}</style></head><body>
 # GET /api/typo would hand back the SPA shell with a 200, and a fetch() would
 # fail somewhere far away trying to parse HTML as JSON.
 SERVER_PREFIXES = ('api/', 'static/', 'assets/', 'login', 'logout', 'register',
-                   'admin', 'classic', 'healthz')
+                   'admin', 'healthz')
 
 
 @app.route('/healthz')
@@ -1239,19 +1228,23 @@ def spa_legacy_redirect(subpath=''):
     return redirect('/' + subpath)
 
 
-@app.route('/classic')
-@login_required
-def classic():
-    """The original Jinja dashboard, kept for Excel export and legacy insights."""
-    return render_template('index.html')
+@app.route('/classic', strict_slashes=False)
+@app.route('/classic/<path:_subpath>')
+def classic_retired(_subpath=''):
+    """The classic Jinja dashboard was retired in favour of the SPA.
+
+    Everything it did has a home there (Excel export is in Settings), so an old
+    bookmark lands on Home rather than on a 404.
+    """
+    return redirect('/')
 
 
 def score_checklist_day(conn, user_id, date, checklist_payload, activity_id=None):
     """Score one logged day: XP, badges, the daily log, and the attribute series.
 
-    Shared by the legacy wizard's POST /api/activities and the SPA's
-    PUT /api/days/<date>, because a day logged from one must score exactly the
-    same as the same day logged from the other.
+    Called by record_checklist_day(), which both the SPA's PUT /api/days/<date>
+    and Pulse's check-in go through, so a day scores the same whichever way it
+    was logged.
 
     Returns (newly_earned_badges, completion_percent).
     """
@@ -1269,10 +1262,9 @@ def score_checklist_day(conn, user_id, date, checklist_payload, activity_id=None
     checklist_items = used_path.get('checklist_items', [])
     custom_responses = checklist_payload.get('custom_responses', {}) or {}
 
-    # Deliberately ignores any completion_percent in the payload: the legacy
-    # client reports answered/total, which is ~always 100 because the wizard
-    # forces an answer to every step. Badges keyed off completion (perfect-day)
-    # need completed/total, weighted, computed here.
+    # Computed here rather than trusted from a client: badges keyed off
+    # completion (perfect-day) need completed/total, weighted, and the retired
+    # classic wizard reported answered/total, which was almost always 100.
     completion_percent = compute_completion_percent(checklist_items, custom_responses)
 
     newly_earned = award_daily_xp(
@@ -1310,121 +1302,43 @@ def score_checklist_day(conn, user_id, date, checklist_payload, activity_id=None
     return badges, completion_percent
 
 
-@app.route('/api/activities', methods=['GET', 'POST'])
+@app.route('/api/gamification/ledger/entries')
 @login_required
-def activities():
-    """Handle GET and POST requests for activities"""
-    user_id = session.get('user_id')
+def gamification_ledger_entries():
+    """The ledger a page at a time, for the expanded Recent XP view.
+
+    ?limit (1-50, default 20), ?from and ?to (YYYY-MM-DD, inclusive) and
+    ?before, the `next` cursor of the previous page. A malformed value is a 400,
+    never a 500.
+    """
+    def day(name):
+        value = (request.args.get(name) or '').strip()
+        if not value:
+            return None
+        try:
+            return date_cls.fromisoformat(value).isoformat()
+        except ValueError:
+            raise ValueError(f'{name} must be a date like 2026-12-17')
+
+    try:
+        limit = int(request.args.get('limit', 20))
+        start, end = day('from'), day('to')
+        before = None
+        if request.args.get('before'):
+            cursor_date, _, cursor_id = request.args['before'].partition('_')
+            before = (date_cls.fromisoformat(cursor_date).isoformat(), int(cursor_id))
+    except ValueError as error:
+        message = str(error) if 'must be' in str(error) else 'limit and before must be well formed'
+        return jsonify({'success': False, 'message': message}), 400
+    if start and end and start > end:
+        start, end = end, start
+
     conn = get_db_connection()
-    
-    if request.method == 'POST':
-        data = request.json
-        locked = locks.locked_response(data.get('date'))
-        if locked:
-            conn.close()
-            return locked
-        cursor = conn.cursor()
-        cursor.execute('''
-            INSERT INTO activities (user_id, date, activity_name, description, duration, progress_score, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        ''', (
-            user_id,
-            data['date'],
-            data['activity_name'],
-            data.get('description', ''),
-            data.get('duration', 0),
-            data.get('progress_score', 0),
-            data.get('notes', '')
-        ))
-        conn.commit()
-        activity_id = cursor.lastrowid
-
-        newly_earned_badges = []
-        if data.get('activity_name') == 'Daily Checklist':
-            checklist_payload = data.get('checklist_data') if isinstance(data.get('checklist_data'), dict) else {
-                'date': data.get('date'),
-                'description': data.get('description', ''),
-                'notes': data.get('notes', ''),
-                'progress_score': data.get('progress_score', 0)
-            }
-            save_checklist_to_file(user_id, session.get('username', f'user_{user_id}'), activity_id, checklist_payload)
-
-            newly_earned_badges, _ = score_checklist_day(
-                conn, user_id, data.get('date'), checklist_payload, activity_id
-            )
-
-        conn.close()
-        return jsonify({'success': True, 'id': activity_id, 'newly_earned_badges': newly_earned_badges}), 201
-    
-    # GET request - only return activities for current user
-    activities = conn.execute(
-        'SELECT * FROM activities WHERE user_id = ? ORDER BY date DESC',
-        (user_id,)
-    ).fetchall()
+    entries, cursor = xp.ledger_page(conn, session.get('user_id'), limit=max(1, min(limit, 50)),
+                                     before=before, start=start, end=end)
     conn.close()
-    
-    return jsonify([dict(row) for row in activities])
+    return jsonify({'entries': entries, 'next': cursor})
 
-@app.route('/api/activities/<int:activity_id>', methods=['DELETE'])
-@login_required
-def delete_activity(activity_id):
-    """Delete a specific activity"""
-    user_id = session.get('user_id')
-    conn = get_db_connection()
-    row = conn.execute('SELECT date FROM activities WHERE id = ? AND user_id = ?',
-                       (activity_id, user_id)).fetchone()
-    locked = locks.locked_response(row['date']) if row else None
-    if locked:
-        conn.close()
-        return locked
-    conn.execute('DELETE FROM activities WHERE id = ? AND user_id = ?', (activity_id, user_id))
-    conn.commit()
-    conn.close()
-    return jsonify({'success': True})
-
-@app.route('/api/stats')
-@login_required
-def stats():
-    """Get statistics about activities"""
-    user_id = session.get('user_id')
-    conn = get_db_connection()
-    
-    # Get total days logged
-    total_days = conn.execute('''
-        SELECT COUNT(DISTINCT date) as count FROM activities WHERE user_id = ?
-    ''', (user_id,)).fetchone()['count']
-    
-    # Get total activities
-    total_activities = conn.execute('''
-        SELECT COUNT(*) as count FROM activities WHERE user_id = ?
-    ''', (user_id,)).fetchone()['count']
-    
-    # Get average progress score
-    avg_score = conn.execute('''
-        SELECT AVG(progress_score) as avg FROM activities WHERE user_id = ? AND progress_score > 0
-    ''', (user_id,)).fetchone()['avg'] or 0
-    
-    # Get activities by date for chart
-    activities_by_date = conn.execute('''
-        SELECT date, COUNT(*) as count, AVG(progress_score) as avg_score
-        FROM activities
-        WHERE user_id = ?
-        GROUP BY date
-        ORDER BY date
-    ''', (user_id,)).fetchall()
-
-    # Calculate current streak based on distinct activity dates
-    current_streak = calculate_current_streak(conn, user_id)
-
-    conn.close()
-    
-    return jsonify({
-        'total_days': total_days,
-        'total_activities': total_activities,
-        'current_streak': current_streak,
-        'avg_score': round(avg_score, 2),
-        'activities_by_date': [dict(row) for row in activities_by_date]
-    })
 
 @app.route('/api/gamification/ledger')
 @login_required
@@ -1588,13 +1502,10 @@ def day_detail(date):
 def save_day(date):
     """Log or re-log one day from the SPA.
 
-    The legacy wizard posts to /api/activities and APPENDS a row every time,
-    which is why `activities` accumulates duplicates for a re-submitted day.
-    This updates in place instead - one checklist row per date - so editing
-    today corrects the record rather than logging it twice.
-
-    Scoring goes through the same score_checklist_day() the wizard uses, so a
-    day logged here is indistinguishable from one logged there.
+    The retired classic wizard appended an `activities` row on every submit,
+    which is why older accounts hold duplicates for a re-submitted day. This
+    updates in place instead - one checklist row per date - so editing today
+    corrects the record rather than logging it twice.
     """
     user_id = session.get('user_id')
     username = session.get('username', f'user_{user_id}')
@@ -1638,10 +1549,10 @@ def record_checklist_day(conn, user_id, username, date, responses, *,
     """Write one day's checklist and score it. The only path that does this.
 
     Extracted from save_day() so the assistant can answer the check-in through
-    exactly the same code. That matters more than the deduplication: save_day's
-    own docstring says a day logged there must be indistinguishable from one
-    logged by the legacy wizard, and a second implementation behind a chat
-    window is precisely the drift it warns about - one that writes the
+    exactly the same code. That matters more than the deduplication: a day
+    logged in chat must be indistinguishable from one logged on Today, and a
+    second implementation behind a chat window is precisely the drift that
+    breaks it - one that writes the
     daily_log row but forgets the activity row, or scores without the audit
     trail, and shows up weeks later as a streak that is wrong by a day.
 
@@ -1659,8 +1570,8 @@ def record_checklist_day(conn, user_id, username, date, responses, *,
 
     answered = sum(1 for value in responses.values() if str(value).strip())
     description = f'{answered} of {len(responses)} answered'
-    # Mirrors the legacy client, which sends the 1-5 self-rating doubled. Kept
-    # identical so /api/stats keeps meaning one thing across both writers.
+    # Mirrors the retired classic client, which sent the 1-5 self-rating
+    # doubled. Kept so the Excel export means the same thing for old and new rows.
     progress_score = int(self_rating) * 2 if str(self_rating or '').strip().isdigit() else 0
 
     existing = conn.execute(
@@ -1795,15 +1706,20 @@ def leaderboard(scope):
     conn = get_db_connection()
 
     if scope == 'monthly':
+        # Every date that starts with '2026-12' sorts at or after '2026-12' and
+        # before '2026-13', so this range is the same set as LIKE '2026-12%' -
+        # but unlike LIKE, it can be answered from the (user_id, date) index.
         month_prefix = datetime.now().strftime('%Y-%m')
+        month_end = month_prefix[:-1] + chr(ord(month_prefix[-1]) + 1)
         rows = conn.execute('''
             SELECT users.id as user_id, users.username, COALESCE(SUM(daily_xp.total_xp), 0) as total_xp
             FROM users
-            LEFT JOIN daily_xp ON daily_xp.user_id = users.id AND daily_xp.date LIKE ?
+            LEFT JOIN daily_xp ON daily_xp.user_id = users.id
+                              AND daily_xp.date >= ? AND daily_xp.date < ?
             WHERE users.leaderboard_opt_out = 0
             GROUP BY users.id
             ORDER BY total_xp DESC, users.username ASC
-        ''', (f'{month_prefix}%',)).fetchall()
+        ''', (month_prefix, month_end)).fetchall()
     else:
         rows = conn.execute('''
             SELECT users.id as user_id, users.username, COALESCE(SUM(daily_xp.total_xp), 0) as total_xp
@@ -1838,86 +1754,37 @@ def leaderboard(scope):
         'viewer_hidden': bool(opted_out['leaderboard_opt_out']) if opted_out else False,
     })
 
-@app.route('/api/milestones/<int:days>')
-@login_required
-def get_milestone(days):
-    """Get milestone insights for specific day count"""
-    if days not in [10, 25, 45, 70, 100]:
-        return jsonify({'error': 'Invalid milestone day'}), 400
-    
-    user_id = session.get('user_id')
-    conn = get_db_connection()
-    
-    # Get all activities up to this milestone for current user
-    activities = conn.execute('''
-        SELECT * FROM activities WHERE user_id = ? ORDER BY date
-    ''', (user_id,)).fetchall()
-    
-    # Calculate insights
-    total_activities = len(activities)
-    avg_score = sum(a['progress_score'] for a in activities if a['progress_score']) / max(total_activities, 1)
-    unique_activity_types = len(set(a['activity_name'] for a in activities))
-    total_duration = sum(a['duration'] for a in activities if a['duration'])
-    
-    # Get activity distribution
-    activity_counts = {}
-    for activity in activities:
-        name = activity['activity_name']
-        activity_counts[name] = activity_counts.get(name, 0) + 1
-    
-    insights = {
-        'milestone_day': days,
-        'total_activities': total_activities,
-        'avg_progress_score': round(avg_score, 2),
-        'unique_activity_types': unique_activity_types,
-        'total_duration_hours': round(total_duration / 60, 2),
-        'activity_distribution': activity_counts,
-        'activities': [dict(row) for row in activities]
-    }
-    
-    # Save milestone
-    cursor = conn.cursor()
-    cursor.execute('''
-        INSERT INTO milestones (user_id, milestone_day, insights)
-        VALUES (?, ?, ?)
-    ''', (user_id, days, json.dumps(insights)))
-    conn.commit()
-    conn.close()
-    
-    return jsonify(insights)
-
 @app.route('/api/export/excel')
 @login_required
 def export_excel():
-    """Export all activities to Excel file"""
+    """Everything this account has checked in, as an .xlsx download.
+
+    Built in memory and streamed. It used to be written to exports/ first and
+    sent from there, which left a copy of every export anyone ever took on the
+    server's disk, one file per click.
+    """
     user_id = session.get('user_id')
-    username = session.get('username')
     conn = get_db_connection()
     activities = conn.execute(
         'SELECT * FROM activities WHERE user_id = ? ORDER BY date',
         (user_id,)
     ).fetchall()
     conn.close()
-    
-    # Create workbook
+
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Activities"
-    
-    # Headers
+
     headers = ['Date', 'Activity Name', 'Description', 'Duration (min)', 'Progress Score', 'Notes']
     ws.append(headers)
-    
-    # Style headers
+
     header_fill = PatternFill(start_color="366092", end_color="366092", fill_type="solid")
     header_font = Font(color="FFFFFF", bold=True)
-    
     for cell in ws[1]:
         cell.fill = header_fill
         cell.font = header_font
         cell.alignment = Alignment(horizontal="center")
-    
-    # Add data
+
     for activity in activities:
         ws.append([
             activity['date'],
@@ -1927,30 +1794,22 @@ def export_excel():
             activity['progress_score'],
             activity['notes']
         ])
-    
-    # Adjust column widths
+
+    # Fit each column to its longest value, capped so a long note cannot make
+    # the sheet unreadable.
     for column in ws.columns:
-        max_length = 0
-        column_letter = column[0].column_letter
-        for cell in column:
-            try:
-                if len(str(cell.value)) > max_length:
-                    max_length = len(str(cell.value))
-            except:
-                pass
-        adjusted_width = min(max_length + 2, 50)
-        ws.column_dimensions[column_letter].width = adjusted_width
-    
-    # Save file
+        longest = max(len(str(cell.value)) for cell in column)
+        ws.column_dimensions[column[0].column_letter].width = min(longest + 2, 50)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+
     filename = f'neural_log_export_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
-    filepath = os.path.join('exports', filename)
-    
-    # Create exports directory if it doesn't exist
-    os.makedirs('exports', exist_ok=True)
-    
-    wb.save(filepath)
-    
-    return send_file(filepath, as_attachment=True, download_name=filename)
+    return send_file(
+        buffer, as_attachment=True, download_name=filename,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
 
 # Admin Routes
 @app.route('/admin')
@@ -2034,13 +1893,31 @@ def delete_user(user_id):
         (user_id, user_id),
     )
 
+    # The assistant's records hold the person's own words - chat transcripts,
+    # suggestions, weekly letters - so they go with the account. Foreign keys
+    # are not enforced on these connections, so their ON DELETE CASCADE clauses
+    # never fired and the rows outlived the user. ai_usage stays: it is the
+    # spend ledger, holds no content, and the admin's cost report reads it.
+    conn.execute(
+        'DELETE FROM ai_messages WHERE conversation_id IN '
+        '(SELECT id FROM ai_conversations WHERE user_id = ?)',
+        (user_id,),
+    )
+    conn.execute(
+        'DELETE FROM ai_action_entities WHERE action_id IN '
+        '(SELECT id FROM ai_actions WHERE user_id = ?)',
+        (user_id,),
+    )
+
     for table in (
         'activities', 'milestones', 'daily_xp', 'user_badges', 'daily_log',
         'attribute_scores', 'daily_scores', 'xp_transactions', 'body_measurements',
         'workout_sessions', 'routines', 'food_entries', 'sleep_entries',
-        'lifestyle_days', 'user_profile', 'learning_sessions', 'learning_topics',
-        'learning_areas', 'goal_milestones', 'tasks', 'goals', 'habit_completions',
-        'habit_imports', 'habits', 'habit_groups', 'recipes', 'foods',
+        'lifestyle_days', 'user_profile', 'learning_sessions', 'study_plan_items',
+        'study_plans', 'learning_topics', 'learning_areas', 'goal_milestones',
+        'tasks', 'goals', 'habit_completions', 'habit_imports', 'habits',
+        'habit_groups', 'recipes', 'foods', 'exercises', 'ai_actions',
+        'ai_proposals', 'ai_suggestions', 'ai_conversations', 'weekly_posts',
     ):
         conn.execute(f'DELETE FROM {table} WHERE user_id = ?', (user_id,))
 
@@ -2141,22 +2018,14 @@ def reset_user_password(user_id):
 
     password_hash = generate_password_hash(new_password)
     conn.execute('UPDATE users SET password_hash = ? WHERE id = ?', (password_hash, user_id))
+    # A reset is for an account that may be in the wrong hands: sign it out.
+    new_version = _bump_session_version(conn, user_id)
+    if user_id == session.get('user_id'):
+        session['session_version'] = new_version
     conn.commit()
     conn.close()
 
     return jsonify({'success': True})
-
-@app.route('/api/admin/users/<int:user_id>/activities')
-@admin_required
-def get_user_activities(user_id):
-    """Get all activities for a specific user (admin only)"""
-    conn = get_db_connection()
-    activities = conn.execute('''
-        SELECT * FROM activities WHERE user_id = ? ORDER BY date DESC
-    ''', (user_id,)).fetchall()
-    conn.close()
-    
-    return jsonify([dict(row) for row in activities])
 
 # A daily timer is only reassuring if somebody would notice it stopping, and
 # nobody runs `systemctl status` on a Tuesday. scripts/backup.sh drops its
@@ -2390,5 +2259,7 @@ init_feed(app, get_db_connection, login_required)
 init_db()
 
 if __name__ == '__main__':
-    app.run(debug=DEBUG, port=int(os.environ.get('PORT', 5000)))
+    # Local only by default. HOST=0.0.0.0 shares the dev server with phones on
+    # the same network; production runs under gunicorn and never reaches here.
+    app.run(debug=DEBUG, host=os.environ.get('HOST', '127.0.0.1'), port=int(os.environ.get('PORT', 5000)))
 

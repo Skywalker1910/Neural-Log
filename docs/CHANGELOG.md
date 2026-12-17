@@ -5,6 +5,90 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## v2.2.0 - A security review, a leaner codebase, and a better phone
+
+An outside-eyes pass over the whole app. A security review and penetration test
+fixed what a malicious account could reach; a cleanup retired the classic
+dashboard and made the busy paths faster; and a round of fixes from using it on
+an iPhone made the phone feel finished. Full write-ups:
+[SECURITY_REVIEW.md](SECURITY_REVIEW.md) and [REFACTOR_REPORT.md](REFACTOR_REPORT.md).
+
+### Security
+
+- **Usernames cannot carry markup.** New names are 2-32 letters, digits, `_` or
+  `-`. A name could be stored script that ran in an admin's browser on the old
+  leaderboard; existing names are untouched.
+- **The sign-in lockout holds.** Signing in to your own account from the same
+  address no longer reset the counter on someone else's.
+- **Ownership on every id.** Recipes, study sessions, workouts and Pulse's
+  edited proposals re-check that every food, topic and routine id is yours, and
+  an edited proposal cannot get past the 7-day lock.
+- **Changing a password signs out stolen sessions** (migration 030); existing
+  sign-ins keep working.
+- **Smaller fixes.** Exports built in memory (two exports in the same second
+  could cross), account deletion removes everything, a single-use invite cannot
+  be spent twice, registration has a password minimum, a bad goal date no
+  longer breaks Goals, sign-in timing does not reveal usernames, and the app
+  sends its own security headers.
+
+### On a phone
+
+- **Books on a phone open in a locked, full-screen reader.** The page header,
+  search, toolbar and Previous/Next row step aside, so the book fills the
+  screen and nothing behind it scrolls. One close button and a small page count
+  remain; you turn pages by swiping, and Contents is the page after the cover.
+  The first time you open a book, a short animation shows the swipe. Desktop
+  is unchanged.
+- **Every book has a back cover, and reads in a loop.** The back board is the
+  front's cloth, blind-stamped with the Neural Log mark and a closing line;
+  a wide book closes onto it the way it closes onto its front. The weekly
+  letter ends on a back page with the date of the next edition. Turning past
+  the back returns to the cover. On a phone, an Index button sits beside the
+  page count.
+- **Page turns no longer stick on pages that scroll.** The browser was
+  claiming sideways swipes over a page's scroll area or a text box, cancelling
+  the turn, and a turn whose end was lost could stay held up. Those areas now
+  scroll up and down only, the book hears the finger lift anywhere, and a turn
+  that stops moving falls back flat. On a touchscreen you can swipe across a
+  journal page's writing box to turn it; a tap still starts typing.
+- **Recent XP shows the latest ten, and the full ledger pages in.** "View
+  more" opens the ledger in a locked window that reads twenty entries at a time
+  from the server as you scroll, rather than the whole log at once, and can be
+  narrowed to a range of dates. `GET /api/gamification/ledger/entries` pages by
+  a `(date, id)` cursor, so a scroll never repeats or skips an entry.
+- **Edit and delete are a pencil and a bin everywhere.** Worded buttons were
+  squeezing tables on a phone until each word wrapped a letter per line.
+- **No page scrolls sideways.** A goal with a long description widened the
+  Goals page; study plan and area cards had the same flaw.
+- **Badges are two to a row** in compact cards rather than one tall card each.
+- **The level badge says what it is.** "LV" above the number, a ring filling
+  toward the next level, and a tap opens Achievements.
+- **The sign-in page shows the Pulse logo.**
+
+### Cleanup
+
+- **The classic dashboard is retired.** `/classic` now redirects to Home. Its
+  page, script, stylesheet and images are removed, along with the endpoints only
+  it used (`/api/activities`, `/api/milestones/<days>`, `/api/user/profile`,
+  `/api/stats` and an unused admin endpoint). Excel export stays, in Settings.
+  Milestone insights and the leaderboard's screen lived only there and have not
+  been rebuilt; the leaderboard API and its opt-out still work.
+- **A faster leaderboard.** Streaks stop reading at the first missed day, dates
+  parse on a fast path, and a new covering index (migration 030) answers the XP
+  sums. About ten times faster on a 1,000-account benchmark.
+- **Fewer queries on list pages.** Goals, routines and study plans load their
+  milestones, tasks, exercises and plan items in one query per list rather than
+  one per row. Migration 030 also indexes routines and drops three duplicate
+  indexes that only slowed check-ins.
+- **Exports stay off the server.** The Excel workbook is built in memory and
+  streamed, rather than saved to disk first.
+- **A lighter first load.** Pulse's panel is its own chunk, fetched in the
+  background, so the app's entry bundle is 34 kB smaller.
+- **Less duplication.** Shared helpers for blueprint auth and ownership
+  (`api_support.py`), for Pulse's cards (`assistant/cardkit.py`) and for
+  duration labels (`lib/duration.ts`); dead hooks, types, components and
+  functions removed.
+
 ## v2.1.0 - Study plans, a tidier Learning page, and planning with Pulse
 
 Pulse finishes the plan it was given. It can now plan your studying as well as

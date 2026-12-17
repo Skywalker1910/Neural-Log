@@ -7,10 +7,11 @@ import type { WeeklyFeedDay, WeeklyPost } from '../api/types'
 import { TrendChart } from '../components/charts'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Button } from '../components/ui/Button'
+import { BOOK_END_IDS } from '../components/ui/bookEnds'
 import { PersonalBook, type BookPage } from '../components/ui/PersonalBook'
 import { QueryBoundary } from '../components/ui/QueryBoundary'
 import { SkeletonGrid } from '../components/ui/Skeleton'
-import { fullDate, monthDay, monthYear, shortDate } from '../lib/date'
+import { fullDate, monthDay, monthYear, shiftISO, shortDate, todayISO } from '../lib/date'
 import type { Accent } from '../navigation'
 import './feed.css'
 
@@ -68,6 +69,29 @@ function Nameplate({ editions, onOpen }: { editions: WeeklyPost[]; onOpen: (id: 
         <span>{monthDay(post.week_end)}</span>{post.report.title}
       </button>)}
     </div>}
+  </div>
+}
+
+/** The back page: the next edition's date, the mark, and the end of the paper. */
+function BackPage({ editions }: { editions: number }) {
+  const today = todayISO()
+  const untilSunday = (7 - new Date(`${today}T12:00:00`).getDay()) % 7
+  const next = shiftISO(today, untilSunday)
+  return <div className="np-back">
+    <div className="np-cover-ears"><span>Vol. I</span><span>Back page</span></div>
+    <p className="np-back-flag">{PAPER}</p>
+    <div className="np-cover-strip"><span>{editions} {editions === 1 ? 'edition' : 'editions'} filed</span><span>Next: {untilSunday ? fullDate(next) : 'tonight'}</span></div>
+    <div className="np-back-lead">
+      <p className="np-kicker">Coming next Sunday</p>
+      <p className="np-back-headline">Next week’s letter is being written.</p>
+      <p className="np-back-deck">Every Sunday at 9 PM Eastern, Pulse reads the week you just finished and files a new edition. The more of your days you record, the more it has to report.</p>
+    </div>
+    <div className="np-back-sign">
+      <span className="np-back-mark" aria-hidden />
+      <p>Neural Log</p>
+      <span>Track what you actually did.</span>
+    </div>
+    <p className="np-back-end">— End of this edition —</p>
   </div>
 }
 
@@ -184,13 +208,14 @@ function WeeklyPaper({ posts, active, onActive }: { posts: WeeklyPost[]; active:
   }, [editions])
   const latest = editions.at(-1)
   // Open on the newest edition; once the reader turns a page, follow them.
-  const known = active !== null && (active === 'cover' || active.startsWith('contents-') || pages.some((page) => page.id === active))
+  const known = active !== null && (active === 'cover' || active.startsWith('contents-') || BOOK_END_IDS.includes(active) || pages.some((page) => page.id === active))
   const current = known ? active : latest ? frontId(latest) : 'cover'
   return <PersonalBook
     title={PAPER} subtitle="Your week, reported" kind="newspaper" pages={pages}
     activeId={current} onPageChange={onActive}
     cover={<Nameplate editions={editions} onOpen={onActive} />}
-    labels={{ cover: 'Front page', index: 'Editions', contents: 'Editions', hint: 'Drag a page · swipe to turn' }}
+    back={<BackPage editions={editions.length} />}
+    labels={{ cover: 'Front page', index: 'Editions', contents: 'Editions', hint: 'Drag a page · swipe to turn', back: 'Back page', endpaper: 'Room for next week’s news.' }}
     emptyIndex="Your first edition will be filed on Sunday."
   />
 }

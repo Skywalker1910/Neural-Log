@@ -421,6 +421,37 @@ def ledger(conn, user_id, limit=50):
     return [dict(row) for row in rows]
 
 
+def ledger_page(conn, user_id, limit=20, before=None, start=None, end=None):
+    """One page of the ledger, newest first, for a reader scrolling back through it.
+
+    Keyset paging rather than OFFSET: `before` is the (date, id) of the last row
+    already shown, so each page reads only its own rows off the (user_id, date)
+    index however far back the reader has scrolled, and a row written meanwhile
+    cannot shift a page and repeat or skip an entry. `start` and `end` bound the
+    dates, inclusive. Returns the rows and the cursor for the next page, or None
+    when this page reached the end.
+    """
+    clauses, params = ['user_id = ?'], [user_id]
+    if start:
+        clauses.append('date >= ?')
+        params.append(start)
+    if end:
+        clauses.append('date <= ?')
+        params.append(end)
+    if before:
+        clauses.append('(date < ? OR (date = ? AND id < ?))')
+        params.extend([before[0], before[0], before[1]])
+    rows = conn.execute(
+        f'SELECT * FROM xp_transactions WHERE {" AND ".join(clauses)} '
+        'ORDER BY date DESC, id DESC LIMIT ?',
+        (*params, limit + 1),
+    ).fetchall()
+    entries = [dict(row) for row in rows[:limit]]
+    more = len(rows) > limit
+    cursor = f"{entries[-1]['date']}_{entries[-1]['id']}" if more and entries else None
+    return entries, cursor
+
+
 def by_source(conn, user_id, days=30):
     """Where the XP actually came from - the question daily_xp could not answer."""
     rows = conn.execute(

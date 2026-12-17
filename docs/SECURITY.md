@@ -90,9 +90,14 @@ Two details that are easy to get wrong:
   workers, at which point there are four counters, each allowing the full quota,
   and the limit is silently four times what it says.
 
-A successful login clears the record, so the table holds "failures since this
-last worked" rather than a login history — which is both the number the limiter
-wants and less to leak. Rows older than the window are deleted on write, so it
+A successful login clears that account's failures, so the table holds "failures
+since this last worked" rather than a login history — which is both the number
+the limiter wants and less to leak. Only that account's: it used to clear every
+failure from the caller's address too, which let anyone with an account reset
+both limits by signing in to their own between guesses (fixed in the
+[December 2026 review](SECURITY_REVIEW.md)). An unknown username is hashed
+against a dummy, so the time a refusal takes does not reveal whether the account
+exists. Rows older than the window are deleted on write, so it
 stays the size of the window rather than the size of history.
 
 ### 5. CSRF, and `GET /logout`
@@ -132,6 +137,12 @@ one flag that has to vary by environment.
 Sessions are permanent with a 30-day lifetime, so a friend checking in every few
 days is not signed out between visits.
 
+A session is a signed cookie, so the server has no list of sessions to delete.
+Instead each cookie carries the account's `session_version` from when it was
+issued (migration 030), and every request compares it. Changing your password,
+or an admin resetting it, bumps the number and signs out every other session.
+Signing out on one device still only clears that device's cookie.
+
 ### 7. Structured error responses
 
 Flask's default 500 with debug off is a bare HTML page; with debug on it is an
@@ -161,10 +172,24 @@ The response carries `viewer_hidden` so the page can say *you asked to be hidden
 rather than leaving someone to wonder why they are missing from a board they are
 looking at.
 
+### Plus two: usernames and response headers
+
+A username is the one piece of one person's text that every other account sees,
+on the leaderboard. Usernames are now 2-32 letters, digits, underscores or
+hyphens, checked on registration and on rename, so no renderer has to be trusted
+to escape them. Passwords need six characters on registration, as they already
+did on change.
+
+The app sends `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a
+referrer policy and a narrow Content-Security-Policy itself, rather than relying
+on Caddy alone. Caddy still adds HSTS.
+
 ## How this is tested
 
-`tests/test_security.py` covers each control directly — 30 tests. But the
-important coverage is not there.
+`tests/test_security.py` covers each control directly — 30 tests — and
+`tests/test_security_review.py` replays every attack from the
+[December 2026 review](SECURITY_REVIEW.md). But the important coverage is not
+there.
 
 CSRF is a `before_request` hook, so **every one of the 440-odd tests in the suite
 passes through it**. `conftest.CsrfClient` is what makes them pass: a test client
@@ -219,17 +244,18 @@ Honest list, in rough order of how much it would matter:
 
 - **No password strength rule** beyond six characters, and no check against known
   breached passwords.
+- **No `script-src` in the Content-Security-Policy.** The Jinja pages carry inline
+  scripts, which need nonces first. See [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
 - **No account recovery.** Forgetting your password means asking the owner to
   reset it. Email-based reset needs a mail sender and is its own attack surface.
 - **No 2FA.**
 - **No audit log** of administrative actions.
-- **The admin panel lives in the classic Jinja app**, which is the least-exercised
-  part of the codebase.
 - **Registration codes are shared, not per-invite**, so one leaked code is one
   environment-variable change away from being fixed, but until then it is a code
   anyone who has it can use repeatedly.
 
 ## Related
 
+- [SECURITY_REVIEW.md](SECURITY_REVIEW.md) — the December 2026 review and penetration test
 - [DEPLOYMENT.md](DEPLOYMENT.md) — where the app runs and what it costs
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how the app is put together

@@ -36,3 +36,19 @@ export function BookCover({ kind, title, subtitle }: {
     <span className="cover-imprint">Collected one day at a time</span>
   </div>
 }
+
+const BACK_LINES = {
+  exercise: 'Every session you log adds a page to this book. Turn again to start from the cover.',
+  recipe: 'Every dish you save adds a page. There is always room for one more.',
+  journal: 'Every day you write adds a page. Tomorrow begins the next one.',
+}
+
+/** The back board: the front's cloth and frame, blind-stamped, with the mark. */
+export function BookBackCover({ kind, title }: { kind: 'recipe' | 'exercise' | 'journal'; title: string }) {
+  return <div className={`book-cover-art book-back-art cover-${kind}`}>
+    <span className="cover-edition">Neural Log · Personal collection</span>
+    <span className="book-back-mark" aria-hidden />
+    <div><p className="cover-volume">The end, for now</p><p className="book-back-title">{title}</p><p className="cover-subtitle">{BACK_LINES[kind]}</p></div>
+    <span className="cover-imprint">Neural Log · Collected one day at a time</span>
+  </div>
+}

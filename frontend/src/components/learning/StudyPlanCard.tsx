@@ -10,7 +10,8 @@ import { spring } from '../../lib/motion'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
-import { PACE, duration, planWhen } from './format'
+import { duration } from '../../lib/duration'
+import { PACE, planWhen } from './format'
 
 const KIND: Record<StudyPlanItem['kind'], string> = {
   learn: 'Learn',
@@ -77,7 +78,7 @@ export function PlanCard({ plan, defaultOpen = false }: { plan: StudyPlan; defau
   const rest = plan.weeks.filter((entry) => entry !== week)
 
   return (
-    <div data-entity={`study_plans:${plan.id}`} id={`plan-${plan.id}`} className="scroll-mt-24 rounded-xl">
+    <div data-entity={`study_plans:${plan.id}`} id={`plan-${plan.id}`} className="min-w-0 scroll-mt-24 rounded-xl">
       <Card
         title={plan.title}
         subtitle={`${planWhen(plan)} · ${PACE[plan.pace]} · ${shortDate(plan.start_date)} – ${shortDate(plan.end_date)}`}

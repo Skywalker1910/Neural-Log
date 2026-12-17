@@ -446,3 +446,75 @@ def test_the_leaderboard_rollup_matches_the_ledger(player, app_module):
     conn.close()
 
     assert ledger_total == rollup
+
+
+# --- the expanded Recent XP view: paged, filtered by date ---------------------
+
+def _seed(app_module, username, days):
+    """One 'learning' row per day for `days` days, ending today, oldest first."""
+    conn = app_module.get_db_connection()
+    user_id = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()[0]
+    for offset in range(days - 1, -1, -1):
+        conn.execute(
+            "INSERT INTO xp_transactions (user_id, date, source, source_key, reason, base_xp, xp, evidence) "
+            "VALUES (?, ?, 'learning', ?, ?, 5, 5, 'measured')",
+            (user_id, _iso(offset), f"seed-{offset}", f"Seeded day {offset}"),
+        )
+    conn.commit()
+    conn.close()
+
+
+def _page(client, **params):
+    response = client.get("/api/gamification/ledger/entries", query_string=params)
+    assert response.status_code == 200, response.get_json()
+    return response.get_json()
+
+
+def test_scrolling_the_ledger_reads_it_a_page_at_a_time_without_repeats(player, app_module):
+    _seed(app_module, "player", 45)
+    seeded = lambda rows: [r for r in rows if r["source_key"].startswith("seed-")]
+
+    first = _page(player, limit=20)
+    assert len(first["entries"]) == 20 and first["next"]
+    seen = list(first["entries"])
+    cursor = first["next"]
+    while cursor:
+        page = _page(player, limit=20, before=cursor)
+        seen += page["entries"]
+        cursor = page["next"]
+
+    ids = [r["id"] for r in seen]
+    assert len(ids) == len(set(ids)), "no entry is shown twice"
+    assert len(seeded(seen)) == 45, "and none is skipped"
+    dates = [r["date"] for r in seen]
+    assert dates == sorted(dates, reverse=True), "newest first, all the way down"
+
+
+def test_the_ledger_can_be_looked_up_by_dates(player, app_module):
+    _seed(app_module, "player", 30)
+
+    rows = _page(player, **{"from": _iso(9), "to": _iso(5), "limit": 50})["entries"]
+    assert {r["date"] for r in rows} == {_iso(offset) for offset in range(5, 10)}
+
+    # Reversed bounds are read the right way round, not as an empty range.
+    flipped = _page(player, **{"from": _iso(5), "to": _iso(9), "limit": 50})["entries"]
+    assert [r["id"] for r in flipped] == [r["id"] for r in rows]
+
+
+def test_the_paged_ledger_only_ever_shows_your_own_xp(client, app_module):
+    register(client, username="alice")
+    _seed(app_module, "alice", 5)
+    client.post("/logout")
+    register(client, username="mallory")
+
+    rows = _page(client, limit=50)["entries"]
+    assert not [r for r in rows if r["source_key"].startswith("seed-")]
+
+
+@pytest.mark.parametrize("params", [
+    {"limit": "lots"}, {"from": "yesterday"}, {"to": "2026-13-40"},
+    {"before": "nonsense"}, {"before": "2026-12-01_x"},
+])
+def test_a_malformed_ledger_query_is_a_400_not_a_crash(player, params):
+    response = player.get("/api/gamification/ledger/entries", query_string=params)
+    assert response.status_code == 400

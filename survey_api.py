@@ -27,6 +27,7 @@ from flask import Blueprint, jsonify, request, session
 
 import habits as habits_store
 import xp_config
+from api_support import deferred
 
 survey_bp = Blueprint('survey', __name__)
 
@@ -43,11 +44,7 @@ def init_survey(app, get_db_connection, login_required, recompute):
     app.register_blueprint(survey_bp)
 
 
-def _auth(view):
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
 SURVEY_TYPES = ('yes-no', 'time', 'rating', 'text')

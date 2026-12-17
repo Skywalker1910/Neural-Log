@@ -333,7 +333,7 @@ def test_an_unknown_api_path_answers_in_json(client):
 
 
 def test_a_rejected_write_answers_in_json_too(raw_client):
-    response = raw_client.delete('/api/activities/1')
+    response = raw_client.delete('/api/workouts/1')
 
     assert response.content_type.startswith('application/json')
     assert 'message' in response.get_json()

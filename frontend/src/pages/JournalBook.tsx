@@ -27,7 +27,7 @@ function JournalEditor({ date, draft, onDraft }: { date: string; draft?: string;
       setError(failure instanceof Error ? failure.message : 'Could not summarise this day.')
     } finally { setSummarising(false) }
   }
-  return <QueryBoundary query={day} loading={<p>Opening your entry…</p>}>{(data) => <div data-no-turn>
+  return <QueryBoundary query={day} loading={<p>Opening your entry…</p>}>{(data) => <div>
     <textarea aria-label={`Journal for ${date}`} value={draft ?? data.lifestyle?.journal ?? ''} onChange={(event) => { onDraft(event.target.value); save.reset() }} rows={11} placeholder="What would you like to remember?" className="w-full resize-y bg-transparent font-serif text-base leading-8 outline-none" />
     <div className="mt-4 flex flex-wrap gap-2">
       <Button variant="primary" loading={save.isPending} disabled={summarising} onClick={() => save.mutate({ journal: draft ?? data.lifestyle?.journal ?? '' })}>Save entry</Button>

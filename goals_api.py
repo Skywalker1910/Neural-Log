@@ -13,6 +13,7 @@ from datetime import date as _date, timedelta as _timedelta
 
 from flask import Blueprint, jsonify, request, session
 from assistant import actions as action_log
+from api_support import deferred, owns as _owned
 
 goals_bp = Blueprint('goals', __name__)
 
@@ -30,19 +31,25 @@ def init_goals(app, get_db_connection, login_required):
     app.register_blueprint(goals_bp)
 
 
-def _auth(view):
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
-def _owned(conn, table, row_id, user_id):
-    if not row_id:
-        return True
-    return conn.execute(
-        f'SELECT 1 FROM {table} WHERE id = ? AND user_id = ?', (row_id, user_id)
-    ).fetchone() is not None
+def _bad_dates(data, fields):
+    """The first of `fields` in `data` that is set but not YYYY-MM-DD, or None.
+
+    These dates are parsed every time the goal is read. A goal saved with
+    `target_date: "soon"` made every later GET /api/goals a 500, so one request
+    took the person's whole Goals page down until the row was fixed by hand.
+    """
+    for field in fields:
+        value = data.get(field)
+        if value in (None, ''):
+            continue
+        try:
+            _date.fromisoformat(str(value))
+        except ValueError:
+            return field
+    return None
 
 
 def _linkable_habit(conn, habit_id, user_id):
@@ -139,33 +146,63 @@ def _goal_progress(conn, goal, milestones):
     return {'percent': None, 'source': 'none', 'linked_habits': []}
 
 
+def _by_goal(conn, sql, goal_ids):
+    """Rows of a child table for many goals at once, grouped by goal_id.
+
+    `sql` has a `{marks}` placeholder for the IN list and must select goal_id.
+    One query for every goal on the page, rather than one per goal per table.
+    """
+    grouped = {goal_id: [] for goal_id in goal_ids}
+    if grouped:
+        marks = ', '.join('?' for _ in grouped)
+        for row in conn.execute(sql.format(marks=marks), tuple(grouped)):
+            grouped[row['goal_id']].append(row)
+    return grouped
+
+
+def _goal_payloads(conn, rows):
+    """Goals with their milestones, tasks, linked habits and progress."""
+    goal_ids = [row['id'] for row in rows]
+    milestones_by_goal = _by_goal(
+        conn,
+        'SELECT * FROM goal_milestones WHERE goal_id IN ({marks}) ORDER BY goal_id, position, id',
+        goal_ids,
+    )
+    tasks_by_goal = _by_goal(
+        conn,
+        'SELECT * FROM tasks WHERE goal_id IN ({marks}) AND archived = 0 '
+        'ORDER BY goal_id, completed_on IS NOT NULL, priority, position, id',
+        goal_ids,
+    )
+    links_by_goal = _by_goal(
+        conn,
+        'SELECT goal_id, habit_id FROM goal_habits WHERE goal_id IN ({marks}) '
+        'ORDER BY goal_id, habit_id',
+        goal_ids,
+    )
+
+    payloads = []
+    for row in rows:
+        milestones = [dict(m) for m in milestones_by_goal[row['id']]]
+
+        goal = dict(row)
+        goal['milestones'] = milestones
+        goal['tasks'] = [dict(t) for t in tasks_by_goal[row['id']]]
+        goal['progress'] = _goal_progress(conn, row, milestones)
+        goal['habit_ids'] = [link['habit_id'] for link in links_by_goal[row['id']]]
+
+        if row['target_date']:
+            days = (_date.fromisoformat(row['target_date']) - _date.today()).days
+            goal['days_remaining'] = days
+        else:
+            goal['days_remaining'] = None
+
+        payloads.append(goal)
+    return payloads
+
+
 def _goal_payload(conn, row):
-    milestones = [dict(m) for m in conn.execute(
-        'SELECT * FROM goal_milestones WHERE goal_id = ? ORDER BY position, id',
-        (row['id'],),
-    )]
-    tasks = [dict(t) for t in conn.execute(
-        'SELECT * FROM tasks WHERE goal_id = ? AND archived = 0 '
-        'ORDER BY completed_on IS NOT NULL, priority, position, id',
-        (row['id'],),
-    )]
-
-    goal = dict(row)
-    goal['milestones'] = milestones
-    goal['tasks'] = tasks
-    goal['progress'] = _goal_progress(conn, row, milestones)
-    goal['habit_ids'] = [
-        r['habit_id'] for r in conn.execute(
-            'SELECT habit_id FROM goal_habits WHERE goal_id = ?', (row['id'],))
-    ]
-
-    if row['target_date']:
-        days = (_date.fromisoformat(row['target_date']) - _date.today()).days
-        goal['days_remaining'] = days
-    else:
-        goal['days_remaining'] = None
-
-    return goal
+    return _goal_payloads(conn, [row])[0]
 
 
 def _set_links(conn, goal_id, user_id, habit_ids):
@@ -192,6 +229,10 @@ def goals():
         if not title:
             conn.close()
             return jsonify({'error': 'title is required'}), 400
+        bad = _bad_dates(data, ('target_date', 'started_on'))
+        if bad:
+            conn.close()
+            return jsonify({'error': f'{bad} must be YYYY-MM-DD'}), 400
 
         category = data.get('category')
         if category not in CATEGORIES:
@@ -236,7 +277,7 @@ def goals():
     query += " ORDER BY status = 'achieved', status = 'abandoned', target_date IS NULL, target_date, id"
 
     rows = conn.execute(query, params).fetchall()
-    payload = [_goal_payload(conn, row) for row in rows]
+    payload = _goal_payloads(conn, rows)
     conn.close()
     return jsonify({'goals': payload})
 
@@ -252,6 +293,12 @@ def goal_detail(goal_id):
     if row is None:
         conn.close()
         return jsonify({'error': 'not found'}), 404
+
+    if request.method == 'PUT':
+        bad = _bad_dates(request.json or {}, ('target_date',))
+        if bad:
+            conn.close()
+            return jsonify({'error': f'{bad} must be YYYY-MM-DD'}), 400
 
     if request.method in ('PUT', 'DELETE'):
         action_log.note_change(conn, user_id, 'goals', goal_id)
@@ -479,7 +526,7 @@ def goals_summary():
         'target_date IS NULL, target_date, id',
         (user_id,),
     ).fetchall()
-    goals_payload = [_goal_payload(conn, row) for row in goal_rows]
+    goals_payload = _goal_payloads(conn, goal_rows)
 
     task_rows = conn.execute(
         'SELECT t.*, g.title AS goal_title, g.accent AS goal_accent '

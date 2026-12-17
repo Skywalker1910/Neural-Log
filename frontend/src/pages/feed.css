@@ -98,6 +98,21 @@
 .np-desk-link { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 8px 0; font-size: 13px; color: var(--color-ink-muted); }
 .np-desk-link:hover { color: var(--color-ink); }
 
+/* The back page: what comes next, the mark, and the end of the paper. */
+.book-newspaper .book-back-paper { padding: 0; background: var(--book-paper); border-radius: 2px; }
+.np-back { display: flex; flex-direction: column; height: 100%; padding: 26px 28px; font-family: Georgia, serif; color: var(--book-ink); overflow: hidden; }
+.np-back-flag { margin-top: 10px; text-align: center; font: 700 clamp(26px, 3.4vw, 38px)/1 Georgia, serif; letter-spacing: -.02em; }
+.np-back .np-cover-strip { margin-top: 10px; }
+.np-back-lead { margin-top: 22px; }
+.np-back .np-kicker { color: #9b2c2c; }
+.np-back-headline { margin-top: 8px; font: 700 28px/1.1 Georgia, serif; letter-spacing: -.015em; text-wrap: balance; }
+.np-back-deck { margin-top: 12px; font-size: 14px; line-height: 1.65; opacity: .85; }
+.np-back-sign { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: auto; padding-top: 18px; text-align: center; }
+.np-back-mark { width: 56px; height: 56px; background: var(--book-ink); -webkit-mask: url(/logo-192.png) center / contain no-repeat; mask: url(/logo-192.png) center / contain no-repeat; }
+.np-back-sign p { font: 700 18px/1 Georgia, serif; letter-spacing: .02em; }
+.np-back-sign span:last-child { font: italic 12px Georgia, serif; opacity: .7; }
+.np-back-end { margin-top: 16px; padding-top: 10px; border-top: 3px double var(--book-ink); text-align: center; font: 10px system-ui, sans-serif; letter-spacing: .22em; text-transform: uppercase; opacity: .75; }
+
 @media (max-width: 719px) {
   .book-newspaper .book-spread { height: 640px; }
   .book-newspaper .book-paper { padding: 20px 18px 16px; }
@@ -106,7 +121,7 @@
   .np-columns { grid-template-columns: 1fr; gap: 14px; }
   .np-columns > section + section { padding-left: 0; border-left: 0; padding-top: 12px; border-top: 1px solid var(--color-line); }
   .np-dateline { font-size: 8px; letter-spacing: .08em; }
-  .np-cover { padding: 20px 18px; }
+  .np-cover, .np-back { padding: 20px 18px; }
   .np-cover-headline { font-size: 23px; }
   .np-desk-link { margin-left: 0; }
 }

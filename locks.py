@@ -10,8 +10,7 @@ measurements and daily check-ins - things with a date that already passed.
 What is not: goals and tasks, which are plans rather than records.
 
 The rule is enforced here, on the server, for every path that writes a log -
-the SPA's routes, the legacy /api/activities endpoints and the assistant's
-proposals. The frontend shows the same rule so people are not offered an edit
+the SPA's routes and the assistant's proposals. The frontend shows the same rule so people are not offered an edit
 the server will refuse, but it is a convenience; this is the guarantee.
 
 Time zones: the server knows only UTC, and a person in New York at 9 PM is

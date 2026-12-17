@@ -37,7 +37,6 @@ import os
 import random
 import ssl
 import sqlite3
-import statistics
 import subprocess
 import sys
 import threading
@@ -45,7 +44,7 @@ import time
 import urllib.error
 import urllib.request
 from collections import defaultdict
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 DEFAULT_LEVELS = '1,2,5,10,20,35,50,75,100'
@@ -57,7 +56,7 @@ READS = [
     ('/api/current-user', 3), ('/api/home', 4), ('/api/days/{today}', 3),
     ('/api/nutrition/{today}', 2), ('/api/training', 1), ('/api/learning', 1),
     ('/api/goals/summary', 1), ('/api/leaderboard/overall', 1), ('/api/leaderboard/monthly', 1),
-    ('/api/gamification/summary', 1), ('/api/stats', 1),
+    ('/api/gamification/summary', 1),
 ]
 
 

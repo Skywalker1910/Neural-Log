@@ -1,19 +1,20 @@
 import { useMemo, useState } from 'react'
 import { m } from 'motion/react'
 import {
-  Award, BookOpen, Dumbbell, Flame, Info, Receipt, Sparkles, Sun,
+  Award, BookOpen, ChevronDown, Dumbbell, Flame, Info, Receipt, Sparkles, Sun,
   Trophy, UtensilsCrossed,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 import type {
-  AchievementCategory, XpEntry, XpLedger,
+  AchievementCategory, XpLedger,
 } from '../api/types'
 import { useGamificationSummary, useXpLedger } from '../api/queries'
 import { AchievementCard } from '../components/gamification/AchievementCard'
 import { AchievementEmblem } from '../components/gamification/AchievementEmblem'
+import { LedgerRow, XpLedgerDialog } from '../components/gamification/XpLedger'
 import { PageHeader } from '../components/layout/PageHeader'
-import { Badge } from '../components/ui/Badge'
+import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { QueryBoundary } from '../components/ui/QueryBoundary'
 import { Reveal, RevealGroup } from '../components/ui/Reveal'
@@ -22,6 +23,9 @@ import { StatCard } from '../components/ui/StatCard'
 import { cn } from '../lib/cn'
 import { spring } from '../lib/motion'
 import { type Accent } from '../navigation'
+
+/** The card shows the latest few; "View more" opens the full, paged ledger. */
+const RECENT_XP = 10
 
 const CATEGORY_META: Record<AchievementCategory, {
   label: string; icon: LucideIcon; accent: Accent
@@ -103,31 +107,10 @@ function XpBreakdown({ ledger }: { ledger: XpLedger }) {
   )
 }
 
-function LedgerRow({ entry }: { entry: XpEntry }) {
-  return (
-    <div className="flex min-w-0 items-center gap-3 border-b border-line py-2 last:border-0">
-      <span className="tabular w-20 shrink-0 text-meta text-ink-subtle">{entry.date}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-meta text-ink">{entry.reason}</span>
-        {entry.capped_from != null && (
-          <span className="block text-caption text-warning">
-            capped — would have been {entry.capped_from}
-          </span>
-        )}
-      </span>
-      {entry.evidence === 'claimed' && (
-        <Badge tone="neutral" className="shrink-0 whitespace-nowrap">claimed</Badge>
-      )}
-      <span className="tabular w-12 shrink-0 text-right text-label text-ink">
-        +{entry.xp}
-      </span>
-    </div>
-  )
-}
-
 export function Achievements() {
   const summary = useGamificationSummary()
-  const ledger = useXpLedger(40)
+  const ledger = useXpLedger(RECENT_XP)
+  const [ledgerOpen, setLedgerOpen] = useState(false)
   const [filter, setFilter] = useState<AchievementCategory | 'all'>('all')
   const [status, setStatus] = useState<'all' | 'earned' | 'locked'>('all')
 
@@ -299,11 +282,17 @@ export function Achievements() {
                         checklist and it shows up here with the reason.
                       </p>
                     ) : (
-                      <div className="flex flex-col">
-                        {data2.entries.map((entry) => (
-                          <LedgerRow key={entry.id} entry={entry} />
-                        ))}
-                      </div>
+                      <>
+                        <div className="flex flex-col">
+                          {data2.entries.slice(0, RECENT_XP).map((entry) => (
+                            <LedgerRow key={entry.id} entry={entry} />
+                          ))}
+                        </div>
+                        <Button variant="secondary" size="sm" icon={ChevronDown} iconPosition="end"
+                                className="mt-3 w-full" onClick={() => setLedgerOpen(true)}>
+                          View more
+                        </Button>
+                      </>
                     )
                   )}
                 </QueryBoundary>
@@ -321,6 +310,7 @@ export function Achievements() {
           </RevealGroup>
         )}
       </QueryBoundary>
+      <XpLedgerDialog open={ledgerOpen} onClose={() => setLedgerOpen(false)} />
     </>
   )
 }

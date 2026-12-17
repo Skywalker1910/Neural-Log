@@ -53,6 +53,8 @@ export function Button({
         'active:scale-[0.97] disabled:active:scale-100',
         VARIANTS[variant],
         SIZES[size],
+        // Icon only: square, so a row of them lines up.
+        Icon && children == null && (size === 'sm' ? 'w-8 px-0' : 'w-10 px-0'),
         className,
       )}
       {...props}

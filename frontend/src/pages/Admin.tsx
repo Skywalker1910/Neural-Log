@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import {
   Activity,
@@ -250,10 +250,10 @@ function UserManagement() {
             size="sm"
             variant="danger"
             icon={Trash2}
+            aria-label={`Delete ${user.username}`}
+            title="Delete"
             onClick={() => setPendingAction({ type: 'delete', user })}
-          >
-            Delete
-          </Button>
+          />
         </div>
       ),
     },
@@ -529,16 +529,17 @@ function InviteCodeManagement() {
     }
   }
 
-  const revoke = async (id: number) => {
+  // A stable callback, so the columns memo below can list it as a dependency.
+  const revoke = useCallback(async (id: number) => {
     setNotice(null)
     try {
       await api.post(`/api/admin/invite-codes/${id}/revoke`)
       setNotice({ tone: 'success', text: 'Code revoked.' })
-      refresh()
+      void queryClient.invalidateQueries({ queryKey: queryKeys.adminInviteCodes })
     } catch (error) {
       setNotice({ tone: 'error', text: error instanceof ApiError ? error.message : 'Could not revoke code.' })
     }
-  }
+  }, [queryClient])
 
   const copyCode = (code: InviteCode) => {
     void navigator.clipboard.writeText(code.code)
@@ -597,7 +598,7 @@ function InviteCodeManagement() {
         </Button>
       ) : null,
     },
-  ], [copied])
+  ], [copied, revoke])
 
   return (
     <Card
@@ -688,7 +689,7 @@ export function Admin() {
                     ? `${data.accounts.total - data.accounts.synthetic} real · ${data.accounts.synthetic} synthetic`
                     : `${data.accounts.active} active`} />
                   <StatCard label="Active this week" value={data.accounts.active_this_week} icon={UserCheck} accent="lifestyle" hint="Logged a daily check-in" />
-                  <StatCard label="Logged days" value={data.logging.days.toLocaleString()} icon={Activity} accent="discipline" hint={`${data.logging.activities.toLocaleString()} classic entries`} />
+                  <StatCard label="Logged days" value={data.logging.days.toLocaleString()} icon={Activity} accent="discipline" hint={`${data.logging.activities.toLocaleString()} check-in rows`} />
                   <StatCard label="Active admins" value={data.accounts.admins} icon={ShieldCheck} accent="brand" hint="At least one is always protected" />
                 </div>
               </Reveal>

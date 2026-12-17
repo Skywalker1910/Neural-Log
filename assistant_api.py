@@ -31,6 +31,7 @@ from datetime import date as _date
 from flask import Blueprint, Response, jsonify, request, session, stream_with_context
 
 from assistant import actions as action_log, agent, cards, config, label, planning, recipes, store, study, tools, usage
+from api_support import deferred
 
 assistant_bp = Blueprint('assistant', __name__)
 
@@ -54,18 +55,10 @@ def init_assistant(app, get_db_connection, login_required, admin_required,
     app.register_blueprint(assistant_bp)
 
 
-def _auth(view):
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
-def _admin(view):
-    def wrapper(*args, **kwargs):
-        return _admin_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_admin = deferred(lambda: _admin_required)
 
 
 def _today():

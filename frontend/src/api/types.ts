@@ -145,20 +145,6 @@ export interface AiUsageReport {
   by_day: { day: string; calls: number; estimated_cost_usd: number }[]
 }
 
-export interface ActivityByDate {
-  date: string
-  count: number
-  avg_score: number | null
-}
-
-export interface Stats {
-  total_days: number
-  total_activities: number
-  current_streak: number
-  avg_score: number
-  activities_by_date: ActivityByDate[]
-}
-
 export type AchievementCategory =
   | 'consistency' | 'training' | 'nutrition' | 'lifestyle' | 'learning' | 'mastery'
 
@@ -225,32 +211,6 @@ export interface ChecklistItem {
     type: 'radio' | 'checkbox'
     options: string[]
   }
-}
-
-export interface Path {
-  id: string
-  name: string
-  is_default: boolean
-  checklist_items: ChecklistItem[]
-}
-
-export interface PathsResponse {
-  success: boolean
-  paths: Path[]
-  selected_path_id: string | null
-  selected_path_name: string | null
-}
-
-export interface Activity {
-  id: number
-  user_id: number
-  date: string
-  activity_name: string
-  description: string
-  duration: number
-  progress_score: number
-  notes: string
-  created_at: string
 }
 
 /* --- R2: attributes, days, home ------------------------------------------ */
@@ -622,13 +582,6 @@ export interface WeeklyFeedDay {
   study_minutes: number
 }
 
-export interface WeeklyFeed {
-  range: { start: string; end: string }
-  days: WeeklyFeedDay[]
-  totals: Record<string, number | null>
-  insights: { tone: 'info' | 'success' | 'warning'; title: string; body: string }[]
-}
-
 export interface WeeklyPost {
   id: number
   week_end: string
@@ -848,10 +801,6 @@ export interface LearningTopicsResponse {
   topics: LearningTopic[]
 }
 
-export interface LearningSessionsResponse {
-  sessions: LearningSession[]
-}
-
 /* --- R6: habits, goals and tasks ------------------------------------------ */
 
 export type ScheduleType = 'daily' | 'weekdays' | 'days' | 'times-per-week'
@@ -961,14 +910,6 @@ export interface GoalsSummary {
   }
 }
 
-export interface GoalsResponse {
-  goals: Goal[]
-}
-
-export interface TasksResponse {
-  tasks: Task[]
-}
-
 /* --- R7: the XP ledger ---------------------------------------------------- */
 
 export type XpSource =
@@ -988,6 +929,12 @@ export interface XpEntry {
   capped_from: number | null
   /** 'measured' for logged work, 'claimed' for a ticked box. */
   evidence: 'measured' | 'claimed'
+}
+
+/** One page of the ledger, newest first. `next` is the cursor for the page after. */
+export interface XpLedgerPage {
+  entries: XpEntry[]
+  next: string | null
 }
 
 export interface XpLedger {

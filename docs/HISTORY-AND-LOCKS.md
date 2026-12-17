@@ -29,8 +29,7 @@ There is no admin override. A lock you can lift on request is really a support t
 `locks.py` is the rule. Every path that writes a log calls it, and a refused write answers **HTTP 423** with `{"code": "locked", "date": ..., "lock_days": 7}`:
 
 - the SPA routes: `/api/days`, `/api/workouts`, `/api/nutrition/.../entries`, `/api/sleep`, `/api/lifestyle`, `/api/learning/sessions`, `/api/measurements`;
-- the legacy `/api/activities` create and delete;
-- the assistant, twice. It refuses to *queue* a locked day, so it can tell you why. It refuses again at *confirm*, because the card's date can be edited and a day can lock overnight.
+- the assistant, twice. It refuses to *queue* a locked day, so it can tell you why. It refuses again at *confirm*, because the card's date can be edited and a day can lock overnight. At confirm, an edit or deletion is checked against the stored row's date rather than the card's, and a logged entry with no valid date is refused, so blanking the date on the card does not skip the check.
 
 Reading is never locked. In the app, a locked day opens read-only, with its controls disabled. A small lock icon sits in the top-right corner of that day's main box: the totals on Nutrition, the progress card on Today, the date strip on Lifestyle, and the session summary on a workout. The explanation is in the icon's tooltip and accessible name, not in a banner across every locked page (`components/ui/LockBadge.tsx`).
 

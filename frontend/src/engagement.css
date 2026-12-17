@@ -27,22 +27,14 @@
 .profile-nav-link:hover { background: var(--color-surface-card); border-color: var(--color-line-strong); }
 
 .story-eyebrow { margin: 0 0 12px; color: var(--story-accent, #dcb892); font-size: 10px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
-.story-link, .story-action { display: inline-flex; align-items: center; justify-content: center; gap: 9px; width: fit-content; min-height: 42px; font-size: 12px; font-weight: 550; }
+.story-link { display: inline-flex; align-items: center; justify-content: center; gap: 9px; width: fit-content; min-height: 42px; font-size: 12px; font-weight: 550; }
 .story-link { color: var(--color-ink); }
-.story-link svg, .story-action svg { flex-shrink: 0; transition: transform 200ms ease; }
-.story-link:hover svg, .story-link:focus-visible svg, .story-action:hover svg { transform: translate(2px, -2px); }
-.story-action { padding: 10px 18px; border: 1px solid #f9d3a477; border-radius: 999px; background: #e9c9a2; color: #2b211a; transition: background 180ms ease, box-shadow 180ms ease; }
-.story-action:hover { background: #f5dbba; box-shadow: 0 4px 24px #e8ba7c25; }
+.story-link svg { flex-shrink: 0; transition: transform 200ms ease; }
+.story-link:hover svg, .story-link:focus-visible svg { transform: translate(2px, -2px); }
 .life-illustration { display: block; width: 100%; height: auto; overflow: visible; color: var(--story-accent, #bd9e79); }
 .illustration-float { animation: story-float 2.4s ease-in-out 2; }
 .illustration-drift { animation: story-drift 4.6s ease-in-out 1; }
 
-.workspace-story { --story-accent: #dcaa7e; display: grid; grid-template-columns: minmax(0, 1fr) 205px; align-items: center; gap: 20px; padding: 10px 30px; border: 1px solid #d3a37f26; border-radius: 20px; background: radial-gradient(ellipse at 100% 50%, #66472e35, transparent 60%), #1d1b19; }
-.workspace-story h2 { margin: 0; color: var(--color-ink); font-size: clamp(20px, 2.3vw, 28px); line-height: 1.2; font-weight: 550; letter-spacing: -.025em; }
-.workspace-story p:not(.story-eyebrow) { margin: 9px 0 0; max-width: 530px; color: #b5ada5; font-size: 12px; line-height: 1.7; }
-.workspace-story .story-eyebrow { margin-bottom: 8px; }
-.story-nutrition { --story-accent: #a4c39a; background: radial-gradient(ellipse at 100% 50%, #50724435, transparent 60%), #191e1a; border-color: #a4c39a25; }
-.story-lifestyle { --story-accent: #b6a5d3; background: radial-gradient(ellipse at 100% 50%, #67558135, transparent 60%), #1d1b23; border-color: #b6a5d325; }
 
 /* Page titles sit on the page itself: no box, no tinted panel. The illustration,
    title, subtitle and the page's actions keep their places. */
@@ -204,7 +196,6 @@
   .profile-showcase { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .profile-identity { max-width: 480px; width: 100%; justify-self: center; }
   .profile-collection { padding: 24px 8px; }
-  .workspace-story { padding: 20px; grid-template-columns: minmax(0, 1fr) 125px; gap: 8px; }
   .page-hero { padding: 4px 0; }
   .page-hero-anim { width: 100px; }
   .page-hero-identity { flex-basis: 100%; gap: 12px; }
@@ -212,9 +203,6 @@
   .page-hero-actions > div { width: 100%; gap: 8px; }
   .app-button { min-height: 44px; }
   .page-hero [role="tab"] { min-height: 44px; }
-  .workspace-story .story-eyebrow { font-size: 9px; }
-  .workspace-story h2 { font-size: 21px; }
-  .workspace-story p:not(.story-eyebrow) { font-size: 11px; }
   .achievement-intro { padding: 24px; align-items: flex-start; }
   .achievement-intro-count { padding: 0; }
   .achievement-intro-count > span { max-width: 85px; text-align: center; }
@@ -230,11 +218,6 @@
   .nutrition-macros { gap: 20px 14px; }
   .profile-nav-link { padding: 3px; max-width: 135px; gap: 5px; }
   .profile-nav-link > span:last-child { max-width: 70px; padding-right: 7px; font-size: 11px; }
-  .workspace-story { position: relative; display: block; min-height: 172px; }
-  .workspace-story p:not(.story-eyebrow) { max-width: calc(100% - 106px); min-height: 66px; }
-  .workspace-story > .life-illustration { position: absolute; width: 108px; right: 8px; bottom: 7px; opacity: .85; }
-  .workspace-story > div { position: relative; z-index: 1; }
-  .workspace-story h2 { font-size: 21px; }
   .achievement-intro { flex-direction: column; gap: 18px; }
   .achievement-intro-count { flex-direction: row; gap: 12px; }
   .achievement-intro-count strong { font-size: 28px; }
@@ -247,7 +230,7 @@
   .app-button:hover:not(:disabled), .app-button:active:not(:disabled) { transform: none; }
   .tilt-surface { transform: none !important; }
   .illustration-float, .illustration-drift, .profile-spark, .profile-progress > span, .achievement-progress > span { animation: none !important; }
-  .achievement-emblem, .story-link svg, .story-action svg { transition: none !important; translate: none !important; transform: none !important; }
+  .achievement-emblem, .story-link svg { transition: none !important; translate: none !important; transform: none !important; }
 }
 
 /* Home: the day as an open title, like every other page. */
@@ -257,3 +240,28 @@
 .home-hero-status { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--color-ink-subtle); font-size: 14px; }
 .home-hero-status.is-done { color: var(--color-success); }
 @media (max-width: 540px) { .home-hero .page-hero-anim { width: 84px; } }
+
+/* Badges on a phone: two to a row, each a compact card. The full card - a
+   124px medal on a 175px stage, one per row - made the collection a long
+   scroll of single badges. The medal is scaled rather than redrawn, so it
+   keeps every detail. */
+@media (max-width: 767px) {
+  .achievement-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .achievement-card { border-radius: 14px; }
+  .achievement-topline { padding: 10px 11px 0; font-size: 8px; letter-spacing: .05em; }
+  .achievement-topline svg { width: 10px; height: 10px; }
+  .achievement-art { height: 90px; margin-top: 4px; align-items: start; }
+  .achievement-orbit { top: -4px; width: 80px; height: 80px; }
+  .achievement-orbit::after { inset: -6px; }
+  .achievement-art .achievement-emblem { scale: .6; transform-origin: top center; }
+  .achievement-lock { bottom: 2px; padding: 3px 7px; gap: 4px; font-size: 9px; }
+  .achievement-lock svg { width: 10px; height: 10px; }
+  .achievement-copy { padding: 0 11px 10px; }
+  .achievement-copy h3 { font-size: 13px; line-height: 1.25; }
+  .achievement-copy p { margin-top: 4px; font-size: 11px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .achievement-footer { margin: 0 11px; padding: 8px 0 10px; min-height: 0; }
+  .achievement-unlocked { gap: 4px; font-size: 10px; }
+  .achievement-unlocked svg { width: 12px; height: 12px; }
+  .achievement-progress-label { font-size: 9px; }
+  .achievement-progress { margin-top: 5px; height: 3px; }
+}

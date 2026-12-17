@@ -518,13 +518,10 @@ def propose_study(ctx, date=None, topic='', duration_minutes=0):
 # `propose_checkin` is deliberately absent.
 #
 # Answering the daily check-in has to go through the same path the Today page
-# uses - `save_day()` in app.py, which writes the activity row, the daily_log
-# row, and runs `score_checklist_day()`. Its own docstring says a day logged
-# there must be indistinguishable from one logged by the legacy wizard, and a
-# second implementation here would be exactly the drift it warns about.
-#
-# So the check-in waits for the phase that extracts that function properly,
-# which is also the phase that needs it: the guided Today conversation.
+# uses - `record_checklist_day()` in app.py, which writes the activity row, the
+# daily_log row, and runs `score_checklist_day()`. A second implementation here
+# would be exactly the drift that function exists to prevent, so the guided
+# check-in calls it, through the `record_checklist` this context is handed.
 
 # --- applying -----------------------------------------------------------------
 
@@ -538,9 +535,37 @@ def apply_action(ctx, action, recompute=None):
     handler = _APPLIERS.get(kind)
     if handler is None:
         raise ToolError(f'Unknown action type "{kind}".')
+    # The action that reaches here may be the person's edited copy of what was
+    # proposed (store._reconcile keeps its type, not its values), so nothing in
+    # it is trusted because the model once produced it. A logged entry needs a
+    # real date: blanking the date used to skip the lock check below.
+    if kind in DATED_ACTIONS and not _is_iso_date(action.get('date')):
+        raise ToolError('That change needs a date as YYYY-MM-DD.')
     if action.get('date'):
         locks.ensure_editable(action['date'])
     return handler(ctx, action, recompute)
+
+
+#: Actions that write a log entry for the day in their `date`.
+DATED_ACTIONS = frozenset({'meal', 'sleep', 'lifestyle', 'study', 'checkin', 'workout'})
+
+
+def _is_iso_date(value):
+    try:
+        return _date.fromisoformat(str(value)).isoformat() == str(value)
+    except (TypeError, ValueError):
+        return False
+
+
+def _own_food(ctx, food_id):
+    """The food if it is in the library or this person's own, else ToolError."""
+    food = ctx.conn.execute(
+        'SELECT id FROM foods WHERE id = ? AND (user_id IS NULL OR user_id = ?)',
+        (food_id, ctx.user_id),
+    ).fetchone()
+    if food is None:
+        raise ToolError(f'No food with id {food_id}.')
+    return food['id']
 
 
 def _apply_meal(ctx, action, recompute):
@@ -557,7 +582,7 @@ def _apply_meal(ctx, action, recompute):
         cursor = ctx.conn.execute(
             'INSERT INTO food_entries (user_id, date, meal, food_id, grams, position) '
             'VALUES (?, ?, ?, ?, ?, ?)',
-            (ctx.user_id, day, meal, item['food_id'], float(item['grams']), position),
+            (ctx.user_id, day, meal, _own_food(ctx, item['food_id']), float(item['grams']), position),
         )
         created.append(cursor.lastrowid)
     ctx.conn.commit()
@@ -949,6 +974,9 @@ def _apply_workout(ctx, action, recompute):
 
     position = 0
     for entry in action['exercises']:
+        if not ctx.conn.execute('SELECT 1 FROM exercises WHERE id = ? AND (user_id IS NULL OR user_id = ?)',
+                                (entry['exercise_id'], ctx.user_id)).fetchone():
+            raise ToolError(f'No exercise with id {entry["exercise_id"]}.')
         for one in entry['sets']:
             position += 1
             duration = one.get('duration_minutes')
@@ -1370,15 +1398,17 @@ def _apply_edit_food_entry(ctx, action, recompute):
     if not before:
         raise ToolError('That food entry no longer exists.')
     row = before[0]
+    # The entry's own date, not the action's: the action's is editable.
+    locks.ensure_editable(row['date'])
+    food_id = _own_food(ctx, action['food_id']) if action.get('food_id') else row['food_id']
     ctx.conn.execute(
         'UPDATE food_entries SET grams = ?, meal = ?, food_id = ? WHERE id = ?',
         (float(action['grams']) if action.get('grams') is not None else row['grams'],
-         action.get('meal') or row['meal'],
-         action.get('food_id') or row['food_id'], row['id']),
+         action.get('meal') or row['meal'], food_id, row['id']),
     )
     ctx.conn.commit()
     actions.note_change(ctx.conn, ctx.user_id, 'food_entries', row['id'], 'assistant')
-    ctx.effect = {'before': {'food_entries': before}}
+    ctx.effect = {'before': {'food_entries': before}, 'dates': [row['date']]}
     if recompute:
         recompute(ctx.conn, ctx.user_id, row['date'])
     return f'Updated a food on {row["date"]}.'
@@ -1391,6 +1421,7 @@ def _apply_edit_study_session(ctx, action, recompute):
     if not before:
         raise ToolError('That study session no longer exists.')
     row = before[0]
+    locks.ensure_editable(row['date'])
     ctx.conn.execute(
         'UPDATE learning_sessions SET duration_minutes = ?, notes = ? WHERE id = ?',
         (int(action['duration_minutes']) if action.get('duration_minutes') else row['duration_minutes'],
@@ -1398,7 +1429,7 @@ def _apply_edit_study_session(ctx, action, recompute):
     )
     ctx.conn.commit()
     actions.note_change(ctx.conn, ctx.user_id, 'learning_sessions', row['id'], 'assistant')
-    ctx.effect = {'before': {'learning_sessions': before}}
+    ctx.effect = {'before': {'learning_sessions': before}, 'dates': [row['date']]}
     if recompute:
         recompute(ctx.conn, ctx.user_id, row['date'])
     return f'Updated a study session on {row["date"]}.'
@@ -1412,6 +1443,7 @@ def _apply_delete(ctx, action, recompute):
     rows = _rows(ctx, table, 'id = ? AND user_id = ?', (action['id'], ctx.user_id))
     if not rows:
         raise ToolError('That was already gone.')
+    locks.ensure_editable(rows[0]['date'])
     before = {table: rows}
     if table == 'workout_sessions':
         before['exercise_sets'] = [dict(row) for row in ctx.conn.execute(
@@ -1737,7 +1769,7 @@ def _apply_recipe(ctx, action, recompute):
     ingredients = nutrition_api._load_ingredients(ctx.conn, [
         {'food_id': item['food_id'], 'grams': item['grams']}
         for item in recipe['ingredients'] if item['food_id']
-    ])
+    ], ctx.user_id)
     if not ingredients:
         raise ToolError('None of the ingredients matched the food list.')
     uncounted = [item['name'] for item in recipe['ingredients'] if not item['food_id']]

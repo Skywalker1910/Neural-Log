@@ -43,8 +43,9 @@ really about DynamoDB. It was that `artifacts/paths/<username>.json` was the onl
 copy of a user's Paths, not mirrored in the database, and every
 ephemeral-filesystem platform would silently delete it — so *whatever* the
 destination, the storage had to be rewritten first. Migration 011 moved Paths
-into SQL. What is left on disk is a write-only checklist audit log and the
-`exports/` scratch directory, neither of which the app ever reads back. The
+into SQL. What is left on disk is a write-only checklist audit log, which the
+app never reads back. (Excel exports used to be written to an `exports/` scratch
+directory too; since the December 2026 cleanup they are built in memory.) The
 entire live dataset is one 565 KB SQLite file.
 
 **The cost comparison was between $0 and $87/year.** It is now between $0 and

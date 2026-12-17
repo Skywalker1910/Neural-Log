@@ -57,15 +57,15 @@ databases predating the Paths feature.
 |---|---|
 | `users` | Account, password hash, admin flag, selected path |
 | `activities` | One row per logged activity, including daily checklist submissions |
-| `milestones` | Snapshots at 10/25/45/70/100 days |
+| `milestones` | Snapshots at 10/25/45/70/100 days, written by the retired classic dashboard; kept as history, no longer written |
 | `daily_xp` | One row per user per day - source of truth for XP and leaderboards |
 | `user_badges` | Which badges each user unlocked, and when |
 | `schema_migrations` | Migration ledger |
 
-Plus two filesystem stores, which predate the SQL tables and are unchanged so far:
-`artifacts/paths/<username>.json` (checklist templates) and
-`artifacts/checklists/<username>.jsonl` (submissions). See
-[ARCHITECTURE.md](ARCHITECTURE.md) for why that split exists.
+Plus one filesystem store: `artifacts/checklists/<username>.jsonl`, an
+append-only audit trail of check-in submissions. The checklist templates that
+used to live in `artifacts/paths/` moved into SQL in R6 (migration 011). See
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Planned entities
 

@@ -42,6 +42,7 @@ from flask import Blueprint, jsonify, request, session
 
 import habits as habits_store
 from scoring import nutrition as nut
+from api_support import deferred
 
 onboarding_bp = Blueprint('onboarding', __name__)
 
@@ -58,11 +59,7 @@ def init_onboarding(app, get_db_connection, login_required, recompute):
     app.register_blueprint(onboarding_bp)
 
 
-def _auth(view):
-    def wrapper(*args, **kwargs):
-        return _login_required(view)(*args, **kwargs)
-    wrapper.__name__ = view.__name__
-    return wrapper
+_auth = deferred(lambda: _login_required)
 
 
 # --- the steps --------------------------------------------------------------

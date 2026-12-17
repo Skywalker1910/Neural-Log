@@ -31,27 +31,18 @@ def _answer_all(path, all_yes=True):
     return responses
 
 
-def _submit_checklist(client, date, path, all_yes=True, completion_percent=100):
-    return client.post(
-        "/api/activities",
-        json={
-            "date": date,
-            "activity_name": "Daily Checklist",
-            "description": "test day",
-            "duration": 0,
-            "progress_score": 10,
-            "notes": "",
-            "checklist_data": {
-                "date": date,
-                "checklist": {},
-                "custom_responses": _answer_all(path, all_yes=all_yes),
-                "selected_path_id": path["id"],
-                "selected_path_name": path["name"],
-                "completion_percent": completion_percent,
-                "notes": "",
-            },
-        },
-    )
+def _submit_checklist(client, date, path, all_yes=True, completion_percent=None):
+    """Log a day through PUT /api/days. `completion_percent` is a client claim
+    the server must ignore; tests pass one to prove it does."""
+    body = {
+        "responses": _answer_all(path, all_yes=all_yes),
+        "path_id": path["id"],
+        "path_name": path["name"],
+        "notes": "",
+    }
+    if completion_percent is not None:
+        body["completion_percent"] = completion_percent
+    return client.put(f"/api/days/{date}", json=body)
 
 
 def test_calculate_daily_xp_weights_completed_items_and_skips_rating(app_module):
@@ -84,7 +75,7 @@ def test_daily_checklist_awards_weighted_xp_and_first_day_badges(client, app_mod
 
     today = datetime.now().strftime("%Y-%m-%d")
     resp = _submit_checklist(client, today, survey)
-    assert resp.status_code == 201
+    assert resp.status_code == 200
 
     newly_earned = {b["code"] for b in resp.get_json()["newly_earned_badges"]}
     assert "first-log" in newly_earned
@@ -200,3 +191,47 @@ def test_leaderboard_rejects_unknown_scope(client):
     register(client)
     resp = client.get("/api/leaderboard/yearly")
     assert resp.status_code == 400
+
+
+def _log_dates(app_module, user_id, dates):
+    conn = app_module.get_db_connection()
+    conn.executemany(
+        "INSERT INTO activities (user_id, date, activity_name) VALUES (?, ?, 'Daily Checklist')",
+        [(user_id, day) for day in dates],
+    )
+    conn.commit()
+    return conn
+
+
+def test_current_streak_edge_cases(app_module):
+    """The streak walks newest-first and stops at the first gap. Pinned with an
+    explicit as_of so each case means the same thing on any day."""
+    as_of = "2026-06-10"
+    cases = [
+        ([], 0),
+        (["2026-06-10"], 1),
+        (["2026-06-09"], 1),                       # yesterday still counts
+        (["2026-06-08"], 0),                       # two days ago does not
+        (["2026-06-10", "2026-06-09", "2026-06-08", "2026-06-06"], 3),
+        (["2026-06-10", "2026-06-10", "2026-06-09"], 2),   # duplicates are one day
+        (["not-a-date", "2026-06-10", "2026-06-09"], 2),   # junk is skipped
+        (["2026-06-11", "2026-06-10", "2026-06-09"], 2),   # after as_of is ignored
+    ]
+    for user_id, (dates, expected) in enumerate(cases, start=100):
+        conn = _log_dates(app_module, user_id, dates)
+        try:
+            got = app_module.calculate_current_streak(conn, user_id, as_of=as_of)
+        finally:
+            conn.close()
+        assert got == expected, (dates, got)
+
+
+def test_log_dates_parse_like_strptime(app_module):
+    """The fast path must accept and reject exactly what strptime does."""
+    for value in ("2026-06-10", "2026-6-1", "2026-02-30", "2026-13-01", "20260610",
+                  "2026-W24-3", "", None, "2026-06-10 "):
+        try:
+            expected = datetime.strptime(value, "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            expected = None
+        assert app_module._parse_log_date(value) == expected, value

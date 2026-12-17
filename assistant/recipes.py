@@ -25,6 +25,8 @@ flow ends on the recipe, and logging waits until they say they have eaten.
 import json
 import re
 
+from .cardkit import choice_card, slug
+
 MEALS = ('breakfast', 'lunch', 'dinner', 'snack')
 DIETS = (
     ('Vegetarian', 'vegetarian', 'No meat or fish'),
@@ -41,8 +43,7 @@ CUISINES = (
 _TAG = re.compile(r'\[\[recipe((?:\s+\w+=[\w-]*)*)\s*\]\]')
 
 
-def _slug(value):
-    return re.sub(r'[^a-z0-9]+', '-', (value or '').lower()).strip('-')
+_slug = slug
 
 
 def parse(message):
@@ -68,11 +69,8 @@ def describe(choices):
 
 
 def _card(card_id, title, prompt, options, other=True):
-    return {
-        'id': card_id, 'source': 'server', 'mode': 'choice', 'topic': 'nutrition',
-        'eyebrow': 'Recipe ideas', 'title': title, 'prompt': prompt,
-        'allow_other': other, 'submit_label': 'Continue', 'options': options,
-    }
+    return choice_card(card_id, 'nutrition', 'Recipe ideas', title, prompt,
+                       allow_other=other, options=options)
 
 
 def next_question(choices):

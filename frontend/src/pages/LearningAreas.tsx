@@ -10,7 +10,8 @@ import {
 import { AreaEditor, TopicEditor } from '../components/learning/TopicEditor'
 import { SessionLogger } from '../components/learning/SessionLogger'
 import { BackToLearning, TopicDistribution, TopicRow } from '../components/learning/parts'
-import { hoursMinutes, toAccent } from '../components/learning/format'
+import { toAccent } from '../components/learning/format'
+import { hoursMinutes } from '../lib/duration'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -96,7 +97,7 @@ export function LearningAreas() {
                 const mine = allTopics.filter((topic) => topic.area_id === area.id)
                 return (
                   <Reveal key={area.id}>
-                    <div data-entity={`learning_areas:${area.id}`} className="rounded-xl">
+                    <div data-entity={`learning_areas:${area.id}`} className="min-w-0 rounded-xl">
                       <Card
                         title={
                           <span className="flex min-w-0 items-center gap-2">

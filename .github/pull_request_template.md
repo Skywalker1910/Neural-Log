@@ -16,7 +16,7 @@ trade-off you took knowingly. If there is nothing, say so and delete this.
 Be specific about blast radius rather than saying "low risk":
 - Does it touch a migration, or write to a table holding real logs?
 - Does it change an existing attribute score? (Say which, and by how much.)
-- Does it change an API shape the Jinja app, static/js/app.js or the SPA consume?
+- Does it change an API shape the SPA or Pulse consume?
 -->
 
 ## Verification

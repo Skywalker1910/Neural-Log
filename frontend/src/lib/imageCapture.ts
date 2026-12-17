@@ -323,11 +323,6 @@ export function readPanel(image: ImageData): PanelReading {
   }
 }
 
-/** The number the capture loop compares against `CAPTURE_CONFIDENCE`. */
-export function nutritionTableConfidence(image: ImageData): number {
-  return readPanel(image).confidence
-}
-
 /**
  * How much two consecutive detector frames differ, 0-1.
  *

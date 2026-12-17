@@ -100,7 +100,7 @@ function GoalCard({
   const dimmed = goal.status === 'achieved' || goal.status === 'abandoned'
 
   return (
-    <div data-entity={`goals:${goal.id}`} className="rounded-xl">
+    <div data-entity={`goals:${goal.id}`} className="min-w-0 rounded-xl">
       <Card
         title={goal.title}
         subtitle={goal.description ?? undefined}

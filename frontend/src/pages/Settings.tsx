@@ -341,7 +341,7 @@ export function Settings() {
     <>
       <PageHeader
         title="Settings"
-        description="Targets, account, privacy, and the classic dashboard."
+        description="Targets, account, privacy, and exporting your data."
         icon={SettingsIcon}
         accent="brand"
       />
@@ -353,18 +353,12 @@ export function Settings() {
         <Reveal><PrivacySettings /></Reveal>
 
         <Reveal>
-          <Card title="Elsewhere" subtitle="Things that still live on the classic dashboard">
+          <Card title="Your data" subtitle="Take a copy of everything you have logged">
             <ul className="flex flex-col gap-2 text-label">
               <li>
                 <a href="/api/export/excel" className="text-brand underline underline-offset-2">
                   Export everything to Excel
                 </a>
-              </li>
-              <li>
-                <a href="/classic" className="text-brand underline underline-offset-2">
-                  Open the classic dashboard
-                </a>
-                  <span className="text-ink-subtle"> — milestone insights</span>
               </li>
               {onboarding.data && !onboarding.data.completed && (
                 <li>
