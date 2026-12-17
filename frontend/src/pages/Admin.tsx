@@ -250,10 +250,10 @@ function UserManagement() {
             size="sm"
             variant="danger"
             icon={Trash2}
+            aria-label={`Delete ${user.username}`}
+            title="Delete"
             onClick={() => setPendingAction({ type: 'delete', user })}
-          >
-            Delete
-          </Button>
+          />
         </div>
       ),
     },

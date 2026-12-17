@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { ArrowRight, Scale, Target, User } from 'lucide-react'
+import { ArrowRight, Pencil, Scale, Target, User } from 'lucide-react'
 
 import { useAttributes, useCurrentUser, useOnboarding, useOnboardingPrompt } from '../api/queries'
 import type { AttributeScore, OnboardingState } from '../api/types'
@@ -204,10 +204,9 @@ export function Profile() {
                 icon={User}
                 accent="brand"
                 action={
-                  <Link to="/welcome">
-                    <Button size="sm" variant="secondary" icon={ArrowRight} iconPosition="end">
-                      Edit
-                    </Button>
+                  <Link to="/welcome" aria-label="Edit your details" title="Edit"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink">
+                    <Pencil size={14} aria-hidden />
                   </Link>
                 }
               >

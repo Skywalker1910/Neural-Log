@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, ChefHat, Plus } from 'lucide-react'
+import { ArrowLeft, ChefHat, Pencil, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { useRecipes } from '../api/queries'
@@ -24,12 +24,12 @@ export function RecipeBook() {
           <h3 className="mb-4 text-xs font-bold uppercase tracking-widest">Ingredients</h3>
           <ul className="book-list">{recipe.ingredients.map((item) => <li key={item.position}><span className="min-w-16">{item.grams} g</span><span>{item.name}</span></li>)}</ul>
           {recipe.food && <p className="book-note">Per 100 g · {Math.round(recipe.food.kcal_per_100g)} kcal · {Math.round(recipe.food.protein_per_100g)} g protein</p>}
-          <button type="button" className="book-link" onClick={() => setEditing(recipe)}>Edit this recipe</button>
+          <button type="button" className="book-link" onClick={() => setEditing(recipe)}><Pencil size={13} aria-hidden />Edit this recipe</button>
         </> },
         { id: `method-${recipe.id}`, title: 'In the making', chapter: recipe.name, content: <>
           {recipe.instructions.length ? <ol className="book-list">{recipe.instructions.map((step, index) => <li key={index}><span>{String(index + 1).padStart(2, '0')}</span><span>{step}</span></li>)}</ol> : <p>Add the method to make this recipe your own.</p>}
           {recipe.notes && <p className="book-note">{recipe.notes}</p>}
-          <button type="button" className="book-link mt-5" onClick={() => setEditing(recipe)}>Edit method</button>
+          <button type="button" className="book-link mt-5" onClick={() => setEditing(recipe)}><Pencil size={13} aria-hidden />Edit method</button>
         </> },
       ])
       return <PersonalBook title="Made in my kitchen" subtitle="Favourite flavours, familiar rituals, and recipes to return to." kind="recipe" pages={pages} />

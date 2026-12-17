@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { m } from 'motion/react'
 import {
-  ChefHat, ChevronLeft, ChevronRight, Flame, Info, Plus, ScanLine, Trash2,
+  ChefHat, ChevronLeft, ChevronRight, Flame, Info, Pencil, Plus, ScanLine, Trash2,
   UtensilsCrossed,
 } from 'lucide-react'
 
@@ -462,14 +462,15 @@ export function Nutrition() {
                           </span>
                         </span>
                         <Button
+                          size="sm" variant="ghost" icon={Pencil}
+                          aria-label={`Edit ${recipe.name}`} title="Edit"
+                          onClick={() => setEditingRecipe(recipe)}
+                        />
+                        <Button
                           size="sm" variant="ghost" icon={Trash2}
-                          aria-label={`Delete ${recipe.name}`}
+                          aria-label={`Delete ${recipe.name}`} title="Delete"
                           onClick={() => removeRecipe.mutate(recipe.id)}
                         />
-                        <Button size="sm" variant="secondary"
-                                onClick={() => setEditingRecipe(recipe)}>
-                          Edit
-                        </Button>
                       </div>
                     ))}
                   </div>

@@ -163,13 +163,14 @@ export function ProposalCard({ actions, saving, error, onSave, onDiscard }: Prop
         </Button>
         {editable && (
           <Button
-            variant="secondary"
+            variant={editing ? 'secondary' : 'ghost'}
             size="sm"
             icon={Pencil}
+            aria-label={editing ? 'Done editing' : 'Edit details'}
+            aria-pressed={editing}
+            title={editing ? 'Done editing' : 'Edit'}
             onClick={() => setEditing((open) => !open)}
-          >
-            {editing ? 'Done editing' : 'Edit'}
-          </Button>
+          />
         )}
         <Button variant="ghost" size="sm" icon={X} onClick={onDiscard} disabled={saving}>
           {deleting ? 'Keep it' : 'Discard'}

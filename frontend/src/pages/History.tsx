@@ -195,9 +195,10 @@ function HistoryRow({ item, locked }: { item: HistoryItem; locked: boolean }) {
       ) : (
         <Link
           to={item.href}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-line px-3 text-meta text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+          aria-label="Edit" title="Edit"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
         >
-          <Pencil size={13} aria-hidden /> <span className="sr-only sm:not-sr-only">Edit</span>
+          <Pencil size={14} aria-hidden />
         </Link>
       )}
     </li>
