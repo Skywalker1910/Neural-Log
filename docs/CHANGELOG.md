@@ -33,6 +33,12 @@ should only notice as speed. Full details, with measurements:
   (`api_support.py`), for Pulse's cards (`assistant/cardkit.py`) and for
   duration labels (`lib/duration.ts`); dead hooks, types, components and
   functions removed.
+- **Books on a phone open in a locked, full-screen reader.** The page header,
+  search, toolbar and Previous/Next row step aside, so the book fills the
+  screen and nothing behind it scrolls. One close button and a small page count
+  remain; you turn pages by swiping, and Contents is the page after the cover.
+  The first time you open a book, a short animation shows the swipe. Desktop
+  is unchanged.
 
 ## v2.1.0 - Study plans, a tidier Learning page, and planning with Pulse
 

@@ -1,4 +1,4 @@
-import { BookOpen, ChevronLeft, ChevronRight, List } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, List, Pointer } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 
 import { usePrefersReducedMotion } from '../../lib/usePrefersReducedMotion'
@@ -17,6 +17,16 @@ export interface BookPage {
 }
 
 export type BookKind = 'recipe' | 'exercise' | 'journal' | 'newspaper'
+
+const HINT_KEY = 'neurallog.book.swipe-hint'
+
+function hintSeen() {
+  try { return window.localStorage.getItem(HINT_KEY) === 'seen' } catch { return true }
+}
+
+function rememberHint() {
+  try { window.localStorage.setItem(HINT_KEY, 'seen') } catch { /* private mode: it shows again next time */ }
+}
 
 interface Turn {
   target: number
@@ -44,6 +54,9 @@ export function PersonalBook({ title, subtitle, pages, kind = 'journal', activeI
   const stage = useRef<HTMLDivElement>(null)
   const gesture = useRef<{ pointer: number; x: number; y: number; started: number; width: number } | null>(null)
   const reduced = usePrefersReducedMotion()
+  // A one-time swipe lesson for single-page (phone) books. It plays over the
+  // page without blocking it, and the first touch or turn puts it away.
+  const [hint, setHint] = useState(false)
   const listed = pages.filter((entry) => entry.listed !== false)
   const indexCount = Math.max(1, Math.ceil(listed.length / 10))
   const contentsTitle = labels?.contents ?? 'Contents'
@@ -71,10 +84,25 @@ export function PersonalBook({ title, subtitle, pages, kind = 'journal', activeI
 
   useEffect(() => {
     if (!stage.current) return
-    const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= 720))
+    const observer = new ResizeObserver(([entry]) => {
+      const isWide = entry.contentRect.width >= 720
+      setWide(isWide)
+      if (!isWide && entry.contentRect.width > 0 && !hintSeen()) setHint(true)
+    })
     observer.observe(stage.current)
     return () => observer.disconnect()
   }, [])
+
+  useEffect(() => {
+    if (!hint) return
+    const timeout = window.setTimeout(() => { rememberHint(); setHint(false) }, 5200)
+    return () => window.clearTimeout(timeout)
+  }, [hint])
+
+  function dismissHint() {
+    rememberHint()
+    setHint(false)
+  }
 
   const targetId = turn ? leaves[turn.target]?.id : undefined
   const turningCover = Boolean(turn && (spread === 0 || turn.target === 0))
@@ -102,6 +130,7 @@ export function PersonalBook({ title, subtitle, pages, kind = 'journal', activeI
   }
 
   function flip(direction: number) {
+    if (hint) dismissHint()
     const target = targetFor(direction)
     if (turn || target === spread) return
     setTurn({ target, direction, progress: 0, released: false, commit: false })
@@ -111,6 +140,7 @@ export function PersonalBook({ title, subtitle, pages, kind = 'journal', activeI
   }
 
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (hint) dismissHint()
     if (turn || !event.isPrimary || event.button !== 0 ||
         (event.target as HTMLElement).closest('button,a,input,textarea,select,[data-no-turn]')) return
     gesture.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, started: event.timeStamp, width: event.currentTarget.clientWidth / (wide ? 2 : 1) }
@@ -198,6 +228,10 @@ export function PersonalBook({ title, subtitle, pages, kind = 'journal', activeI
           <div className="book-face book-back">{leaf(wide ? (forward ? targetLeft : targetRight) : target, '', true)}</div>
         </div>}
       </div>
+      {hint && <div className="book-swipe-hint" role="status">
+        <div className="book-swipe-track" aria-hidden><ChevronLeft size={16} /><Pointer size={30} className="book-swipe-hand" /><ChevronRight size={16} /></div>
+        <p><strong>Swipe left</strong> for the next page<br /><strong>Swipe right</strong> to go back</p>
+      </div>}
     </div>
     <div className="book-controls">
       <button type="button" aria-label="Previous pages" disabled={spread === 0 || Boolean(turn)} onClick={() => flip(-1)}><ChevronLeft size={18} /> Previous</button>

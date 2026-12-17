@@ -29,7 +29,7 @@ export function ExerciseBook() {
         </>,
       }))
       return <>
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
+        <div className="book-tools mx-auto flex max-w-5xl flex-wrap items-center gap-3">
           <label className="flex flex-1 items-center gap-2 rounded-lg border border-line px-3 py-2 text-ink-muted"><Search size={16} />
             <input aria-label="Find an exercise in the book" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a movement…" className="min-w-0 flex-1 bg-transparent text-label outline-none" />
           </label>
@@ -37,7 +37,7 @@ export function ExerciseBook() {
             <option value="" disabled>Jump to chapter</option>{chapters.map((chapter) => <option key={chapter} value={chapter}>{chapter.replaceAll('-', ' ')}</option>)}
           </select>
         </div>
-        {search && <div className="mx-auto mt-2 flex max-h-48 max-w-5xl flex-wrap gap-2 overflow-auto" role="region" aria-label="Exercise search results">
+        {search && <div className="book-tools mx-auto mt-2 flex max-h-48 max-w-5xl flex-wrap gap-2 overflow-auto" role="region" aria-label="Exercise search results">
           {sorted.filter((exercise) => `${exercise.name} ${exercise.primary_muscle} ${exercise.equipment}`.toLowerCase().includes(search.toLowerCase())).map((exercise) => <button key={exercise.id} type="button" onClick={() => { setActive(`exercise-${exercise.id}`); setSearch('') }} className="rounded-md border border-line px-3 py-2 text-meta text-ink-muted">{exercise.name}</button>)}
         </div>}
         <PersonalBook title="The art of movement" subtitle={`${sorted.length} exercises. A little knowledge for every session.`} kind="exercise" pages={pages} activeId={active} onPageChange={setActive} />

@@ -95,7 +95,7 @@ export function BookPreview({ kind, className, style, caption = true, beforeOpen
         event.preventDefault()
         if (!dialog.current?.querySelector('[role="dialog"]')) setOpen(false)
       }}>
-      <div className="book-reader-bar"><span>Your personal collection</span><button type="button" onClick={() => setOpen(false)} aria-label="Close book"><X size={18} /> Close book</button></div>
+      <div className="book-reader-bar"><span>Your personal collection</span><button type="button" onClick={() => setOpen(false)} aria-label="Close book"><X size={18} /><span className="book-reader-close-label">Close book</span></button></div>
       <div className="book-reader-content"><Suspense fallback={<SkeletonGrid />}><Reader /></Suspense></div>
     </dialog>, document.body)}
   </>
