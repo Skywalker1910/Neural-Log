@@ -2221,5 +2221,7 @@ init_feed(app, get_db_connection, login_required)
 init_db()
 
 if __name__ == '__main__':
-    app.run(debug=DEBUG, port=int(os.environ.get('PORT', 5000)))
+    # Local only by default. HOST=0.0.0.0 shares the dev server with phones on
+    # the same network; production runs under gunicorn and never reaches here.
+    app.run(debug=DEBUG, host=os.environ.get('HOST', '127.0.0.1'), port=int(os.environ.get('PORT', 5000)))
 
