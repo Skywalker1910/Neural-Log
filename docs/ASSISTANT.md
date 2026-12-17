@@ -656,6 +656,15 @@ a new instruction.
 Without that check, "log a 300 kcal breakfast" could come back as "delete every
 workout" and the Save button would mean nothing.
 
+Shape is not enough on its own, because the values are still yours to write. So
+every applier checks its values again when it runs, as if the model had never
+seen them: a food or exercise id must be in the library or your own, a logged
+entry needs a real `YYYY-MM-DD` date, and an edit or a deletion is held to the
+7-day lock by the date of the row it touches, not the date written on the card.
+Before the December 2026 security review, a card edited to carry another
+account's food id, or a deletion re-pointed at last month's entry with its date
+blanked, went through. See [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
+
 A proposal can be applied once. A second proposal supersedes a pending one, so
 there are never two live Save buttons — pressing the older one would log
 something you already talked past.

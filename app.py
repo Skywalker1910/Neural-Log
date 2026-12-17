@@ -5,6 +5,7 @@ from flask import (
 from datetime import date as date_cls, datetime, timedelta, timezone
 import io
 import sqlite3
+import io
 import json
 from pathlib import Path
 import openpyxl
@@ -699,6 +700,26 @@ def _todays_completion_percent(conn, user_id):
     return row['completion_pct'] if row else 0
 
 
+def _session_is_current(user):
+    """Whether this signed-in session still speaks for `user`.
+
+    Suspended accounts are refused, and so is any session older than the
+    account's last password change: the cookie carries the session_version it
+    was issued under (migration 030), and a password change bumps the number.
+    A cookie from before that migration carries none and reads as 0, the
+    column's default, so upgrading signs nobody out.
+    """
+    if not user or not user['is_active']:
+        return False
+    return int(session.get('session_version') or 0) == int(user['session_version'] or 0)
+
+
+def _bump_session_version(conn, user_id):
+    """Invalidate every session of `user_id`. Returns the new version."""
+    conn.execute('UPDATE users SET session_version = session_version + 1 WHERE id = ?', (user_id,))
+    return conn.execute('SELECT session_version FROM users WHERE id = ?', (user_id,)).fetchone()[0]
+
+
 # Decorator for routes that require login
 def login_required(f):
     @wraps(f)
@@ -708,12 +729,12 @@ def login_required(f):
 
         conn = get_db_connection()
         user = conn.execute(
-            'SELECT is_admin, is_active FROM users WHERE id = ?',
+            'SELECT is_admin, is_active, session_version FROM users WHERE id = ?',
             (session['user_id'],),
         ).fetchone()
         conn.close()
 
-        if not user or not user['is_active']:
+        if not _session_is_current(user):
             session.clear()
             return redirect(url_for('login'))
 
@@ -730,12 +751,12 @@ def admin_required(f):
         
         conn = get_db_connection()
         user = conn.execute(
-            'SELECT is_admin, is_active FROM users WHERE id = ?',
+            'SELECT is_admin, is_active, session_version FROM users WHERE id = ?',
             (session['user_id'],),
         ).fetchone()
         conn.close()
 
-        if not user or not user['is_active']:
+        if not _session_is_current(user):
             session.clear()
             return redirect(url_for('login'))
 
@@ -763,9 +784,10 @@ def render_login_page():
 def login():
     """Handle user login"""
     if request.method == 'POST':
-        data = request.json or {}
-        username = (data.get('username') or '').strip()
-        password = data.get('password') or ''
+        data = request.get_json(silent=True)
+        data = data if isinstance(data, dict) else {}
+        username = str(data.get('username') or '').strip()
+        password = data.get('password') if isinstance(data.get('password'), str) else ''
         ip = security.client_ip()
 
         conn = get_db_connection()
@@ -780,7 +802,12 @@ def login():
 
         user = conn.execute('SELECT * FROM users WHERE username = ?', (username,)).fetchone()
 
-        if user and user['is_active'] and check_password_hash(user['password_hash'], password):
+        # An unknown username still pays for a hash, so how long the refusal
+        # takes does not say whether the account exists.
+        password_ok = (check_password_hash(user['password_hash'], password)
+                       if user else security.burn_password_check(password))
+
+        if user and user['is_active'] and password_ok:
             security.clear_login_failures(conn, username, ip)
             conn.close()
 
@@ -788,6 +815,7 @@ def login():
             session['user_id'] = user['id']
             session['username'] = user['username']
             session['is_admin'] = bool(user['is_admin'])
+            session['session_version'] = user['session_version']
             paths_payload = load_user_paths(user)
             selected_path = get_selected_path(paths_payload)
 
@@ -812,12 +840,21 @@ def login():
 def register():
     """Handle user registration"""
     if request.method == 'POST':
-        data = request.json
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({'success': False, 'message': 'Username and password required'}), 400
         username = data.get('username')
         password = data.get('password')
         email = data.get('email', '')
         if not username or not password:
             return jsonify({'success': False, 'message': 'Username and password required'}), 400
+        if not isinstance(email, str):
+            email = ''
+        # Checked before the invite code is, so a refusal here says nothing
+        # about the code; the same rules hold on rename and password change.
+        problem = security.username_problem(username) or security.password_problem(password)
+        if problem:
+            return jsonify({'success': False, 'message': problem}), 400
 
         # No path to choose since migration 011. Everyone gets the shared daily
         # survey, and anything they want on top of it they add afterwards.
@@ -841,7 +878,9 @@ def register():
         # without it the old first-user-wins rule stands, which is fine on a
         # laptop and a land-grab on a fresh public database.
         user_count = conn.execute('SELECT COUNT(*) as count FROM users').fetchone()['count']
-        is_admin = 1 if security.grants_admin(username, user_count) else 0
+        admin_count = conn.execute(
+            'SELECT COUNT(*) AS count FROM users WHERE is_admin = 1').fetchone()['count']
+        is_admin = 1 if security.grants_admin(username, user_count, admin_count) else 0
         
         # Create new user
         password_hash = generate_password_hash(password)
@@ -855,20 +894,27 @@ def register():
             'VALUES (?, ?, ?, ?, NULL)',
             (username, password_hash, email, is_admin)
         )
-        conn.commit()
         user_id = cursor.lastrowid
 
-        # If a DB-backed invite code was used, mark it redeemed.
-        invite_code = (data.get('invite_code') or '').strip()
-        if invite_code:
-            security.redeem_invite_code(conn, invite_code, user_id)
-
+        # A DB-backed code is claimed in the same transaction as the account.
+        # If somebody else claimed it since check_registration looked, the
+        # account is rolled back rather than created on a spent code.
+        invite_code = str(data.get('invite_code') or '').strip()
+        claimed = bool(invite_code) and security.redeem_invite_code(conn, invite_code, user_id)
+        if (security.registration_mode() == security.INVITE and not claimed
+                and not security.is_shared_code(invite_code)):
+            conn.rollback()
+            conn.close()
+            return jsonify({'success': False, 'message': 'That invite code is not valid.'}), 403
+        conn.commit()
         conn.close()
 
-        # Log in the new user
+        # Log in the new user, starting from an empty session.
+        session.clear()
         session['user_id'] = user_id
         session['username'] = username
         session['is_admin'] = bool(is_admin)
+        session['session_version'] = 0
         
         return jsonify({
             'success': True,
@@ -1058,6 +1104,9 @@ def reset_current_user_password():
         return jsonify({'success': False, 'message': 'Current password is incorrect'}), 400
 
     conn.execute('UPDATE users SET password_hash = ? WHERE id = ?', (generate_password_hash(new_password), user_id))
+    # Every other session ends - the reason to change a password is usually
+    # that somebody else might have it. This one carries on.
+    session['session_version'] = _bump_session_version(conn, user_id)
     conn.commit()
     conn.close()
 
@@ -1806,13 +1855,31 @@ def delete_user(user_id):
         (user_id, user_id),
     )
 
+    # The assistant's records hold the person's own words - chat transcripts,
+    # suggestions, weekly letters - so they go with the account. Foreign keys
+    # are not enforced on these connections, so their ON DELETE CASCADE clauses
+    # never fired and the rows outlived the user. ai_usage stays: it is the
+    # spend ledger, holds no content, and the admin's cost report reads it.
+    conn.execute(
+        'DELETE FROM ai_messages WHERE conversation_id IN '
+        '(SELECT id FROM ai_conversations WHERE user_id = ?)',
+        (user_id,),
+    )
+    conn.execute(
+        'DELETE FROM ai_action_entities WHERE action_id IN '
+        '(SELECT id FROM ai_actions WHERE user_id = ?)',
+        (user_id,),
+    )
+
     for table in (
         'activities', 'milestones', 'daily_xp', 'user_badges', 'daily_log',
         'attribute_scores', 'daily_scores', 'xp_transactions', 'body_measurements',
         'workout_sessions', 'routines', 'food_entries', 'sleep_entries',
-        'lifestyle_days', 'user_profile', 'learning_sessions', 'learning_topics',
-        'learning_areas', 'goal_milestones', 'tasks', 'goals', 'habit_completions',
-        'habit_imports', 'habits', 'habit_groups', 'recipes', 'foods',
+        'lifestyle_days', 'user_profile', 'learning_sessions', 'study_plan_items',
+        'study_plans', 'learning_topics', 'learning_areas', 'goal_milestones',
+        'tasks', 'goals', 'habit_completions', 'habit_imports', 'habits',
+        'habit_groups', 'recipes', 'foods', 'exercises', 'ai_actions',
+        'ai_proposals', 'ai_suggestions', 'ai_conversations', 'weekly_posts',
     ):
         conn.execute(f'DELETE FROM {table} WHERE user_id = ?', (user_id,))
 
@@ -1913,6 +1980,10 @@ def reset_user_password(user_id):
 
     password_hash = generate_password_hash(new_password)
     conn.execute('UPDATE users SET password_hash = ? WHERE id = ?', (password_hash, user_id))
+    # A reset is for an account that may be in the wrong hands: sign it out.
+    new_version = _bump_session_version(conn, user_id)
+    if user_id == session.get('user_id'):
+        session['session_version'] = new_version
     conn.commit()
     conn.close()
 

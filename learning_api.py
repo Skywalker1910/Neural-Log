@@ -305,6 +305,15 @@ def session_detail(session_id):
         conn.close()
         return locked
 
+    # The same ownership check the create path makes. Without it a session
+    # could be refiled under another account's topic, which then showed that
+    # topic's and area's names here and added these minutes to the other
+    # account's Learning totals.
+    if request.method == 'PUT' and not _owns(
+            conn, 'learning_topics', (request.json or {}).get('topic_id', row['topic_id']), user_id):
+        conn.close()
+        return jsonify({'error': 'unknown topic'}), 404
+
     # A change to a row the assistant wrote counts as a correction of it.
     action_log.note_change(conn, user_id, 'learning_sessions', session_id)
     if request.method == 'DELETE':
