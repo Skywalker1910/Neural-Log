@@ -41,6 +41,19 @@ cover has a slower, lifted turn; ordinary leaves follow the drag with a small
 bend and moving shadows. The unused half of a closed spread stays transparent
 throughout the opening gesture rather than flashing an empty white page.
 
+Every book ends on a back cover: the front's cloth and frame, blind-stamped
+with the Neural Log mark and a closing line. A wide book closes onto it the way
+it closes onto its front, and the weekly letter ends on a back page with the
+date of the next edition. Turning past the back returns to the cover.
+
+On a phone, a book opened from its cover is a locked, full-screen window. The
+page header, search, toolbar and Previous/Next row step aside so the book fills
+the screen and nothing behind it scrolls; what remains is a close button, an
+Index button and the page count. The first book you open plays a short swipe
+lesson once. A page's own scroll area pans vertically only, so a sideways
+swipe anywhere on the page, including across a journal entry you are not
+editing, turns it rather than being claimed by the browser as a scroll.
+
 Exercise demonstrations use illustrated poses, with specific push-up and
 pulldown variants. Both the library and book offer play/pause, half speed, and a
 position slider. These remain movement-pattern previews; the written

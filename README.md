@@ -17,11 +17,11 @@ The scoring system follows that goal. Logged sets, study time, sleep, and comple
 - **Training** - exercise library, routines, set logging, records, and volume trends.
 - **Nutrition and lifestyle** - foods, recipes, flexible measures, meals, sleep, hydration, steps, mood, and energy.
 - **Learning and goals** - study areas, timed sessions, week-by-week study plans, milestones, tasks, and linked habits.
-- **Progression** - eight attributes, XP transactions, levels, and achievements. The leaderboard API and its opt-out remain, but its only screen was on the retired classic dashboard.
+- **Progression** - eight attributes, XP transactions, levels, and achievements, with a full XP ledger you can scroll back through and filter by date. The leaderboard API and its opt-out remain, but its only screen was on the retired classic dashboard.
 - **Analytics** - comparisons, calendar heatmaps, and honest handling of unobserved days.
 - **History** - every log, searchable by date and sortable, editable for 7 days and then locked so scores stay honest. [How it works](docs/HISTORY-AND-LOCKS.md).
 - **Weekly feed** - private, newsletter-style AI reviews with strengths, opportunities, charts, and a reading list of past editions.
-- **Personal library** - recipe, exercise, and journal books on one shelf, also available in Nutrition, Training, and Lifestyle. Illustrated covers expand into readers with drag/swipe page turns and chapter indexes. [How they work](docs/BOOKS-AND-FEED.md).
+- **Personal library** - recipe, exercise, and journal books on one shelf, also available in Nutrition, Training, and Lifestyle. Illustrated covers expand into readers with drag/swipe page turns, chapter indexes and back covers; on a phone the reader is a locked, full-screen window. [How they work](docs/BOOKS-AND-FEED.md).
 - **Export** - everything you have checked in, as an Excel workbook, from Settings.
 
 ## Architecture
