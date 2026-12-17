@@ -97,7 +97,7 @@ export function LearningAreas() {
                 const mine = allTopics.filter((topic) => topic.area_id === area.id)
                 return (
                   <Reveal key={area.id}>
-                    <div data-entity={`learning_areas:${area.id}`} className="rounded-xl">
+                    <div data-entity={`learning_areas:${area.id}`} className="min-w-0 rounded-xl">
                       <Card
                         title={
                           <span className="flex min-w-0 items-center gap-2">
