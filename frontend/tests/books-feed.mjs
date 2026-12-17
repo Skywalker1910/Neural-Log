@@ -58,6 +58,11 @@ async function setup(options) {
   page.on('pageerror', error=>errors.push(error.message))
   return {page, context}
 }
+const place = scope => scope.locator('.book-controls span[aria-live]').innerText()
+async function turnTo(page, scope, text, next) {
+  for (let step = 0; step < 30 && (await place(scope)) !== text; step++) { await next(); await page.waitForTimeout(750) }
+  assert.equal(await place(scope), text)
+}
 async function ready(page, url) { await page.goto(baseURL+url); await page.locator('.book-controls').waitFor(); await page.waitForTimeout(600) }
 async function drag(page, fraction, direction = -1) {
   const box = await page.locator('.book-spread').boundingBox()
@@ -177,6 +182,16 @@ try {
   await page.getByRole('button',{name:'Save entry',exact:true}).click()
   await page.getByText('Entry saved.',{exact:true}).waitFor()
   assert.equal(journal.get('2026-09-21'),'An unsaved thought worth keeping.')
+  // Every book ends on a back cover, closed like the front, and loops round.
+  await page.locator('.book-spread').focus()
+  await turnTo(page, page, 'Back cover', () => page.keyboard.press('ArrowRight'))
+  await page.locator('.book-closed-back').waitFor()
+  await page.getByText('The end, for now',{exact:true}).waitFor()
+  await page.waitForTimeout(300)
+  await page.screenshot({path:resolve(artifacts,'book-back-cover.png')})
+  await page.getByRole('button',{name:'Back to the cover',exact:true}).click()
+  await page.waitForTimeout(500)
+  assert.equal(await place(page),'Cover')
   await page.goto(baseURL+'/feed')
   await page.getByRole('heading',{name:post.report.title,exact:true}).waitFor()
   assert.equal(generated,1)
@@ -196,6 +211,11 @@ try {
   await page.getByRole('button',{name:'Editions',exact:true}).click()
   await page.getByRole('navigation',{name:'Editions 1'}).getByRole('button',{name:new RegExp(post.report.title)}).click()
   await page.getByRole('heading',{name:post.report.title,exact:true}).waitFor()
+  await turnTo(page, page, 'Back page', () => page.getByRole('button',{name:'Next pages',exact:true}).click())
+  await page.getByText('Next week’s letter is being written.',{exact:true}).waitFor()
+  await page.getByText('— End of this edition —',{exact:true}).waitFor()
+  await page.waitForTimeout(300)
+  await page.screenshot({path:resolve(artifacts,'paper-back-page.png')})
   const {page:mobile,context:mobileContext} = await setup({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1})
   for (const path of ['library','training','nutrition','lifestyle']) {
     await mobile.goto(baseURL+'/'+path)
@@ -220,7 +240,7 @@ try {
   await mobile.waitForTimeout(700)
   const fill = await locked.locator('.book-spread').boundingBox()
   assert.ok(fill.height >= 844*.85, `book fills the phone (${fill.height}px)`)
-  assert.deepEqual(await locked.locator('button:visible').evaluateAll(buttons=>buttons.filter(button=>!button.closest('.book-spread')).map(button=>button.getAttribute('aria-label')??button.textContent)),['Close book'])
+  assert.deepEqual(await locked.locator('button:visible').evaluateAll(buttons=>buttons.filter(button=>!button.closest('.book-spread')).map(button=>button.getAttribute('aria-label')??button.textContent.trim())),['Close book','Index'])
   assert.ok(await locked.evaluate(element=>element.scrollHeight<=element.clientHeight+1), 'reader does not scroll')
   await mobile.screenshot({path:resolve(artifacts,'book-mobile-reader.png')})
   const readerTouch=await mobileContext.newCDPSession(mobile)
@@ -230,11 +250,46 @@ try {
   await mobile.waitForTimeout(800)
   assert.match(await locked.locator('.book-controls').innerText(),/Page 1 of/)
   assert.equal(await locked.locator('.book-swipe-hint').count(),0)
+  // Index sits before the page count and jumps to the contents from anywhere.
+  await locked.getByRole('navigation',{name:'Contents 1'}).getByRole('button').nth(4).click()
+  await mobile.waitForTimeout(300)
+  assert.match(await place(locked),/Page 10 of 50/)
+  // Quick flicks across a page that scrolls must never leave a page held mid-turn.
+  for (let flick = 0; flick < 8; flick++) {
+    const area = await locked.locator('.book-spread').boundingBox()
+    const from = area.x+area.width*(flick % 3 === 2 ? .2 : .8), by = flick % 3 === 2 ? 150 : -150
+    await readerTouch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:from,y:area.y+300}]})
+    for (let step=1; step<=1+flick%3; step++) await readerTouch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:from+by*step/(1+flick%3),y:area.y+300+step*4}]})
+    await readerTouch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    await mobile.waitForTimeout(flick % 2 ? 40 : 300)
+  }
+  await mobile.waitForTimeout(1300)
+  assert.equal(await locked.locator('.book-turning').count(),0,'no page is left mid-turn')
+  await mobile.getByRole('button',{name:'Index',exact:true}).click()
+  await mobile.waitForTimeout(300)
+  assert.equal(await place(locked),'Page 1 of 50')
+  await mobile.screenshot({path:resolve(artifacts,'book-mobile-index.png')})
   await mobile.getByRole('button',{name:'Close book',exact:true}).click()
   await mobile.getByRole('button',{name:'Open Recipe book',exact:true}).click()
   await mobile.locator('dialog[open] .book-spread').waitFor()
   await mobile.waitForTimeout(500)
   assert.equal(await mobile.locator('.book-swipe-hint').count(),0, 'the lesson plays once')
+  await mobile.getByRole('button',{name:'Close book',exact:true}).click()
+  await mobile.getByRole('button',{name:'Open Journal',exact:true}).click()
+  const diary = mobile.locator('dialog[open]')
+  await diary.locator('.book-spread').waitFor()
+  await mobile.waitForTimeout(500)
+  const swipeOn = async () => {
+    const area = await diary.locator('.book-spread').boundingBox()
+    await readerTouch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:area.x+area.width*.85,y:area.y+120}]})
+    for(let step=1;step<=6;step++) await readerTouch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:area.x+area.width*(.85-step*.1),y:area.y+120}]})
+    await readerTouch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+  }
+  await turnTo(mobile, diary, 'Back cover', swipeOn)
+  await mobile.screenshot({path:resolve(artifacts,'book-mobile-back-cover.png')})
+  await swipeOn()
+  await mobile.waitForTimeout(600)
+  assert.equal(await place(diary),'Cover', 'swiping past the back cover returns to the front')
   await mobile.getByRole('button',{name:'Close book',exact:true}).click()
   await ready(mobile,'/training/book')
   assert.equal(await mobile.locator('.book-single').count(),1)
@@ -266,5 +321,5 @@ try {
   await mobile.waitForTimeout(100)
   assert.match(await mobile.locator('.book-controls').innerText(),/Page 1 of/)
   assert.deepEqual(errors,[])
-  console.log('PASS: library covers (with the weekly letter), expandable readers, nested editor Escape, focus restoration, preserved reader pages/drafts, workspace cover placement, desktop drag without a blank leaf, cancelled/backward turns, keyboard turns, chapter/search navigation, legacy redirects, journal save, feed newspaper (front page, editions, inside page) with persistence/charts/tables, mobile workspaces, the locked phone reader with its one-time swipe lesson, touch swipe, viewport overflow, reduced motion. No browser exceptions.')
+  console.log('PASS: library covers (with the weekly letter), expandable readers, nested editor Escape, focus restoration, preserved reader pages/drafts, workspace cover placement, desktop drag without a blank leaf, cancelled/backward turns, keyboard turns, chapter/search navigation, legacy redirects, journal save, feed newspaper (front page, editions, inside page) with persistence/charts/tables, mobile workspaces, the locked phone reader with its one-time swipe lesson and Index, back covers and the loop to the front, the back page of the paper, flicks that never stick mid-turn, touch swipe, viewport overflow, reduced motion. No browser exceptions.')
 } finally { await browser.close() }

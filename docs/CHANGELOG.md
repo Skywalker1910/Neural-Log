@@ -39,6 +39,18 @@ should only notice as speed. Full details, with measurements:
   remain; you turn pages by swiping, and Contents is the page after the cover.
   The first time you open a book, a short animation shows the swipe. Desktop
   is unchanged.
+- **Every book has a back cover, and reads in a loop.** The back board is the
+  front's cloth, blind-stamped with the Neural Log mark and a closing line;
+  a wide book closes onto it the way it closes onto its front. The weekly
+  letter ends on a back page with the date of the next edition. Turning past
+  the back returns to the cover. On a phone, an Index button sits beside the
+  page count.
+- **Page turns no longer stick on pages that scroll.** The browser was
+  claiming sideways swipes over a page's scroll area or a text box, cancelling
+  the turn, and a turn whose end was lost could stay held up. Those areas now
+  scroll up and down only, the book hears the finger lift anywhere, and a turn
+  that stops moving falls back flat. On a touchscreen you can swipe across a
+  journal page's writing box to turn it; a tap still starts typing.
 
 ## v2.1.0 - Study plans, a tidier Learning page, and planning with Pulse
 
