@@ -931,6 +931,12 @@ export interface XpEntry {
   evidence: 'measured' | 'claimed'
 }
 
+/** One page of the ledger, newest first. `next` is the cursor for the page after. */
+export interface XpLedgerPage {
+  entries: XpEntry[]
+  next: string | null
+}
+
 export interface XpLedger {
   entries: XpEntry[]
   by_source: { source: XpSource; xp: number; entries: number }[]

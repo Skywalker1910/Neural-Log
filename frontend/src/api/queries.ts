@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import type { AssistantState } from './assistant'
 import { api } from './client'
@@ -32,6 +32,7 @@ import type {
   ScheduleType,
   Task,
   XpLedger,
+  XpLedgerPage,
   LifestyleSummary,
   LoggedSet,
   NutritionDay,
@@ -889,6 +890,27 @@ export function useXpLedger(limit?: number) {
     queryKey: queryKeys.xpLedger,
     queryFn: () =>
       api.get<XpLedger>(`/api/gamification/ledger${limit ? `?limit=${limit}` : ''}`),
+  })
+}
+
+/**
+ * The ledger a page at a time, for the expanded Recent XP view: ten to start,
+ * then twenty per page as the reader scrolls, optionally between two dates.
+ * Keyed under xpLedger, so anything that refreshes the summary refreshes this.
+ */
+export function useXpLedgerPages(range: { from: string; to: string }, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.xpLedger, 'pages', range.from, range.to],
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ limit: pageParam ? '20' : '10' })
+      if (range.from) params.set('from', range.from)
+      if (range.to) params.set('to', range.to)
+      if (pageParam) params.set('before', pageParam)
+      return api.get<XpLedgerPage>(`/api/gamification/ledger/entries?${params}`)
+    },
+    initialPageParam: '',
+    getNextPageParam: (last) => last.next ?? undefined,
+    enabled,
   })
 }
 

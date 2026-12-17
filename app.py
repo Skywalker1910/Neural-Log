@@ -1302,6 +1302,44 @@ def score_checklist_day(conn, user_id, date, checklist_payload, activity_id=None
     return badges, completion_percent
 
 
+@app.route('/api/gamification/ledger/entries')
+@login_required
+def gamification_ledger_entries():
+    """The ledger a page at a time, for the expanded Recent XP view.
+
+    ?limit (1-50, default 20), ?from and ?to (YYYY-MM-DD, inclusive) and
+    ?before, the `next` cursor of the previous page. A malformed value is a 400,
+    never a 500.
+    """
+    def day(name):
+        value = (request.args.get(name) or '').strip()
+        if not value:
+            return None
+        try:
+            return date_cls.fromisoformat(value).isoformat()
+        except ValueError:
+            raise ValueError(f'{name} must be a date like 2026-12-17')
+
+    try:
+        limit = int(request.args.get('limit', 20))
+        start, end = day('from'), day('to')
+        before = None
+        if request.args.get('before'):
+            cursor_date, _, cursor_id = request.args['before'].partition('_')
+            before = (date_cls.fromisoformat(cursor_date).isoformat(), int(cursor_id))
+    except ValueError as error:
+        message = str(error) if 'must be' in str(error) else 'limit and before must be well formed'
+        return jsonify({'success': False, 'message': message}), 400
+    if start and end and start > end:
+        start, end = end, start
+
+    conn = get_db_connection()
+    entries, cursor = xp.ledger_page(conn, session.get('user_id'), limit=max(1, min(limit, 50)),
+                                     before=before, start=start, end=end)
+    conn.close()
+    return jsonify({'entries': entries, 'next': cursor})
+
+
 @app.route('/api/gamification/ledger')
 @login_required
 def gamification_ledger():

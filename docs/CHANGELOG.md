@@ -45,6 +45,11 @@ should only notice as speed. Full details, with measurements:
   letter ends on a back page with the date of the next edition. Turning past
   the back returns to the cover. On a phone, an Index button sits beside the
   page count.
+- **Recent XP shows the latest ten, and the full ledger pages in.** "View
+  more" opens the ledger in a locked window that reads twenty entries at a time
+  from the server as you scroll, rather than the whole log at once, and can be
+  narrowed to a range of dates. `GET /api/gamification/ledger/entries` pages by
+  a `(date, id)` cursor, so a scroll never repeats or skips an entry.
 - **Page turns no longer stick on pages that scroll.** The browser was
   claiming sideways swipes over a page's scroll area or a text box, cancelling
   the turn, and a turn whose end was lost could stay held up. Those areas now

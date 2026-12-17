@@ -22,6 +22,21 @@ const targets = { calories: 2200, protein_g: 120, carbs_g: 260, fat_g: 65, fibre
 const summary = { level: 3, total_xp: 420, xp_into_level: 20, xp_for_next_level: 100, current_streak: 4, streak_multiplier_pct: 0, badges }
 const onboarding = { completed: true, completed_at: '2026-09-01', should_prompt: false, step: 0, steps: [], survey: [], answers: { goal: 'maintain', activity_level: 'moderate' }, baselines: { missing: [], bmi: null, bmr: null, tdee: null, age: null }, targets }
 const errors = []
+// 55 awards, three a day, newest first: enough for several pages of the ledger.
+const xpEntries = Array.from({ length: 55 }, (_, index) => ({
+  id: 1000 - index, date: `2026-09-${String(23 - Math.floor(index / 3)).padStart(2, '0')}`, source: 'training',
+  source_key: `k${index}`, reason: `Award ${index + 1}`, base_xp: 5, multiplier_pct: 0, xp: 5, capped_from: null, evidence: 'measured',
+}))
+const ledgerPages = []
+function ledgerPage(params) {
+  ledgerPages.push(params.toString())
+  const limit = Number(params.get('limit') || 20)
+  const [beforeDate, beforeId] = (params.get('before') || '').split('_')
+  const rows = xpEntries.filter(entry => (!params.get('from') || entry.date >= params.get('from')) && (!params.get('to') || entry.date <= params.get('to'))
+    && (!beforeDate || entry.date < beforeDate || (entry.date === beforeDate && entry.id < Number(beforeId))))
+  const page = rows.slice(0, limit)
+  return { entries: page, next: rows.length > limit ? `${page.at(-1).date}_${page.at(-1).id}` : null }
+}
 const unexpected = new Set()
 const mutations = []
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH, headless: true })
@@ -39,7 +54,8 @@ async function setup({ username = 'Alex Morgan', empty = false, unavailable = fa
       body = empty ? { ...summary, current_streak: 0, badges: badges.map(badge => ({ ...badge, earned: false, current: 0, progress: 0 })) } : summary
       if (unavailable) { status = 503; body = { error: 'Temporarily unavailable' } }
     }
-    else if (path === '/api/gamification/ledger') body = { entries: [], by_source: [], evidence: { measured: 0, claimed: 0 } }
+    else if (path === '/api/gamification/ledger') body = { entries: empty ? [] : xpEntries.slice(0, 10), by_source: [], evidence: { measured: 0, claimed: 0 } }
+    else if (path === '/api/gamification/ledger/entries') body = ledgerPage(new URL(request.url()).searchParams)
     else if (path === '/api/home') body = { ...summary, date: '2026-09-23', days_logged: empty ? 0 : 12, daily_score: null, discipline_score: null, latest_score: null, longest_streak: empty ? 0 : 9, today: { logged: false, completion_pct: 0, items_total: 10, items_completed: 0 }, attributes: [], trend: [] }
     else if (path === '/api/onboarding') body = onboarding
     else if (path === '/api/attributes') body = { attributes: [] }
@@ -89,6 +105,30 @@ try {
   assert.match(await locked.locator('.achievement-emblem').evaluate(element => getComputedStyle(element).filter), /blur/)
   await page.waitForTimeout(900)
   await page.screenshot({ path: resolve(artifacts, 'achievements-desktop.png'), fullPage: true })
+  // Recent XP shows the latest ten; View more opens the ledger in a locked
+  // window that reads further pages only as it is scrolled, and filters by date.
+  const recent = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Recent XP' }) })
+  assert.equal(await recent.getByText(/^Award \d+$/).count(), 10)
+  assert.equal(ledgerPages.length, 0, 'the full ledger is not read until it is opened')
+  await recent.getByRole('button', { name: 'View more', exact: true }).click()
+  const ledger = page.getByRole('dialog', { name: 'XP ledger' })
+  await ledger.getByText('Award 10', { exact: true }).waitFor()
+  assert.equal(await page.evaluate(() => document.body.style.overflow), 'hidden')
+  const shown = () => ledger.locator('[aria-label="XP entries"] > div').count()
+  for (let step = 0; step < 6 && await shown() < 55; step++) {
+    await ledger.locator('[aria-label="XP entries"] > div').last().scrollIntoViewIfNeeded()
+    await page.waitForTimeout(400)
+  }
+  assert.equal(await shown(), 55)
+  await ledger.getByText('That is the start of your ledger.').waitFor()
+  assert.ok(ledgerPages.length >= 3 && ledgerPages.slice(1).every(query => query.includes('before=')), 'later pages carry the cursor')
+  await ledger.getByLabel('From date').fill('2026-09-20')
+  await ledger.getByLabel('To date').fill('2026-09-21')
+  await ledger.getByText('That is everything in these dates.').waitFor()
+  assert.deepEqual([...new Set(await ledger.locator('[aria-label="XP entries"] > div > span:first-child').allInnerTexts())], ['2026-09-21', '2026-09-20'])
+  await ledger.getByRole('button', { name: 'Clear' }).click()
+  await page.getByRole('button', { name: 'Close dialog' }).click()
+  await ledger.waitFor({ state: 'hidden' })
   await page.getByRole('group', { name: 'Achievement category' }).getByRole('button', { name: 'Training', exact: true }).click()
   assert.equal(await page.locator('.achievement-card').count(), 2)
   await page.getByRole('combobox', { name: 'Achievement status' }).selectOption('earned')
@@ -169,7 +209,7 @@ try {
   assert.deepEqual([...unexpected], [], 'Unexpected API requests need fixtures')
   assert.deepEqual(mutations, [], 'Visual browsing must not change account data')
   assert.deepEqual(errors, [], 'No browser runtime errors')
-  console.log('Engagement UI passed: home book fan, profile identity, badge filters, locked progress, mobile navigation, long names, empty/error states, reduced motion, and read-only browsing.')
+  console.log('Engagement UI passed: home book fan, profile identity, badge filters, locked progress, the paged XP ledger with its date filter, mobile navigation, long names, empty/error states, reduced motion, and read-only browsing.')
 } finally {
   await browser.close()
 }
