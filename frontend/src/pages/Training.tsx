@@ -213,15 +213,21 @@ export function Training() {
       header: '',
       align: 'right',
       render: (row) => (
-        <div className="flex justify-end gap-1">
-          <Button size="sm" variant="ghost" onClick={() => navigate(`/training/${row.id}`)}>
-            Open
-          </Button>
+        <div className="flex flex-nowrap justify-end gap-1">
+          {/* Icons, as on the routine rows: two worded buttons squeezed the
+              table on a phone until each label wrapped one letter per line. */}
+          <Button
+            size="sm" variant="ghost" icon={Pencil}
+            aria-label={`Open session on ${row.date}`} title="Open"
+            onClick={() => navigate(`/training/${row.id}`)}
+          />
           {/* Past the 7-day window a session is kept as recorded. */}
           {!isLocked(row.date, todayISO()) && (
-            <Button size="sm" variant="danger" onClick={() => setPendingDelete(row)}>
-              Delete
-            </Button>
+            <Button
+              size="sm" variant="ghost" icon={Trash2}
+              aria-label={`Delete session on ${row.date}`} title="Delete"
+              onClick={() => setPendingDelete(row)}
+            />
           )}
         </div>
       ),
