@@ -456,14 +456,29 @@ def learning_summary():
 # week are the sessions logged on the plan's topics, so studying a plan topic
 # from the ordinary session form counts the same as logging it from chat.
 
-def _plan_payload(conn, plan, today):
+def _plan_items(conn, plan_ids):
+    """Every item of these plans, in week order, keyed by plan - one query."""
+    items = {plan_id: [] for plan_id in plan_ids}
+    if items:
+        marks = ', '.join('?' for _ in items)
+        for row in conn.execute(
+            'SELECT i.plan_id, i.id, i.week, i.position, i.title, i.detail, i.kind, i.minutes, '
+            '       i.topic_id, i.done_at, t.name AS topic_name '
+            'FROM study_plan_items i LEFT JOIN learning_topics t ON t.id = i.topic_id '
+            f'WHERE i.plan_id IN ({marks}) ORDER BY i.plan_id, i.week, i.position',
+            tuple(items),
+        ):
+            entry = dict(row)
+            items[entry.pop('plan_id')].append(entry)
+    return items
+
+
+def _plan_payload(conn, plan, today, items=None):
+    """One plan as the SPA reads it. `items` may be passed in from _plan_items()
+    when building a list, so the list costs one items query, not one per plan."""
     week = max(1, (today - _date.fromisoformat(plan['start_date'])).days // 7 + 1)
-    items = conn.execute(
-        'SELECT i.id, i.week, i.position, i.title, i.detail, i.kind, i.minutes, i.topic_id, i.done_at, '
-        '       t.name AS topic_name '
-        'FROM study_plan_items i LEFT JOIN learning_topics t ON t.id = i.topic_id '
-        'WHERE i.plan_id = ? ORDER BY i.week, i.position', (plan['id'],),
-    ).fetchall()
+    if items is None:
+        items = _plan_items(conn, [plan['id']])[plan['id']]
     week_start = _date.fromisoformat(plan['start_date']) + _timedelta(weeks=week - 1)
     topic_ids = sorted({row['topic_id'] for row in items if row['topic_id']})
     studied = 0
@@ -477,7 +492,7 @@ def _plan_payload(conn, plan, today):
         ).fetchone()['minutes']
     weeks = {}
     for row in items:
-        weeks.setdefault(row['week'], []).append({**dict(row), 'done': row['done_at'] is not None})
+        weeks.setdefault(row['week'], []).append({**row, 'done': row['done_at'] is not None})
     return {
         **{key: plan[key] for key in ('id', 'area_id', 'title', 'subject', 'goal', 'level', 'pace', 'start_date',
                                        'end_date', 'hours_per_week', 'status')},
@@ -506,7 +521,8 @@ def study_plans():
         (user_id,),
     ).fetchall()
     today = _date.today()
-    payload = [_plan_payload(conn, row, today) for row in rows]
+    items = _plan_items(conn, [row['id'] for row in rows])
+    payload = [_plan_payload(conn, row, today, items[row['id']]) for row in rows]
     conn.close()
     return jsonify({'plans': payload})
 

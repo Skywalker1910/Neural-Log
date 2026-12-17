@@ -212,3 +212,22 @@ def test_admin_route_serves_the_spa_for_an_admin(client):
         b'<div id="root"></div>' in response.data
         or b"The app hasn't been built yet" in response.data
     )
+
+
+def test_excel_export_downloads_the_check_ins_and_leaves_nothing_on_disk(client, app_module, tmp_path):
+    import io
+    import openpyxl
+
+    register(client)
+    assert client.put("/api/days/2026-01-01", json={"responses": {"Q": "Yes"}, "notes": "n"}).status_code == 200
+
+    resp = client.get("/api/export/excel")
+    assert resp.status_code == 200
+    assert resp.mimetype == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    assert "attachment" in resp.headers["Content-Disposition"]
+
+    sheet = openpyxl.load_workbook(io.BytesIO(resp.data)).active
+    rows = list(sheet.iter_rows(values_only=True))
+    assert rows[0][:2] == ("Date", "Activity Name")
+    assert rows[1][:2] == ("2026-01-01", "Daily Checklist")
+    assert not (tmp_path / "exports").exists()

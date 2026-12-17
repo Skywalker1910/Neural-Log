@@ -2,7 +2,8 @@ from flask import (
     Flask, abort, render_template, request, jsonify, send_file, send_from_directory,
     session, redirect, url_for
 )
-from datetime import datetime, timedelta, timezone
+from datetime import date as date_cls, datetime, timedelta, timezone
+import io
 import sqlite3
 import json
 from pathlib import Path
@@ -284,6 +285,26 @@ STREAK_MULTIPLIER_PCT_PER_DAY = 2   # +2% total XP per consecutive day logged...
 STREAK_MULTIPLIER_CAP_PCT = 50      # ...capped at +50% (a 25-day streak)
 
 
+def _parse_log_date(value):
+    """A logged date as a date, or None if it does not parse.
+
+    Accepts exactly what strptime('%Y-%m-%d') accepts - which includes unpadded
+    dates like '2026-1-5' - but takes date.fromisoformat's much faster path for
+    the canonical 'YYYY-MM-DD' that every writer produces. The leaderboard
+    parses one of these per streak day per account, so the difference is most
+    of its cost.
+    """
+    if isinstance(value, str) and len(value) == 10 and value[4] == '-' and value[7] == '-':
+        try:
+            return date_cls.fromisoformat(value)
+        except ValueError:
+            pass
+    try:
+        return datetime.strptime(value, '%Y-%m-%d').date()
+    except (ValueError, TypeError):
+        return None
+
+
 def calculate_current_streak(conn, user_id, as_of=None):
     """Consecutive-day streak, as of a date (default: today).
 
@@ -293,41 +314,38 @@ def calculate_current_streak(conn, user_id, as_of=None):
     silently lose its multiplier, and a day earned with no streak at all would
     gain one.
     """
-    streak_rows = conn.execute('''
+    # Read newest-first and stop at the first gap. The cursor streams off the
+    # covering (user_id, date) index, so a streak of n days costs n rows no
+    # matter how long the history behind it is - which is what keeps the
+    # leaderboard, calling this once per account, from reading every check-in
+    # everyone has ever logged.
+    rows = conn.execute('''
         SELECT DISTINCT date
         FROM activities
         WHERE user_id = ? AND (? IS NULL OR date <= ?)
         ORDER BY date DESC
-    ''', (user_id, as_of, as_of)).fetchall()
-
-    activity_dates = []
-    for row in streak_rows:
-        try:
-            activity_dates.append(datetime.strptime(row['date'], '%Y-%m-%d').date())
-        except (ValueError, TypeError):
-            continue
-
-    if not activity_dates:
-        return 0
+    ''', (user_id, as_of, as_of))
 
     today = (datetime.strptime(as_of, '%Y-%m-%d').date() if as_of
              else datetime.now().date())
-    latest_date = activity_dates[0]
-
-    if latest_date < (today - timedelta(days=1)):
-        return 0
-
-    streak = 1
-    previous_date = latest_date
-    for activity_date in activity_dates[1:]:
-        day_gap = (previous_date - activity_date).days
-        if day_gap == 0:
+    streak = 0
+    previous_date = None
+    for row in rows:
+        activity_date = _parse_log_date(row['date'])
+        if activity_date is None:
             continue
-        if day_gap == 1:
+        if previous_date is None:
+            if activity_date < (today - timedelta(days=1)):
+                return 0
+            streak = 1
+        else:
+            day_gap = (previous_date - activity_date).days
+            if day_gap == 0:
+                continue
+            if day_gap != 1:
+                break
             streak += 1
-            previous_date = activity_date
-            continue
-        break
+        previous_date = activity_date
 
     return streak
 
@@ -1601,15 +1619,20 @@ def leaderboard(scope):
     conn = get_db_connection()
 
     if scope == 'monthly':
+        # Every date that starts with '2026-12' sorts at or after '2026-12' and
+        # before '2026-13', so this range is the same set as LIKE '2026-12%' -
+        # but unlike LIKE, it can be answered from the (user_id, date) index.
         month_prefix = datetime.now().strftime('%Y-%m')
+        month_end = month_prefix[:-1] + chr(ord(month_prefix[-1]) + 1)
         rows = conn.execute('''
             SELECT users.id as user_id, users.username, COALESCE(SUM(daily_xp.total_xp), 0) as total_xp
             FROM users
-            LEFT JOIN daily_xp ON daily_xp.user_id = users.id AND daily_xp.date LIKE ?
+            LEFT JOIN daily_xp ON daily_xp.user_id = users.id
+                              AND daily_xp.date >= ? AND daily_xp.date < ?
             WHERE users.leaderboard_opt_out = 0
             GROUP BY users.id
             ORDER BY total_xp DESC, users.username ASC
-        ''', (f'{month_prefix}%',)).fetchall()
+        ''', (month_prefix, month_end)).fetchall()
     else:
         rows = conn.execute('''
             SELECT users.id as user_id, users.username, COALESCE(SUM(daily_xp.total_xp), 0) as total_xp
@@ -1647,7 +1670,12 @@ def leaderboard(scope):
 @app.route('/api/export/excel')
 @login_required
 def export_excel():
-    """Export all activities to Excel file"""
+    """Everything this account has checked in, as an .xlsx download.
+
+    Built in memory and streamed. It used to be written to exports/ first and
+    sent from there, which left a copy of every export anyone ever took on the
+    server's disk, one file per click.
+    """
     user_id = session.get('user_id')
     conn = get_db_connection()
     activities = conn.execute(
@@ -1655,26 +1683,21 @@ def export_excel():
         (user_id,)
     ).fetchall()
     conn.close()
-    
-    # Create workbook
+
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Activities"
-    
-    # Headers
+
     headers = ['Date', 'Activity Name', 'Description', 'Duration (min)', 'Progress Score', 'Notes']
     ws.append(headers)
-    
-    # Style headers
+
     header_fill = PatternFill(start_color="366092", end_color="366092", fill_type="solid")
     header_font = Font(color="FFFFFF", bold=True)
-    
     for cell in ws[1]:
         cell.fill = header_fill
         cell.font = header_font
         cell.alignment = Alignment(horizontal="center")
-    
-    # Add data
+
     for activity in activities:
         ws.append([
             activity['date'],
@@ -1684,30 +1707,22 @@ def export_excel():
             activity['progress_score'],
             activity['notes']
         ])
-    
-    # Adjust column widths
+
+    # Fit each column to its longest value, capped so a long note cannot make
+    # the sheet unreadable.
     for column in ws.columns:
-        max_length = 0
-        column_letter = column[0].column_letter
-        for cell in column:
-            try:
-                if len(str(cell.value)) > max_length:
-                    max_length = len(str(cell.value))
-            except:
-                pass
-        adjusted_width = min(max_length + 2, 50)
-        ws.column_dimensions[column_letter].width = adjusted_width
-    
-    # Save file
+        longest = max(len(str(cell.value)) for cell in column)
+        ws.column_dimensions[column[0].column_letter].width = min(longest + 2, 50)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+
     filename = f'neural_log_export_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
-    filepath = os.path.join('exports', filename)
-    
-    # Create exports directory if it doesn't exist
-    os.makedirs('exports', exist_ok=True)
-    
-    wb.save(filepath)
-    
-    return send_file(filepath, as_attachment=True, download_name=filename)
+    return send_file(
+        buffer, as_attachment=True, download_name=filename,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
 
 # Admin Routes
 @app.route('/admin')

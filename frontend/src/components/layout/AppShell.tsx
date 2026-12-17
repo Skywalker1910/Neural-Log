@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { AnimatePresence, m } from 'motion/react'
 
-import { AssistantLauncher } from '../assistant/AssistantPanel'
+import { AssistantLauncher } from '../assistant/AssistantLauncher'
 import { LevelUpCelebration } from '../gamification/LevelUpCelebration'
 import { pageTransition, reducedVariants } from '../../lib/motion'
 import { usePrefersReducedMotion } from '../../lib/usePrefersReducedMotion'

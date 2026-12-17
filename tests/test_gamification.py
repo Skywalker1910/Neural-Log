@@ -191,3 +191,47 @@ def test_leaderboard_rejects_unknown_scope(client):
     register(client)
     resp = client.get("/api/leaderboard/yearly")
     assert resp.status_code == 400
+
+
+def _log_dates(app_module, user_id, dates):
+    conn = app_module.get_db_connection()
+    conn.executemany(
+        "INSERT INTO activities (user_id, date, activity_name) VALUES (?, ?, 'Daily Checklist')",
+        [(user_id, day) for day in dates],
+    )
+    conn.commit()
+    return conn
+
+
+def test_current_streak_edge_cases(app_module):
+    """The streak walks newest-first and stops at the first gap. Pinned with an
+    explicit as_of so each case means the same thing on any day."""
+    as_of = "2026-06-10"
+    cases = [
+        ([], 0),
+        (["2026-06-10"], 1),
+        (["2026-06-09"], 1),                       # yesterday still counts
+        (["2026-06-08"], 0),                       # two days ago does not
+        (["2026-06-10", "2026-06-09", "2026-06-08", "2026-06-06"], 3),
+        (["2026-06-10", "2026-06-10", "2026-06-09"], 2),   # duplicates are one day
+        (["not-a-date", "2026-06-10", "2026-06-09"], 2),   # junk is skipped
+        (["2026-06-11", "2026-06-10", "2026-06-09"], 2),   # after as_of is ignored
+    ]
+    for user_id, (dates, expected) in enumerate(cases, start=100):
+        conn = _log_dates(app_module, user_id, dates)
+        try:
+            got = app_module.calculate_current_streak(conn, user_id, as_of=as_of)
+        finally:
+            conn.close()
+        assert got == expected, (dates, got)
+
+
+def test_log_dates_parse_like_strptime(app_module):
+    """The fast path must accept and reject exactly what strptime does."""
+    for value in ("2026-06-10", "2026-6-1", "2026-02-30", "2026-13-01", "20260610",
+                  "2026-W24-3", "", None, "2026-06-10 "):
+        try:
+            expected = datetime.strptime(value, "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            expected = None
+        assert app_module._parse_log_date(value) == expected, value
