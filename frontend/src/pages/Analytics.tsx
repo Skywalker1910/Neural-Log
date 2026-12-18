@@ -125,7 +125,7 @@ function StatList({ metrics, selected, onSelect }: {
                 <span className="block truncate text-caption text-ink-subtle">{coverage(metric)}</span>
               </span>
               <span className="flex shrink-0 flex-col items-end">
-                <span className="tabular text-body font-semibold text-ink">{format(metric, metric.value)}</span>
+                <span className="tabular text-section font-semibold text-ink">{format(metric, metric.value)}</span>
                 {hasDelta ? (
                   <span className={cn('tabular inline-flex items-center gap-0.5 text-caption',
                                       delta > 0 ? 'text-success' : 'text-danger')}>
