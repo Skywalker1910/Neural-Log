@@ -1,4 +1,4 @@
-import { ApiError } from './client'
+import { ApiError, api } from './client'
 
 /**
  * Talking to the assistant, which is the one endpoint that streams.
@@ -11,7 +11,17 @@ import { ApiError } from './client'
 
 export type AssistantEvent =
   | { type: 'status'; tool: string | null; writes: boolean; note?: string }
-  | { type: 'done'; reply: string; queued: ProposedAction[]; budget: Budget; card?: AssistantInputCard | null }
+  /**
+   * A piece of the reply as it is written. `step` is which model response it
+   * belongs to: text from an earlier step (before a tool ran) is superseded, so
+   * a new step starts a new draft. Only a preview - `done.reply` is the reply.
+   */
+  | { type: 'text'; delta: string; step: number }
+  | {
+      type: 'done'; reply: string; queued: ProposedAction[]; budget: Budget; card?: AssistantInputCard | null
+      /** The turn's trace, which thumbs up/down are stored against. */
+      trace_id?: number | null
+    }
   | { type: 'proposal'; id: number; actions: ProposedAction[] }
   | { type: 'applied'; id: number; actions: AppliedAction[]; applied: string[]; failed: string | null }
   | { type: 'input_card'; card: AssistantInputCard }
@@ -316,4 +326,14 @@ export async function scanLabel(image: Blob): Promise<ScannedFood> {
     throw new ApiError(response.status, payload?.error ?? 'That scan did not work.')
   }
   return payload as ScannedFood
+}
+
+/**
+ * Thumbs on one of Pulse's replies. 0 takes the vote back.
+ *
+ * Stored on the turn's trace, next to the model and route it ran on, so a
+ * thumbs-down can be read against what actually happened.
+ */
+export async function rateReply(traceId: number, value: 1 | -1 | 0): Promise<void> {
+  await api.post(`/api/assistant/traces/${traceId}/feedback`, { value })
 }

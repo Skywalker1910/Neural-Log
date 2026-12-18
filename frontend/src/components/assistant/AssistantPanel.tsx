@@ -22,6 +22,7 @@ import { accentText, type Accent } from '../../navigation'
 import './assistant.css'
 import { ProposalCard } from './ProposalCard'
 import { InputCard } from './InputCard'
+import { ReplyFeedback } from './ReplyFeedback'
 
 /**
  * The assistant, as a panel over whatever page you are on.
@@ -41,6 +42,8 @@ import { InputCard } from './InputCard'
 interface Turn {
   role: 'user' | 'assistant'
   text: string
+  /** This session's replies carry their trace, which the thumbs rate. */
+  traceId?: number | null
 }
 
 /** What the status events look like to a person, rather than to a developer. */
@@ -144,6 +147,9 @@ export function AssistantPanel({
   const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
   const [status, setStatus] = useState<string | null>(null)
+  // The reply as it streams in. A preview only: the `done` event replaces it
+  // with the stored reply, and a tool running in between clears it.
+  const [draft, setDraft] = useState<{ step: number; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [proposal, setProposal] = useState<{ id: number; actions: ProposedAction[] } | null>(null)
@@ -247,7 +253,7 @@ export function AssistantPanel({
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
-  }, [turns, status, proposal, inputCard])
+  }, [turns, status, draft, proposal, inputCard])
 
   async function send(
     override?: string,
@@ -276,13 +282,19 @@ export function AssistantPanel({
         structured,
       })) {
         if (event.type === 'status') {
+          setDraft(null)
           setStatus(TOOL_LABELS[event.tool ?? ''] ?? 'working')
+        } else if (event.type === 'text') {
+          setDraft((current) => (current && current.step === event.step
+            ? { step: current.step, text: current.text + event.delta }
+            : { step: event.step, text: event.delta }))
         } else if (event.type === 'done') {
+          setDraft(null)
           if (event.card) continues = true
           if (autoApply && event.queued.length > 0 && !event.reply) continue
           // A card can be the whole reply; it is drawn below, not as a bubble.
           if (!event.reply.trim()) continue
-          setTurns((current) => [...current, { role: 'assistant', text: event.reply }])
+          setTurns((current) => [...current, { role: 'assistant', text: event.reply, traceId: event.trace_id }])
         } else if (event.type === 'proposal') {
           setProposal({ id: event.id, actions: event.actions })
         } else if (event.type === 'input_card') {
@@ -300,6 +312,7 @@ export function AssistantPanel({
     } finally {
       setBusy(false)
       setStatus(null)
+      setDraft(null)
     }
   }
 
@@ -434,9 +447,21 @@ export function AssistantPanel({
                 {message.role === 'user' ? visibleText(message.text) : message.text}
               </div>
             </m.div>
-          ))}
+          )).flatMap((bubble, index) => {
+            const traceId = turns[index].traceId
+            return traceId ? [bubble, <ReplyFeedback key={`feedback-${traceId}`} traceId={traceId} />] : [bubble]
+          })}
 
-          {status && (
+          {draft && draft.text.trim() && (
+            <div className="flex items-end gap-2" aria-busy="true">
+              <AssistantMark />
+              <div className="assistant-draft max-w-[82%] whitespace-pre-wrap break-words rounded-2xl rounded-bl-md border border-line bg-surface-card px-3.5 py-2.5 text-label leading-relaxed text-ink">
+                {draft.text}
+              </div>
+            </div>
+          )}
+
+          {status && !(draft && draft.text.trim()) && (
             <div className="flex items-end gap-2" role="status">
               <AssistantMark />
               <div className="flex items-center gap-2.5 rounded-2xl rounded-bl-md border border-line bg-surface-card px-3.5 py-2.5">

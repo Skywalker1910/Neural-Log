@@ -49,6 +49,7 @@ import type {
   AdminOverview,
   AiActionsReport,
   AiUsageReport,
+  PulseTracesReport,
   AdminUser,
   InviteCode,
   DayDetail,
@@ -101,6 +102,7 @@ export const queryKeys = {
   adminUsers: ['admin', 'users'] as const,
   adminAiUsage: (days: number) => ['admin', 'ai-usage', days] as const,
   adminAiActions: (days: number) => ['admin', 'ai-actions', days] as const,
+  adminPulseTraces: (days: number, page: number) => ['admin', 'pulse-traces', days, page] as const,
   adminInviteCodes: ['admin', 'invite-codes'] as const,
   assistantState: ['assistant', 'state'] as const,
   weeklyFeed: (end: string) => ['feed', 'weekly', end] as const,
@@ -154,6 +156,15 @@ export function useAdminAiActions(days = 30) {
   return useQuery({
     queryKey: queryKeys.adminAiActions(days),
     queryFn: () => api.get<AiActionsReport>(`/api/admin/ai-actions?days=${days}`),
+  })
+}
+
+/** One page of Pulse turns plus aggregates over the window. Admin only. */
+export function useAdminPulseTraces(days = 30, page = 1) {
+  return useQuery({
+    queryKey: queryKeys.adminPulseTraces(days, page),
+    queryFn: () => api.get<PulseTracesReport>(`/api/admin/pulse-traces?days=${days}&page=${page}&per_page=20`),
+    placeholderData: (previous) => previous,
   })
 }
 
