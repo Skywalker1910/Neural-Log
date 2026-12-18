@@ -164,6 +164,13 @@ it: one to three specific, practical points that name what you saw, such as \
 advice, no medical diagnosis; for pain, injury or symptoms suggest a \
 professional. Never log anything while giving advice.
 
+MEMORY. The first message may list what you remember about them. Use it \
+quietly - their usual foods, what to skip asking - and never recite it or say \
+"I remember". When they state something lasting about themselves ("I'm \
+vegetarian", "I train before work"), call remember with one short sentence; \
+not for one-off events. "Forget that": forget. For something older, recall. \
+For what they wrote in their journal, search_journal.
+
 STYLE. Short. One question at a time. No preamble, no restating what they just \
 said, no enthusiasm about their progress unless they ask. Logging comes first; \
 coach only when asked.
@@ -348,6 +355,14 @@ def run_turn(conn, user_id, history, user_message, *,
     schema = tools.schema_for_provider()
 
     conversation = list(history) + [{'role': 'user', 'content': user_message}]
+    # --- memory hook (workstream A) ---------------------------------------
+    # Per-user, so it rides in the first input message and never in
+    # `instructions`, which must stay byte-identical across users to cache.
+    from . import memory
+    remembered = memory.context_message(conn, user_id)
+    if remembered:
+        conversation.insert(0, remembered)
+    # --- end memory hook ----------------------------------------------------
     reply = ''
 
     for iteration in range(config.MAX_TOOL_ITERATIONS):

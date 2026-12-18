@@ -32,6 +32,7 @@ from flask import Blueprint, Response, jsonify, request, session, stream_with_co
 
 from assistant import actions as action_log, agent, cards, config, label, planning, recipes, store, study, tools, usage
 from api_support import deferred
+import memory_api
 
 assistant_bp = Blueprint('assistant', __name__)
 
@@ -132,6 +133,8 @@ def reset_conversation():
         store.close_conversations(conn, session.get('user_id'), kind, subject_date)
     finally:
         conn.close()
+    # A finished conversation is read for anything worth remembering.
+    memory_api.schedule_sweep(session.get('user_id'))
     return jsonify({'success': True})
 
 
@@ -232,6 +235,10 @@ def chat():
         # than borrowing one that is about to be closed.
         conn = _get_db()
         try:
+            if store.find_conversation(conn, user_id, kind, subject_date if kind == 'today' else None) is None:
+                # The last conversation went idle and this starts a new one:
+                # read the finished one for memories, in the background.
+                memory_api.schedule_sweep(user_id)
             conversation_id = store.open_conversation(
                 conn, user_id, kind, subject_date if kind == 'today' else None
             )

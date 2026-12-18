@@ -1918,8 +1918,12 @@ def delete_user(user_id):
         'tasks', 'goals', 'habit_completions', 'habit_imports', 'habits',
         'habit_groups', 'recipes', 'foods', 'exercises', 'ai_actions',
         'ai_proposals', 'ai_suggestions', 'ai_conversations', 'weekly_posts',
+        'ai_memories', 'ai_memory_scans',
     ):
         conn.execute(f'DELETE FROM {table} WHERE user_id = ?', (user_id,))
+    # The journal index. Deleting lifestyle_days above already cleared it by
+    # trigger; this catches a row that drifted from its source.
+    conn.execute('DELETE FROM journal_fts WHERE user_id = ?', (user_id,))
 
     conn.execute('DELETE FROM users WHERE id = ?', (user_id,))
     conn.commit()
@@ -2223,6 +2227,7 @@ from survey_api import init_survey  # noqa: E402
 from assistant_api import init_assistant  # noqa: E402
 from feed_api import init_feed  # noqa: E402
 from history_api import init_history  # noqa: E402
+from memory_api import init_memory  # noqa: E402
 
 init_training(app, get_db_connection, login_required, recompute_after_change)
 
@@ -2253,6 +2258,8 @@ init_survey(app, get_db_connection, login_required, recompute_after_change)
 init_assistant(app, get_db_connection, login_required, admin_required,
                recompute_after_change, record_checklist_day)
 init_feed(app, get_db_connection, login_required)
+# What Pulse remembers: the memory page's endpoints and the background sweep.
+init_memory(app, get_db_connection, login_required)
 
 # Applied at import time so migrations run under gunicorn too, not only when
 # this module is executed directly. init_db() is idempotent.

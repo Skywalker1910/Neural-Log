@@ -2397,3 +2397,7 @@ _APPLIERS['tasks'] = _apply_tasks_add
 _APPLIERS['habit'] = _apply_habit
 _APPLIERS['routine'] = _apply_routine
 _APPLIERS['targets'] = _apply_targets
+
+
+# Memory tools (workstream A): remember, forget, recall, search_journal.
+from . import memory_tools  # noqa: E402,F401

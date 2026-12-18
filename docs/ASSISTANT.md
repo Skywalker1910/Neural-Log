@@ -217,6 +217,98 @@ what needs judgement.
   does, because targets judge every day. `user_profile` is keyed by
   `user_id`, so undo restores it by that key (`_KEYS` in actions.py).
 
+## What Pulse remembers
+
+Pulse used to start every conversation from nothing. Tell it on Monday that you
+are vegetarian and on Tuesday it suggests a chicken stir-fry; log oats every
+weekday for a month and it still asks what breakfast was. Being asked to repeat
+yourself is the fastest way to make an assistant not worth opening, so Pulse
+now keeps a short list of things about you, and you can see and edit every one
+of them.
+
+Memory is a table, not a model feature (`migrations/032_ai_memory.sql`,
+`assistant/memory.py`). Each memory is one short sentence with a kind
+(preference, routine, fact, goal context, dislike), where it came from, and a
+status.
+
+### Separate for every person
+
+Every row carries `user_id`, and every function in `assistant/memory.py` takes
+one and filters by it, the same as every other table in the app. There is no
+shared memory, no shared embedding space and nothing on the provider's side:
+requests still go out with `store=False`. The tests in
+`tests/test_assistant_memory.py` check that one account can never read, recall,
+search, edit, pin, dismiss or forget another's memories or journal, through any
+tool, endpoint or edited card.
+
+### How a memory is made
+
+- **You say it.** "Remember I'm vegetarian" calls `remember`. It is your own
+  statement, so it is saved as confirmed when the turn ends, with an Undo chip
+  like every other change Pulse makes (action type `remember`, table
+  `ai_memories` in the action log).
+- **Pulse notices it.** When a conversation ends (you tap New chat, or it goes
+  idle for six hours and your next message starts a new one), a background
+  sweep reads it with one extraction-model call and suggests at most three
+  memories. Each suggestion quotes your own words as evidence, and one whose
+  quote you never said is dropped. Repetition in your logs, such as the same food
+  at breakfast on four of the last seven weekdays or the weekdays you train,
+  is found with plain SQL and no model call.
+- **You type it** on the memory page.
+
+Suggestions are never used until you keep them. A dismissed suggestion is
+remembered as dismissed, so the same one is not offered again.
+
+### How a memory is used
+
+Up to 25 confirmed memories, pinned first and then the most recently used,
+capped at about 400 tokens, go into the first input message of every turn as a
+developer message. They never go into `instructions`. The instructions and the
+tool list are identical for everyone, which is what lets the provider cache
+that 9k-token prefix, and one person's memories in there would make every turn
+a cache miss. A test asserts the instructions are byte-identical for two people.
+
+The prompt tells Pulse to use memories quietly rather than recite them: to
+reach for your usual foods, and to skip a question a memory already answers. `recall` searches older memories when the block does not
+hold what is needed, and marks what it finds as used, which keeps relevant
+memories in the block.
+
+### Searching your own journal
+
+"What did I write about stress in October?" is text search, not SQL arithmetic.
+SQLite's built-in FTS5 handles it with no embeddings and no extra service:
+`journal_fts` indexes `lifestyle_days.journal`, kept in step by triggers on
+insert, update and delete, and `search_journal(query, from, to)` returns dates
+and short excerpts. Words match by stem and prefix, so "stress" finds
+"stressful". Every word in a query is quoted before it reaches `MATCH`, so FTS
+syntax typed into a question is searched for as text. Every search joins back
+to `lifestyle_days` on id and user, so the index is never the scope.
+
+If keyword search turns out to be too literal, embeddings (`sqlite-vec` and a
+small embedding model) are the upgrade. At ten people's worth of text, FTS5 is
+faster and costs nothing.
+
+### The page
+
+Settings links to **What Pulse remembers** (`/settings/memory`). It lists
+memories by kind, with suggestions at the top to keep or dismiss, each
+showing its evidence. Every memory can be edited, pinned or deleted, and
+**Forget everything** clears the lot after a confirmation. The endpoints are
+`GET/POST /api/memories`, `PUT/DELETE /api/memories/<id>` and
+`POST /api/memories/forget-all` (which needs `{"confirm": true}`). Another
+person's id answers 404.
+
+### What it costs
+
+Reading memories costs nothing beyond the roughly 400 tokens they add to a
+turn, most of them cached after the first request. Patterns and journal search
+are SQL. Only extraction calls a model: the extraction model (luna), about
+1,300 input and 150 output tokens for a typical conversation, around $0.0004
+each. It is recorded in `ai_usage` as feature `memory` and refused when the
+person is over budget. Conversations with fewer than two messages from you, or
+under 40 characters, are skipped without a call, and each conversation is read
+once (`ai_memory_scans`), however many workers pass over it.
+
 ## How a turn works
 
 ```
@@ -248,9 +340,9 @@ already logged is not asked about. If you recorded your training this morning,
 the assistant asks about food and sleep instead — because being asked to repeat
 yourself is the fastest way to make a tool like this not worth opening.
 
-### Thirty-nine tools, not sixty
+### Forty-three tools, not sixty
 
-The app has sixty-odd endpoints. The assistant has thirty-nine tools. A model given
+The app has sixty-odd endpoints. The assistant has forty-three tools. A model given
 sixty chooses worse than one given a short list of jobs, and most of those
 endpoints are read paths that collapse into a single "what happened on this
 day" call.
@@ -296,6 +388,10 @@ day" call.
 | `propose_routine` | saves a workout routine from catalogue exercises |
 | `present_targets` | shows the daily targets as a prefilled form |
 | `propose_targets` | changes the targets they named |
+| `remember` | saves something lasting they said about themselves, with Undo |
+| `forget` | removes a memory by id or words, with Undo |
+| `recall` | searches their confirmed memories |
+| `search_journal` | full-text search over their journal entries, optionally by date |
 
 They talk to the database directly rather than to the app's own HTTP endpoints.
 Self-calling would mean carrying a session cookie and working around the CSRF
@@ -730,7 +826,16 @@ app holds and it should not sit on a third party's disk because a default said
 so.
 
 Conversations are stored locally, per account, in `ai_conversations` and
-`ai_messages`. Tool calls are not replayed into later turns — only your text and
+`ai_messages`.
+
+Memories (`ai_memories`) and the journal search index (`journal_fts`) are
+also local and per account. The extraction call sends the provider the text of
+one finished conversation and the list of your existing memories, with
+`store=False`, and nothing else. Every memory can be seen, edited or deleted on
+the memory page, "Forget everything" deletes them all, and deleting an account
+deletes its memories, scan records and journal index rows. The Excel export
+covers check-ins only, not memories (it does not cover meals or sleep either),
+so memories are not in it; the memory page is where they can be read. Tool calls are not replayed into later turns — only your text and
 the assistant's — which halves the token count and avoids feeding a stale
 `get_day` from an hour ago back to the model.
 

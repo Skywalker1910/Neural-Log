@@ -61,6 +61,8 @@ UNDOABLE_TABLES = {
     'routine_exercises': None,
     # Targets. One row per person, keyed by user_id rather than id - see _KEYS.
     'user_profile': 'user_id',
+    # Something Pulse was told to remember, or to forget - see assistant/memory.py.
+    'ai_memories': 'user_id',
 }
 
 #: The column that identifies a row, where it is not `id`.
@@ -71,7 +73,7 @@ _KEYS = {'user_profile': 'user_id'}
 _TABLE_ORDER = ['workout_sessions', 'exercise_sets', 'food_entries', 'sleep_entries',
                 'lifestyle_days', 'learning_areas', 'learning_topics', 'learning_sessions',
                 'goals', 'goal_milestones', 'tasks', 'recipes', 'study_plans', 'study_plan_items',
-                'habits', 'routines', 'routine_exercises', 'user_profile']
+                'habits', 'routines', 'routine_exercises', 'user_profile', 'ai_memories']
 
 #: The rows people look at, which is what "via assistant" marks and what
 #: corrections are counted against. exercise_sets is excluded: a set belongs
@@ -126,6 +128,8 @@ def target(action):
         return {'path': '/training', 'label': 'Training'}
     if kind == 'targets':
         return {'path': '/settings', 'label': 'Settings'}
+    if kind in ('remember', 'forget'):
+        return {'path': '/settings/memory', 'label': 'Pulse memory'}
     return None
 
 
