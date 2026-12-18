@@ -172,8 +172,20 @@ export interface AssistantInputCard {
   allow_other?: boolean
   fields?: AssistantInputField[]
   choices?: { label: string; message: string }[]
-  /** `group` heads a run of options, e.g. "Recent" and "Your usual". */
-  options?: { label: string; value: string; detail?: string | null; group?: string | null }[]
+  /**
+   * `group` heads a run of options, e.g. "Recent" and "Your usual". On a
+   * `multi` card, `items` are what an option adds to the combined meal, and
+   * `single` marks one that still sends on its own tap ("Skip for now").
+   */
+  options?: AssistantCardOption[]
+  /**
+   * The meal picker: options toggle and one button logs them all as a single
+   * meal, built from `meal`, `date` and each option's `items`. Set by the
+   * server, never guessed from the card's shape.
+   */
+  multi?: boolean
+  meal?: string
+  date?: string
   rows?: WorkoutRow[]
   weight_unit?: 'kg' | 'lb'
   allow_add?: boolean
@@ -190,6 +202,46 @@ export interface AssistantInputCard {
   questions?: QuizQuestion[]
   /** Read-only lists under the prompt: a recipe's ingredients and method. */
   sections?: { heading: string; items: string[]; ordered?: boolean }[]
+}
+
+export interface AssistantCardOption {
+  label: string
+  value: string
+  detail?: string | null
+  group?: string | null
+  items?: { food_id: number; name: string; grams: number }[]
+  single?: boolean
+}
+
+/**
+ * What a meal picker sends for the options ticked: every item in one
+ * `[[meal=...]]` tag, the same food twice added into one amount, and any typed
+ * extra in the words so the assistant adds it to the same meal.
+ *
+ * "Breakfast: Oats 60 g, Banana 120 g and also a black coffee [[meal=breakfast
+ * date=2026-12-16 items=5:60,9:120]]". With nothing typed, the words match
+ * what the server would write for those ids, which lets it log the meal
+ * without a model turn.
+ */
+export function combinedMealMessage(
+  meal: string, date: string, picked: AssistantCardOption[], extra = '',
+): string {
+  const items = new Map<number, { name: string; grams: number }>()
+  for (const option of picked) {
+    for (const item of option.items ?? []) {
+      const seen = items.get(item.food_id)
+      items.set(item.food_id, {
+        name: item.name,
+        grams: Math.round(((seen?.grams ?? 0) + item.grams) * 10) / 10,
+      })
+    }
+  }
+  const title = meal.charAt(0).toUpperCase() + meal.slice(1)
+  const shown = [...items.values()].map((item) => `${item.name} ${item.grams} g`).join(', ')
+  const tag = [...items.entries()].map(([id, item]) => `${id}:${item.grams}`).join(',')
+  const typed = extra.trim()
+  const words = typed ? `${title}: ${shown} and also ${typed}` : `${title}: ${shown}`
+  return `${words} [[meal=${meal} date=${date} items=${tag}]]`
 }
 
 /**
