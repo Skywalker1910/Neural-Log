@@ -3,14 +3,14 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import {
   ArrowUp, ArrowUpRight, BedDouble, CalendarCheck, CheckCircle2, ChefHat, Dumbbell, GraduationCap, Loader2, Pencil,
-  Sparkles, SquarePen, Target, Undo2, UtensilsCrossed, X, type LucideIcon,
+  Sparkles, SquarePen, Target, TriangleAlert, Undo2, UtensilsCrossed, X, type LucideIcon,
 } from 'lucide-react'
 import { m } from 'motion/react'
 
 import { api } from '../../api/client'
 import { type OpenAssistantRequest } from '../../lib/assistantBus'
 import {
-  streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type ProposedAction,
+  streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type ChartSpec, type ProposedAction,
   type WorkoutSubmission,
   visibleText,
 } from '../../api/assistant'
@@ -22,6 +22,7 @@ import { accentText, type Accent } from '../../navigation'
 import './assistant.css'
 import { ProposalCard } from './ProposalCard'
 import { InputCard } from './InputCard'
+import { ChartCard } from './ChartCard'
 
 /**
  * The assistant, as a panel over whatever page you are on.
@@ -41,6 +42,8 @@ import { InputCard } from './InputCard'
 interface Turn {
   role: 'user' | 'assistant'
   text: string
+  /** Charts the analytics tools drew for this reply. Not kept in history. */
+  charts?: ChartSpec[]
 }
 
 /** What the status events look like to a person, rather than to a developer. */
@@ -84,6 +87,10 @@ const TOOL_LABELS: Record<string, string> = {
   get_study_plan: 'checking your study plan',
   present_quiz: 'writing your quiz',
   present_recipe_options: 'writing recipes',
+  get_trend: 'working out the trend',
+  compare_periods: 'comparing the two periods',
+  correlate: 'checking how they line up',
+  get_records: 'finding your bests',
 }
 
 /**
@@ -148,7 +155,9 @@ export function AssistantPanel({
   const [error, setError] = useState<string | null>(null)
   const [proposal, setProposal] = useState<{ id: number; actions: ProposedAction[] } | null>(null)
   const [inputCard, setInputCard] = useState<AssistantInputCard | null>(null)
-  const [applied, setApplied] = useState<{ actions: AppliedAction[]; failed: string | null } | null>(null)
+  const [applied, setApplied] = useState<
+    { actions: AppliedAction[]; failed: string | null; warnings: string[] } | null
+  >(null)
   const [undoing, setUndoing] = useState<number | null>(null)
   const [savingProposal, setSavingProposal] = useState(false)
 
@@ -279,16 +288,17 @@ export function AssistantPanel({
           setStatus(TOOL_LABELS[event.tool ?? ''] ?? 'working')
         } else if (event.type === 'done') {
           if (event.card) continues = true
-          if (autoApply && event.queued.length > 0 && !event.reply) continue
+          const charts = event.charts?.length ? event.charts : undefined
+          if (autoApply && event.queued.length > 0 && !event.reply && !charts) continue
           // A card can be the whole reply; it is drawn below, not as a bubble.
-          if (!event.reply.trim()) continue
-          setTurns((current) => [...current, { role: 'assistant', text: event.reply }])
+          if (!event.reply.trim() && !charts) continue
+          setTurns((current) => [...current, { role: 'assistant', text: event.reply.trim(), charts }])
         } else if (event.type === 'proposal') {
           setProposal({ id: event.id, actions: event.actions })
         } else if (event.type === 'input_card') {
           setInputCard(event.card)
         } else if (event.type === 'applied') {
-          setApplied({ actions: event.actions, failed: event.failed })
+          setApplied({ actions: event.actions, failed: event.failed, warnings: event.warnings ?? [] })
           void queryClient.invalidateQueries()
           if (!continues && shouldFollow(request.kind, event.actions)) navigate(event.actions[0].target!.path)
         } else if (event.type === 'error') {
@@ -309,7 +319,9 @@ export function AssistantPanel({
     setError(null)
     try {
       const path = `/api/assistant/proposals/${proposal.id}/${accept ? 'apply' : 'discard'}`
-      const result = await api.post<{ success: boolean; failed?: string | null; actions?: AppliedAction[] }>(
+      const result = await api.post<{
+        success: boolean; failed?: string | null; actions?: AppliedAction[]; warnings?: string[]
+      }>(
         path,
         accept ? { actions } : {},
       )
@@ -323,7 +335,7 @@ export function AssistantPanel({
         // happens once per conversation, not per keystroke.
         await queryClient.invalidateQueries()
         if (result.actions?.length) {
-          setApplied({ actions: result.actions, failed: result.failed ?? null })
+          setApplied({ actions: result.actions, failed: result.failed ?? null, warnings: result.warnings ?? [] })
           if (shouldFollow(request.kind, result.actions)) navigate(result.actions[0].target!.path)
         } else {
           setTurns((current) => [...current, { role: 'assistant', text: 'Done.' }])
@@ -420,19 +432,24 @@ export function AssistantPanel({
               initial={reduced ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.2 }}
-              className={cn('flex items-end gap-2', message.role === 'user' ? 'justify-end' : 'justify-start')}
+              className="space-y-2"
             >
-              {message.role === 'assistant' && <AssistantMark />}
-              <div
-                className={cn(
-                  'max-w-[82%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-label leading-relaxed',
-                  message.role === 'user'
-                    ? 'assistant-bubble-user rounded-br-md text-ink'
-                    : 'rounded-bl-md border border-line bg-surface-card text-ink',
-                )}
-              >
-                {message.role === 'user' ? visibleText(message.text) : message.text}
-              </div>
+              {(message.text || !message.charts) && (
+                <div className={cn('flex items-end gap-2', message.role === 'user' ? 'justify-end' : 'justify-start')}>
+                  {message.role === 'assistant' && <AssistantMark />}
+                  <div
+                    className={cn(
+                      'max-w-[82%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-label leading-relaxed',
+                      message.role === 'user'
+                        ? 'assistant-bubble-user rounded-br-md text-ink'
+                        : 'rounded-bl-md border border-line bg-surface-card text-ink',
+                    )}
+                  >
+                    {message.role === 'user' ? visibleText(message.text) : message.text}
+                  </div>
+                </div>
+              )}
+              {message.charts?.map((chart) => <ChartCard key={chart.id} spec={chart} />)}
             </m.div>
           ))}
 
@@ -490,7 +507,8 @@ export function AssistantPanel({
                 {applied.actions.map((action) => (
                   <li key={action.id} className="flex items-start gap-2">
                     <span className={cn('min-w-0 flex-1 text-meta', action.status === 'undone' ? 'text-ink-subtle line-through' : 'text-ink-muted')}>
-                      {action.summary}
+                      {/* What was read back from the rows, not what was proposed. */}
+                      {action.stored_summary ?? action.summary}
                     </span>
                     {action.target && action.status === 'applied' && (
                       <Link
@@ -515,6 +533,12 @@ export function AssistantPanel({
                   </li>
                 ))}
               </ul>
+              {applied.warnings.map((warning) => (
+                <p key={warning} role="alert" className="mt-2 flex items-start gap-1.5 text-meta text-warning">
+                  <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden />
+                  <span>{warning} Check it on the page, or ask me to correct it.</span>
+                </p>
+              ))}
               {applied.failed && <p className="mt-2 text-meta text-danger">Partly added: {applied.failed}</p>}
             </section>
           )}

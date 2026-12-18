@@ -11,9 +11,17 @@ import { ApiError } from './client'
 
 export type AssistantEvent =
   | { type: 'status'; tool: string | null; writes: boolean; note?: string }
-  | { type: 'done'; reply: string; queued: ProposedAction[]; budget: Budget; card?: AssistantInputCard | null }
+  | {
+      type: 'done'; reply: string; queued: ProposedAction[]; budget: Budget; card?: AssistantInputCard | null
+      /** Drawn under the reply. Absent from servers that predate the analytics tools. */
+      charts?: ChartSpec[]
+    }
   | { type: 'proposal'; id: number; actions: ProposedAction[] }
-  | { type: 'applied'; id: number; actions: AppliedAction[]; applied: string[]; failed: string | null }
+  | {
+      type: 'applied'; id: number; actions: AppliedAction[]; applied: string[]; failed: string | null
+      /** Stored values that differ from what was proposed, one sentence each. */
+      warnings?: string[]
+    }
   | { type: 'input_card'; card: AssistantInputCard }
   | { type: 'error'; kind: string; message: string }
   | { type: 'end' }
@@ -58,6 +66,34 @@ export interface AppliedAction {
   undoable: boolean
   target: { path: string; label: string } | null
   entities: { table: string; id: number }[]
+  /** What was read back from the rows after saving, shown instead of `summary`. */
+  stored_summary?: string | null
+  /** Set when what was stored differs from what was asked for. Never hidden. */
+  warning?: string | null
+}
+
+/**
+ * A chart the analytics tools drew (assistant/insights.py), sent in `done`.
+ *
+ * The server computes everything, including the sentence in `summary` that
+ * states the range and how many days were logged; the panel only draws it.
+ * A point's `value` of null is a bucket with nothing logged, which is drawn as
+ * a gap, never as zero.
+ */
+export interface ChartSpec {
+  id: string
+  type: 'line' | 'bar'
+  title: string
+  metric: string
+  unit: string
+  accent: string
+  domain?: [number, number] | null
+  bucket?: 'day' | 'week' | 'month' | null
+  range: { from: string; to: string; days: number }
+  observed_days: number
+  missing_days: number
+  summary: string
+  series: { key: string; label: string; points: { x: string; label: string; value: number | null }[] }[]
 }
 
 export interface AssistantInputField {

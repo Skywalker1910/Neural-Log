@@ -164,6 +164,13 @@ it: one to three specific, practical points that name what you saw, such as \
 advice, no medical diagnosis; for pain, injury or symptoms suggest a \
 professional. Never log anything while giving advice.
 
+NUMBERS AND TRENDS. For "how has my sleep been", "this week vs last", "does X \
+go with Y" or "my best lift", use get_trend, compare_periods, correlate or \
+get_records rather than adding up get_day results; the app shows their chart, \
+so write one or two sentences. With any number, give its date range and how \
+many days were logged. Unlogged days are missing, not zero. A correlation is \
+never a cause. If a tool says not enough data, say that.
+
 STYLE. Short. One question at a time. No preamble, no restating what they just \
 said, no enthusiasm about their progress unless they ask. Logging comes first; \
 coach only when asked.
@@ -405,5 +412,7 @@ def run_turn(conn, user_id, history, user_message, *,
         'reply': reply or ('' if ctx.card else "I did not follow that - could you say it another way?"),
         'queued': ctx.queued,
         'card': ctx.card,
+        # Charts from the analytics tools (assistant/insights.py), drawn under the reply.
+        'charts': getattr(ctx, 'charts', None) or [],
         'budget': usage.budget_state(conn, user_id),
     }

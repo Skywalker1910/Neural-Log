@@ -2397,3 +2397,6 @@ _APPLIERS['tasks'] = _apply_tasks_add
 _APPLIERS['habit'] = _apply_habit
 _APPLIERS['routine'] = _apply_routine
 _APPLIERS['targets'] = _apply_targets
+
+# Workstream modules register their tools with @tool on import. One line each.
+from . import insights  # noqa: E402,F401 - read-only analytics: trends, comparisons, records

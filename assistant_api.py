@@ -378,6 +378,8 @@ def apply_proposal(proposal_id):
         'applied': result['applied'],
         'failed': result['failed'],
         'actions': result['actions'],
+        # Stored values that differ from what was proposed - see assistant/readback.py.
+        'warnings': result.get('warnings', []),
     })
 
 
