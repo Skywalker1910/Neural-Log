@@ -165,23 +165,46 @@ try {
   assert.equal(await tabs.getByRole('tab', { name: "Today's meals" }).getAttribute('aria-selected'), 'true')
   await noSideScroll('meals')
 
-  // 1. Inventory: grouped by category, searchable.
+  // 1. Inventory: a short card per category, opened as needed; search opens matches.
   await tabs.getByRole('tab', { name: 'Inventory' }).click()
   assert.match(page.url(), /view=inventory/)
   const vegetables = page.getByRole('region', { name: 'Vegetables' })
-  await vegetables.getByText('Onion', { exact: true }).waitFor()
-  assert.ok(await page.getByRole('region', { name: 'Dairy' }).getByText('Milk, low-fat (1%)').isVisible())
-  assert.ok(await page.getByText('indian', { exact: true }).first().isVisible(), 'a cuisine tag shows')
+  const vegToggle = vegetables.getByRole('button', { name: /Vegetables/ })
+  await vegToggle.waitFor()
+  assert.equal(await vegToggle.getAttribute('aria-expanded'), 'false', 'categories start closed')
+  assert.match(await vegToggle.innerText(), /Onion, Tomato/, 'a closed card previews its items')
+  assert.equal(await vegetables.getByRole('listitem').count(), 0, 'no item rows until a category is opened')
   await page.screenshot({ path: `${artifacts}/inventory-402.png`, fullPage: true })
   await noSideScroll('inventory')
+  await vegToggle.click()
+  await vegetables.getByText('Onion', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('region', { name: 'Dairy' }).getByRole('listitem').count(), 0, 'others stay closed')
+  await page.getByRole('region', { name: 'Grains' }).getByRole('button', { name: /Grains/ }).click()
+  assert.ok(await page.getByText('indian', { exact: true }).first().isVisible(), 'a cuisine tag shows')
+  await page.screenshot({ path: `${artifacts}/inventory-open-402.png`, fullPage: true })
+  await noSideScroll('inventory open')
 
+  await page.getByRole('searchbox', { name: 'Search your inventory' }).fill('milk')
+  await page.getByRole('region', { name: 'Dairy' }).getByRole('listitem').filter({ hasText: 'Milk, low-fat (1%)' }).waitFor()
   await page.getByRole('searchbox', { name: 'Search your inventory' }).fill('tom')
   await vegetables.getByText('Tomato', { exact: true }).waitFor()
   await vegetables.getByText('Onion', { exact: true }).waitFor({ state: 'detached' })
   await page.getByRole('searchbox', { name: 'Search your inventory' }).fill('')
 
-  // 2. A staple is hidden (not removed) and restored; your own item has a bin.
+  // Pulse links to an item it added: that category opens so the row can flash.
+  await page.goto(`${baseURL}/nutrition?view=inventory&highlight=pantry_items:13`)
+  const fruit = page.getByRole('region', { name: 'Fruit' })
+  await fruit.getByRole('listitem').filter({ hasText: 'Apple' }).waitFor()
+  assert.equal(await fruit.getByRole('button', { name: /Fruit/ }).getAttribute('aria-expanded'), 'true')
+  await page.getByRole('region', { name: 'Vegetables' }).getByRole('button', { name: /Vegetables/ }).click()
+  await page.getByRole('region', { name: 'Grains' }).getByRole('button', { name: /Grains/ }).click()
+
+  // 2. Behind More: a staple is hidden (not removed) and restored; your own item is removed.
+  await vegetables.getByText('Onion', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Hide Onion' }).count(), 0, 'tucked behind More')
+  await page.getByRole('button', { name: 'More for Onion' }).click()
   assert.equal(await page.getByRole('button', { name: 'Remove Onion' }).count(), 0)
+  await page.getByRole('button', { name: 'More for Basmati Rice, cooked' }).click()
   assert.equal(await page.getByRole('button', { name: 'Remove Basmati Rice, cooked' }).count(), 1)
   await page.getByRole('button', { name: 'Hide Onion' }).click()
   await vegetables.getByText('Onion', { exact: true }).waitFor({ state: 'detached' })

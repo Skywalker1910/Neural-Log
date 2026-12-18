@@ -1,5 +1,8 @@
-import { useMemo, useState } from 'react'
-import { Eye, EyeOff, Package, PenLine, Pencil, Plus, ScanLine, Search, Trash2 } from 'lucide-react'
+import { useId, useMemo, useState } from 'react'
+import { useLocation } from 'react-router'
+import {
+  ChevronDown, Ellipsis, Eye, EyeOff, Package, PenLine, Pencil, Plus, ScanLine, Search, Trash2,
+} from 'lucide-react'
 
 import type { Food, FoodCategory, InventoryItem } from '../../api/types'
 import {
@@ -14,7 +17,7 @@ import { QueryBoundary } from '../ui/QueryBoundary'
 import { SkeletonGrid } from '../ui/Skeleton'
 import { cn } from '../../lib/cn'
 import { FoodPicker } from './FoodPicker'
-import { CATEGORY_LABELS, CUISINES, servingText } from './pantryOptions'
+import { CATEGORY_ICONS, CATEGORY_LABELS, CUISINES, servingText } from './pantryOptions'
 
 interface InventoryPanelProps {
   /** Log one portion of an item: opens the picker on its portion step. */
@@ -67,52 +70,131 @@ function ItemRow({ item, onLog, onEdit, locked }: {
 }) {
   const update = useUpdateInventoryItem()
   const remove = useRemoveInventoryItem()
+  // Edit and hide are occasional; tucked away so a list of 14 reads as a list.
+  const [more, setMore] = useState(false)
   const { food } = item
   return (
-    <div
+    <li
       data-entity={`pantry_items:${item.id}`}
-      className={cn(
-        'flex min-w-0 items-center gap-2 rounded-md border border-line bg-surface-base px-3 py-2',
-        item.hidden && 'opacity-60',
-      )}
+      className={cn('flex min-w-0 flex-col rounded-md px-2 py-1.5 hover:bg-surface-base', item.hidden && 'opacity-60')}
     >
-      <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-label text-ink">{food.name}</span>
-          {item.cuisine && <Badge tone="neutral" className="shrink-0 capitalize">{item.cuisine}</Badge>}
+      <div className="flex min-w-0 items-center gap-1">
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-label text-ink">{food.name}</span>
+            {item.cuisine && <Badge tone="neutral" className="shrink-0 capitalize">{item.cuisine}</Badge>}
+          </span>
+          <span className="block truncate text-caption text-ink-subtle">
+            {Math.round(food.kcal_per_100g)} kcal/100{food.unit} · {servingText(food)}
+            {item.note ? ` · ${item.note}` : ''}
+          </span>
         </span>
-        <span className="block truncate text-meta text-ink-subtle">
-          {Math.round(food.kcal_per_100g)} kcal/100{food.unit} · {servingText(food)}
-          {item.note ? ` · ${item.note}` : ''}
-        </span>
-      </span>
-      {item.hidden ? (
-        <Button
-          size="sm" variant="ghost" icon={Eye} aria-label={`Restore ${food.name}`} title="Restore"
-          loading={update.isPending} onClick={() => update.mutate({ id: item.id, hidden: false })}
-        />
-      ) : (
-        <>
-          {!locked && (
-            <Button size="sm" variant="ghost" icon={Plus} aria-label={`Log ${food.name}`} title="Log it"
-                    onClick={() => onLog(food)} />
-          )}
-          <Button size="sm" variant="ghost" icon={Pencil} aria-label={`Edit ${food.name}`} title="Cuisine and note"
-                  onClick={() => onEdit(item)} />
+        {item.hidden ? (
+          <Button
+            size="sm" variant="ghost" icon={Eye} aria-label={`Restore ${food.name}`} title="Restore"
+            loading={update.isPending} onClick={() => update.mutate({ id: item.id, hidden: false })}
+          />
+        ) : (
+          <>
+            {!locked && (
+              <Button size="sm" variant="ghost" icon={Plus} aria-label={`Log ${food.name}`} title="Log it"
+                      onClick={() => onLog(food)} />
+            )}
+            <Button size="sm" variant={more ? 'secondary' : 'ghost'} icon={Ellipsis} aria-label={`More for ${food.name}`}
+                    aria-expanded={more} title="More" onClick={() => setMore((open) => !open)} />
+          </>
+        )}
+      </div>
+      {more && !item.hidden && (
+        <div className="mt-1 flex flex-wrap justify-end gap-1.5">
+          <Button size="sm" variant="ghost" icon={Pencil} aria-label={`Edit ${food.name}`}
+                  onClick={() => { setMore(false); onEdit(item) }}>
+            Cuisine and note
+          </Button>
           {item.is_default ? (
             <Button
               size="sm" variant="ghost" icon={EyeOff} aria-label={`Hide ${food.name}`} title="Hide (you can restore it)"
               loading={update.isPending} onClick={() => update.mutate({ id: item.id, hidden: true })}
-            />
+            >
+              Hide
+            </Button>
           ) : (
             <Button
-              size="sm" variant="ghost" icon={Trash2} aria-label={`Remove ${food.name}`} title="Remove"
+              size="sm" variant="ghost" icon={Trash2} aria-label={`Remove ${food.name}`}
               loading={remove.isPending} onClick={() => remove.mutate(item.id)}
-            />
+            >
+              Remove
+            </Button>
           )}
-        </>
+        </div>
       )}
-    </div>
+    </li>
+  )
+}
+
+/** One category: a short card that opens to its items. */
+function CategoryCard({ category, items, open, onToggle, children }: {
+  category: FoodCategory
+  items: InventoryItem[]
+  open: boolean
+  onToggle: () => void
+  children: React.ReactNode
+}) {
+  const listId = useId()
+  const Icon = CATEGORY_ICONS[category] ?? Package
+  const label = CATEGORY_LABELS[category]
+  const shown = items.filter((item) => !item.hidden)
+  const preview = shown.slice(0, 3).map((item) => item.food.name).join(', ')
+  const rest = shown.length - 3
+  return (
+    <section
+      aria-label={label}
+      className={cn(
+        'min-w-0 rounded-lg border bg-surface-base transition-colors',
+        open ? 'col-span-full border-line-strong' : 'border-line hover:border-line-strong',
+      )}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={onToggle}
+        className={cn('flex min-h-11 w-full min-w-0 gap-3 p-3 text-left', open ? 'items-center' : 'flex-col gap-2')}
+      >
+        {/* Closed, it is a small tile: icon and count, the full name, a preview.
+            Open, it becomes a header row above the list. */}
+        <span className={cn('flex min-w-0 items-center gap-3', !open && 'w-full justify-between')}>
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-lifestyle/12 text-lifestyle">
+            <Icon size={18} aria-hidden />
+          </span>
+          {!open && (
+            <span className="flex items-center gap-1 text-meta text-ink-subtle">
+              <span className="tabular">{items.length}</span>
+              <ChevronDown size={16} aria-hidden />
+            </span>
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-label font-semibold leading-snug text-ink">{label}</span>
+          {!open && (
+            <span className="mt-0.5 line-clamp-2 text-caption text-ink-subtle">
+              {preview}{rest > 0 ? ` +${rest} more` : ''}
+            </span>
+          )}
+        </span>
+        {open && (
+          <span className="flex shrink-0 items-center gap-1 text-meta text-ink-subtle">
+            <span className="tabular">{items.length}</span>
+            <ChevronDown size={16} aria-hidden className="rotate-180" />
+          </span>
+        )}
+      </button>
+      {open && (
+        <ul id={listId} className="grid gap-x-3 gap-y-0.5 border-t border-line px-1 py-2 lg:grid-cols-2">
+          {children}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -121,12 +203,16 @@ function ItemRow({ item, onLog, onEdit, locked }: {
  *
  * Starts with the staples everyone has (onions, milk, rice, dal), plus whatever
  * you add: from the library, a scanned label, or typed in. Things are grouped
- * by category because that is how a kitchen is looked through. A staple you
+ * by category because that is how a kitchen is looked through - and shown as a
+ * short card per category that opens to its items, because 60-odd staples
+ * listed at once buried the few things anyone was looking for. A staple you
  * never buy is hidden rather than removed, so it can come back.
  */
 export function InventoryPanel({ onLog, onScan, onAddManually, locked }: InventoryPanelProps) {
   const [search, setSearch] = useState('')
-  const [category, setCategory] = useState<'' | FoodCategory>('')
+  // What the person opened or closed; anything else follows the defaults below.
+  const [toggled, setToggled] = useState<Partial<Record<FoodCategory, boolean>>>({})
+  const location = useLocation()
   const [showHidden, setShowHidden] = useState(false)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<InventoryItem | null>(null)
@@ -136,13 +222,24 @@ export function InventoryPanel({ onLog, onScan, onAddManually, locked }: Invento
   const groups = useMemo(() => {
     const byCategory = new Map<FoodCategory, InventoryItem[]>()
     for (const item of query.data?.items ?? []) {
-      if (category && item.food.category !== category) continue
       const list = byCategory.get(item.food.category) ?? []
       list.push(item)
       byCategory.set(item.food.category, list)
     }
     return [...byCategory.entries()]
-  }, [query.data, category])
+  }, [query.data])
+
+  // Pulse links here with ?highlight=pantry_items:N after adding something;
+  // that item's category opens so the row it flashes is on screen.
+  const highlighted = useMemo(() => {
+    const ids = new Set((new URLSearchParams(location.search).get('highlight') ?? '')
+      .split(',').filter((key) => key.startsWith('pantry_items:')).map((key) => Number(key.split(':')[1])))
+    return new Set((query.data?.items ?? []).filter((item) => ids.has(item.id)).map((item) => item.food.category))
+  }, [location.search, query.data])
+
+  const searching = search.trim() !== ''
+  // Searching opens every category with a match: the results are the point.
+  const isOpen = (name: FoodCategory) => toggled[name] ?? (searching || highlighted.has(name))
 
   return (
     <Card
@@ -167,28 +264,6 @@ export function InventoryPanel({ onLog, onScan, onAddManually, locked }: Invento
           />
         </label>
 
-        {(query.data?.categories.length ?? 0) > 0 && (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Category">
-            {[{ category: '' as const, count: query.data?.items.filter((item) => !item.hidden).length ?? 0 },
-              ...(query.data?.categories ?? [])].map((entry) => (
-              <button
-                key={entry.category || 'all'}
-                type="button"
-                aria-pressed={category === entry.category}
-                onClick={() => setCategory(entry.category)}
-                className={cn(
-                  'rounded-full border px-3 py-1 text-meta transition-colors',
-                  category === entry.category
-                    ? 'border-lifestyle bg-lifestyle/15 text-lifestyle'
-                    : 'border-line text-ink-muted hover:border-line-strong hover:text-ink',
-                )}
-              >
-                {entry.category ? CATEGORY_LABELS[entry.category] : 'All'} {entry.count}
-              </button>
-            ))}
-          </div>
-        )}
-
         <QueryBoundary
           query={query}
           loading={<SkeletonGrid />}
@@ -202,18 +277,19 @@ export function InventoryPanel({ onLog, onScan, onAddManually, locked }: Invento
           }
         >
           {() => (
-            <div className="flex flex-col gap-4">
+            <div className="grid grid-flow-row-dense grid-cols-1 gap-2 min-[380px]:grid-cols-2 lg:grid-cols-3">
               {groups.map(([name, items]) => (
-                <section key={name} aria-label={CATEGORY_LABELS[name]}>
-                  <h3 className="mb-2 text-meta uppercase tracking-wide text-ink-subtle">
-                    {CATEGORY_LABELS[name]} <span className="tabular">{items.length}</span>
-                  </h3>
-                  <div className="grid gap-1.5 lg:grid-cols-2">
-                    {items.map((item) => (
-                      <ItemRow key={item.id} item={item} onLog={onLog} onEdit={setEditing} locked={locked} />
-                    ))}
-                  </div>
-                </section>
+                <CategoryCard
+                  key={name}
+                  category={name}
+                  items={items}
+                  open={isOpen(name)}
+                  onToggle={() => setToggled((current) => ({ ...current, [name]: !isOpen(name) }))}
+                >
+                  {items.map((item) => (
+                    <ItemRow key={item.id} item={item} onLog={onLog} onEdit={setEditing} locked={locked} />
+                  ))}
+                </CategoryCard>
               ))}
             </div>
           )}
