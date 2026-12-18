@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 
+import { NOTE_PARAM } from '../../api/pulse'
 import { useAssistantState } from '../../api/queries'
 import { onOpenAssistant, type OpenAssistantRequest } from '../../lib/assistantBus'
 import { cn } from '../../lib/cn'
@@ -23,17 +24,30 @@ const AssistantPanel = lazy(() => loadPanel().then((module) => ({ default: modul
  * for why.
  */
 export function AssistantLauncher() {
-  const [request, setRequest] = useState<OpenAssistantRequest | null>(null)
+  // A tapped push notification opens the app at /?pulse_note=ID: start with
+  // Pulse open, where the note is waiting.
+  const [request, setRequest] = useState<OpenAssistantRequest | null>(() =>
+    new URLSearchParams(window.location.search).has(NOTE_PARAM) ? { kind: 'general' } : null)
   const assistant = useAssistantState()
 
   // Today's "check in by chat" button fires this. Subscribed unconditionally:
   // hooks cannot be called after an early return, and it costs nothing.
   useEffect(() => onOpenAssistant(setRequest), [])
 
+  // ...and tidy the address bar.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has(NOTE_PARAM)) return
+    url.searchParams.delete(NOTE_PARAM)
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+  }, [])
+
   const configured = Boolean(assistant.data?.configured)
   useEffect(() => {
     if (configured) void loadPanel()
   }, [configured])
+
+  const unread = assistant.data?.pulse_unread ?? 0
 
   if (!configured) return null
 
@@ -43,7 +57,7 @@ export function AssistantLauncher() {
         <button
           type="button"
           onClick={() => setRequest({ kind: 'general' })}
-          aria-label="Open Pulse"
+          aria-label={unread ? `Open Pulse, ${unread} new note${unread === 1 ? '' : 's'}` : 'Open Pulse'}
           title="Ask Pulse"
           className={cn(
             'assistant-launcher fixed bottom-20 right-4 z-40 flex h-12 items-center gap-2.5 rounded-full lg:bottom-6 lg:right-6',
@@ -51,8 +65,9 @@ export function AssistantLauncher() {
             'transition-[transform,border-color] duration-200 ease-apple hover:-translate-y-0.5 hover:border-brand/50',
           )}
         >
-          <span className="assistant-mark flex size-9 items-center justify-center rounded-full text-white">
+          <span className="assistant-mark relative flex size-9 items-center justify-center rounded-full text-white">
             <Sparkles size={18} aria-hidden />
+            {unread > 0 && <span className="pulse-launcher-dot absolute -right-0.5 -top-0.5 size-3 rounded-full" aria-hidden />}
           </span>
           <span className="hidden text-label font-medium text-ink lg:inline">Ask Pulse</span>
         </button>

@@ -13,6 +13,7 @@ import {
   useSetLeaderboardVisibility,
 } from '../api/queries'
 import { PageHeader } from '../components/layout/PageHeader'
+import { PulseNotesSettings } from '../components/settings/PulseNotesSettings'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -352,6 +353,7 @@ export function Settings() {
         <Reveal><UnitSettings /></Reveal>
         <Reveal><PasswordSettings /></Reveal>
         <Reveal><PrivacySettings /></Reveal>
+        <Reveal><PulseNotesSettings /></Reveal>
 
         <Reveal>
           <Card title="Your data" subtitle="Take a copy of everything you have logged">

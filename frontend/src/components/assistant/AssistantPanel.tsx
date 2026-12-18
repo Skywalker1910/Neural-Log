@@ -8,7 +8,7 @@ import {
 import { m } from 'motion/react'
 
 import { api } from '../../api/client'
-import { type OpenAssistantRequest } from '../../lib/assistantBus'
+import { openAssistant, type OpenAssistantRequest } from '../../lib/assistantBus'
 import {
   readMealPhoto, streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type ChartSpec, type ProposedAction,
   type WorkoutSubmission,
@@ -25,6 +25,7 @@ import { ProposalCard } from './ProposalCard'
 import { InputCard } from './InputCard'
 import { ReplyFeedback } from './ReplyFeedback'
 import { ChartCard } from './ChartCard'
+import { PulseNotesInbox } from './PulseNotesInbox'
 
 /**
  * The assistant, as a panel over whatever page you are on.
@@ -445,6 +446,15 @@ export function AssistantPanel({
       </header>
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5" aria-live="polite">
+        {/* Notes Pulse left on its own. A note's action only starts a chat. */}
+        {!checkIn && (
+          <PulseNotesInbox
+            onAction={(note) => {
+              if (note.action?.mode === 'today') openAssistant({ kind: 'today' })
+              else if (note.action?.message) void send(note.action.message)
+            }}
+          />
+        )}
         {empty && !checkIn && historyLoaded && (
           <div className="assistant-welcome flex flex-col items-center pt-4 text-center">
             <AssistantMark size="lg" />

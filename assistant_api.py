@@ -30,7 +30,7 @@ from datetime import date as _date
 
 from flask import Blueprint, Response, jsonify, request, session, stream_with_context
 
-from assistant import actions as action_log, agent, cards, config, label, planning, recipes, store, study, tools, traces, usage
+from assistant import actions as action_log, agent, cards, config, label, planning, proactive, recipes, store, study, tools, traces, usage
 from assistant import meal_photo
 from api_support import deferred
 import memory_api
@@ -81,11 +81,14 @@ def state():
             "WHERE user_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1",
             (session.get('user_id'),),
         ).fetchone()
+        # For the dot on the launcher, so the shell needs no second request.
+        pulse_unread = proactive.unread_count(conn, session.get('user_id'))
     finally:
         conn.close()
 
     return jsonify({
         'configured': config.is_configured(),
+        'pulse_unread': pulse_unread,
         'model': config.CHAT_MODEL,
         'budget': budget,
         # A proposal survives a reload. Somebody who closed the tab mid-check-in

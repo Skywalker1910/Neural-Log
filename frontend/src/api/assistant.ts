@@ -222,6 +222,8 @@ export interface AssistantState {
   model: string
   budget: Budget
   pending_proposal: { id: number; actions: ProposedAction[]; created_at: string } | null
+  /** Unread Pulse notes, for the dot on the launcher. */
+  pulse_unread?: number
 }
 
 function csrfToken(): string {

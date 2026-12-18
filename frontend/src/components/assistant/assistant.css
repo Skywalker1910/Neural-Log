@@ -48,3 +48,8 @@ tr.entity-flash > td {
 @media (prefers-reduced-motion: reduce) {
   .entity-flash { animation: none; outline: 2px solid var(--color-brand); outline-offset: 1px; }
 }
+
+/* Pulse notes: the launcher's dot and the inbox at the top of the panel. */
+.pulse-launcher-dot { background: #ffffff; box-shadow: 0 0 0 2px var(--color-brand), 0 0 0 3px #000; }
+.pulse-note { transition: border-color 200ms; }
+.pulse-note:hover { border-color: var(--color-line-strong); }
