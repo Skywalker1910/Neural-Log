@@ -27,7 +27,7 @@ import { ReplyFeedback } from './ReplyFeedback'
 import { ChartCard } from './ChartCard'
 import { PulseNotesInbox } from './PulseNotesInbox'
 import {
-  dividersBefore, fromStored, now, timeLabel, type StoredMessage, type ThreadPage, type Turn,
+  dividersBefore, fromStored, now, PLATE_PHOTO_TEXT, timeLabel, type StoredMessage, type ThreadPage, type Turn,
 } from './chatThread'
 
 /**
@@ -140,7 +140,17 @@ function Bubble({ message }: { message: Turn }) {
                 : 'rounded-bl-md border border-line bg-surface-card text-ink',
             )}
           >
-            <span>{mine ? visibleText(message.text) : message.text}</span>
+            {message.image && (
+              <img src={message.image} alt="Your plate" className="mb-2 max-h-40 w-full rounded-lg object-cover" />
+            )}
+            {mine && message.text === PLATE_PHOTO_TEXT ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Camera size={14} aria-hidden />
+                <span>{message.text}</span>
+              </span>
+            ) : (
+              <span>{mine ? visibleText(message.text) : message.text}</span>
+            )}
             {message.at && (
               <time dateTime={message.at} className="assistant-time mt-1 block text-right text-[11px] leading-none text-ink-subtle">
                 {timeLabel(message.at)}
@@ -243,6 +253,9 @@ export function AssistantPanel({
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const photoRef = useRef<HTMLInputElement>(null)
+  // Thumbnails of photos sent this session, released when the panel closes.
+  const photoUrls = useRef<string[]>([])
+  useEffect(() => () => photoUrls.current.forEach((url) => URL.revokeObjectURL(url)), [])
 
   /**
    * A photo of a plate, straight onto the usual Save card. The server matches
@@ -252,17 +265,22 @@ export function AssistantPanel({
   async function sendPhoto(file: File | undefined) {
     if (!file || busy) return
     setBusy(true)
+    // A photo is a new turn like a typed message: the last turn's cards go,
+    // and the photo shows as theirs before Pulse starts looking.
     setError(null)
+    setInputCard(null)
+    setApplied(null)
     setStatus('Looking at your plate')
     try {
       const prepared = await prepareImage(file)
-      URL.revokeObjectURL(prepared.previewUrl)
-      const result = await readMealPhoto(prepared.blob, { date: subjectDate })
+      photoUrls.current.push(prepared.previewUrl)
+      setTurns((current) => [...current, { at: now(), role: 'user', text: PLATE_PHOTO_TEXT, image: prepared.previewUrl }])
+      const result = await readMealPhoto(prepared.blob, {
+        date: subjectDate, fromChat: true, kind: request.kind === 'today' ? 'today' : 'general',
+      })
       setProposal(result.proposal)
-      const missing = result.unmatched.map((item) => item.name)
-      setTurns((current) => [...current, { at: now(), role: 'assistant', text: missing.length
-        ? `Here is what I could match from your photo. I could not place ${missing.join(', ')}; tell me what it was, or pick it on the Nutrition page.`
-        : 'Here is what I see on your plate. Check the portions, then save.' }])
+      setTurns((current) => [...current, { at: now(), role: 'assistant',
+        text: result.reply ?? 'Here is what I see on your plate. Check the portions, then save.' }])
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'That photo did not work.')
     } finally {

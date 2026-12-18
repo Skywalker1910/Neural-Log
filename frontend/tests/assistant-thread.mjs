@@ -42,6 +42,8 @@ const older = [
   })),
 ]
 const threadCalls = []
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+let photoForm = ''
 
 const context = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
 await context.route('**/api/**', async route => {
@@ -61,6 +63,14 @@ await context.route('**/api/**', async route => {
     const rows = older.filter(message => message.id < before)
     const page = rows.slice(0, limit)
     body = { messages: page, next: rows.length > limit ? page.at(-1).id : null }
+  } else if (path === '/api/assistant/meal-photo') {
+    photoForm = request.postDataBuffer()?.toString('latin1') ?? ''
+    await new Promise(done => setTimeout(done, 900))
+    body = {
+      proposal: { id: 12, actions: [{ type: 'meal', summary: 'Lunch: Rice 180 g', meal: 'lunch', date: '2026-12-18', items: [{ food_id: 3, name: 'Rice', grams: 180 }] }] },
+      items: [], unmatched: [], meal: 'lunch', date: '2026-12-18',
+      reply: 'Here is what I see on your plate. Check the portions, then save.',
+    }
   } else if (path === '/api/pulse/notes') body = { notes: [], unread: 0 }
   if (body === undefined) await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'No fixture.' }) })
   else await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
@@ -108,8 +118,25 @@ try {
   await history.getByText('two eggs for breakfast').waitFor()
   assert.ok(await panel.getByText('How was your day?').isVisible())
 
+  // A photo is a turn like any other: it shows as theirs at once, "Looking at
+  // your plate" sits below it (not above an older card), and the reply follows.
+  await panel.locator('input[type="file"]').setInputFiles({ name: 'plate.png', mimeType: 'image/png', buffer: PNG })
+  const looking = panel.getByText(/Looking at your plate/)
+  await looking.waitFor()
+  const photoBubble = panel.getByRole('img', { name: 'Your plate' })
+  await photoBubble.waitFor()
+  const order = await panel.evaluate((root) => {
+    const photo = root.querySelector('img[alt="Your plate"]')
+    const status = [...root.querySelectorAll('*')].find(node => node.children.length === 0 && /Looking at your plate/.test(node.textContent || ''))
+    return photo && status ? photo.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING : 0
+  })
+  assert.ok(order, 'the status comes after the photo it is about')
+  await panel.getByText('Here is what I see on your plate. Check the portions, then save.').waitFor()
+  assert.match(photoForm, /name="from_chat"\r\n\r\n1/, 'a photo from Pulse joins the conversation')
+  await page.screenshot({ path: `${artifacts}/thread-photo.png` })
+
   assert.deepEqual(errors, [])
-  console.log('Pulse thread: live chat timed under a day chip, earlier pages on scroll with day and conversation dividers, stays at the bottom on open, no duplicates, New chat keeps history.')
+  console.log('Pulse thread: photo turns in order, live chat timed under a day chip, earlier pages on scroll with day and conversation dividers, stays at the bottom on open, no duplicates, New chat keeps history.')
 } finally {
   await browser.close()
 }

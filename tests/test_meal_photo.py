@@ -214,3 +214,25 @@ def test_matching_never_reaches_someone_elses_food(app_module, client, fake):
     body = _post(client).get_json()
     assert body['items'][0]['food'] is None
     assert all(s['name'] != 'Zanzibar pilau' for s in body['items'][0]['suggestions'])
+
+
+def test_a_photo_sent_from_pulse_joins_the_conversation_without_the_image(app_module, client, fake):
+    register(client)
+    fake(PLATE)
+    body = _post(client, from_chat='1').get_json()
+    assert body['reply'].startswith('Here is what I could match') and 'Mystery chutney' in body['reply']
+
+    thread = client.get('/api/assistant/conversation').get_json()['messages']
+    assert [(m['role'], m['text']) for m in thread] == [('user', 'Photo of my plate'),
+                                                        ('assistant', body['reply'])]
+    conn = app_module.get_db_connection()
+    stored = json.dumps([tuple(row) for row in conn.execute('SELECT content FROM ai_messages')])
+    conn.close()
+    assert 'PLATE-IMAGE-MARKER' not in stored and 'base64' not in stored
+
+
+def test_a_photo_from_the_nutrition_page_leaves_the_chat_alone(client, fake):
+    register(client)
+    fake(PLATE)
+    assert _post(client).get_json()['reply']
+    assert client.get('/api/assistant/conversation').get_json()['messages'] == []

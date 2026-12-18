@@ -392,6 +392,8 @@ export interface MealPhotoResult {
   unmatched: PlateItem[]
   meal: string
   date: string
+  /** What Pulse says about the photo; saved to the chat when sent from Pulse. */
+  reply?: string
 }
 
 /**
@@ -400,11 +402,17 @@ export interface MealPhotoResult {
  * The server names nothing it could not match and never takes calories from
  * the model; the result is a proposal, so nothing is logged until Save.
  */
-export async function readMealPhoto(image: Blob, options: { meal?: string; date?: string } = {}): Promise<MealPhotoResult> {
+export async function readMealPhoto(
+  image: Blob,
+  options: { meal?: string; date?: string; fromChat?: boolean; kind?: 'general' | 'today' } = {},
+): Promise<MealPhotoResult> {
   const body = new FormData()
   body.append('image', image, 'plate.jpg')
   if (options.meal) body.append('meal', options.meal)
   if (options.date) body.append('date', options.date)
+  // From Pulse, the photo and the reply join the conversation (the image does not).
+  if (options.fromChat) body.append('from_chat', '1')
+  if (options.kind) body.append('kind', options.kind)
 
   let response: Response
   try {

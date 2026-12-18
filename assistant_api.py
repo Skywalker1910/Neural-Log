@@ -589,11 +589,34 @@ def read_meal_photo():
             conn, session.get('user_id'), data, media_type,
             meal=request.form.get('meal'), date=request.form.get('date'), today=_today(),
         )
+        result['reply'] = _plate_reply(result)
+        if request.form.get('from_chat') == '1':
+            # Sent from Pulse: it is part of the conversation, so the thread
+            # shows it after a reload. The photo itself is never stored - the
+            # message says a photo was sent, not what it looked like.
+            kind = 'today' if request.form.get('kind') == 'today' else 'general'
+            conversation_id = store.open_conversation(
+                conn, session.get('user_id'), kind,
+                (request.form.get('date') or _today()) if kind == 'today' else None)
+            store.add_message(conn, conversation_id, 'user', PLATE_PHOTO_TEXT)
+            store.add_message(conn, conversation_id, 'assistant', result['reply'])
     except meal_photo.MealPhotoError as error:
         return jsonify({'error': str(error)}), 422
     finally:
         conn.close()
     return jsonify(result)
+
+
+#: What a plate photo says in the chat. The panel draws it with a camera.
+PLATE_PHOTO_TEXT = 'Photo of my plate'
+
+
+def _plate_reply(result):
+    missing = [item['name'] for item in result.get('unmatched') or []]
+    if missing:
+        return (f"Here is what I could match from your photo. I could not place {', '.join(missing)}; "
+                'tell me what it was, or pick it on the Nutrition page.')
+    return 'Here is what I see on your plate. Check the portions, then save.'
 
 
 # --- what it costs -------------------------------------------------------------

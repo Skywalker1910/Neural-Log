@@ -24,6 +24,8 @@ export interface Turn {
   subjectDate?: string | null
   /** This session's replies carry their trace, which the thumbs rate. */
   traceId?: number | null
+  /** A photo sent this session, as a local object URL. Never uploaded for keeps. */
+  image?: string
   /** Charts the analytics tools drew for this reply. Not kept in history. */
   charts?: ChartSpec[]
 }
@@ -55,6 +57,9 @@ export function fromStored(message: StoredMessage): Turn {
     subjectDate: message.subject_date ?? null,
   }
 }
+
+/** What a plate photo says in the chat - matches PLATE_PHOTO_TEXT on the server. */
+export const PLATE_PHOTO_TEXT = 'Photo of my plate'
 
 /** Now, in the shape the server stamps messages with. */
 export function now(): string {
