@@ -556,7 +556,7 @@ def apply_action(ctx, action, recompute=None):
 
 
 #: Actions that write a log entry for the day in their `date`.
-DATED_ACTIONS = frozenset({'meal', 'sleep', 'lifestyle', 'study', 'checkin', 'workout'})
+DATED_ACTIONS = frozenset({'meal', 'photo_meal', 'sleep', 'lifestyle', 'study', 'checkin', 'workout'})
 
 
 def _is_iso_date(value):
@@ -2414,3 +2414,5 @@ from . import memory_tools  # noqa: E402,F401
 from . import pantry_tools  # noqa: E402,F401
 # Workstream modules register their tools with @tool on import. One line each.
 from . import insights  # noqa: E402,F401 - read-only analytics: trends, comparisons, records
+# A meal from a photo: its applier registers on import - see assistant/meal_photo.py.
+from . import meal_photo  # noqa: E402,F401

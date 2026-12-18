@@ -920,26 +920,42 @@ A label is six numbers printed for you. A plate is not, which is why this is
 built the other way round from the scanner: the model is trusted with the part
 it is good at, recognising food and guessing a portion, and with nothing else.
 
-**One call, names and grams only.** `assistant/meal_photo.py` sends the image to
-the vision model (`OPENAI_VISION_MODEL`, defaulting to the chat model) with a
-strict `record_plate` schema: whether it is food at all, then each item's name,
-estimated grams and a high/medium/low confidence. The instructions tell it not
-to report calories, and nothing it might say about them is read.
+**Every component, not just the big ones.** A rice bowl read as rice, carrot
+and cucumber was logged at a third of its calories, because the shrimp, the
+edamame and the spicy mayo were dropped. So the instructions ask for every
+visible component, including dressings, herbs, seeds and garnishes. The strict
+`record_plate` schema returns whether it is food, a `dish_name` when the plate
+is one composed thing, and for each item a name, estimated grams, confidence, a
+category and a per-100 g estimate.
 
-**Matching and nutrition are code.** Each name is matched to the person's dishes,
-then their inventory, then the library, using the same matcher as recipes, and
-only within foods they own or the shared library. The matched foods' own
-per-100 g values make the numbers. Items that match nothing are returned with up
-to four suggestions, inventory first, for the person to pick.
+**Matching is code, and nothing is dropped.** Each name is matched to the
+person's dishes, then their inventory, then the library, with the same strict
+matcher recipes use, after a small alias table (cilantro to coriander,
+scallion to spring onion, prawns, jalapeño and so on). A matched item takes its
+nutrition from its own food row; the model's estimate is ignored. An item the
+app does not know at all becomes a **new food** from the model's per-100 g
+estimate (checked by the same rules as a food typed by hand), marked "New ·
+estimated" on the card and added to the person's inventory when they save, so
+it can be corrected later and matched next time. Only an item whose estimate is
+unusable is left for the person to pick, with up to four suggestions.
 
-**It is an ordinary proposal.** The result is a pending meal proposal like one
-Pulse queues in chat (it supersedes any other pending one), so it goes through
-the same edit-then-Save card, the same ownership checks at apply time, and the
-same Undo. Portions are editable before Save because a guess about grams is
-exactly the thing a person can correct at a glance. A locked day is refused.
+**A dish is logged as a dish.** When there is a `dish_name`, the card (the
+`photo_meal` action, `PhotoMealCard.tsx`, the same card in Pulse and on the
+Nutrition page) offers "One dish" or "Separate items", an editable dish name,
+removable ingredients and "Add an ingredient". As one dish it saves the
+ingredients as a recipe and logs a single line, e.g. "Shrimp rice bowl 348 g".
+That recipe starts archived, out of the recipe book and the food list, because
+one lunch is not a recipe. After saving, Pulse asks "Add Shrimp rice bowl to
+your recipe book?", and yes calls `POST /api/dishes/<id>/keep`.
+
+**It is an ordinary proposal.** It is pending like one Pulse queues in chat (it
+supersedes any other pending one), so nothing is written until Save, the edited
+copy is checked again when applied (food ids must be theirs or the library's,
+portions plausible, a locked day refused), and one Undo takes back the meal, the
+recipe and any new foods together.
 
 **What it costs.** About 1,500 input tokens (the resized image is roughly 765 of
-them) and 200 output, so roughly half a cent a photo at current chat-model
+them) and 300-600 output now that each item carries an estimate, so under a cent a photo at current chat-model
 prices. Every call is budget-checked first and recorded in `ai_usage` as
 `meal_photo`, failures included.
 

@@ -110,7 +110,7 @@ def target(action):
     day = action.get('date')
     entity = action.get('entity') or ''
 
-    if kind in ('meal', 'edit_food_entry') or entity == 'food_entry':
+    if kind in ('meal', 'photo_meal', 'edit_food_entry') or entity == 'food_entry':
         return {'path': f'/nutrition?date={day}' if day else '/nutrition', 'label': 'Nutrition'}
     if kind in ('sleep', 'lifestyle') or entity in ('sleep',):
         return {'path': f'/lifestyle?date={day}' if day else '/lifestyle', 'label': 'Lifestyle'}

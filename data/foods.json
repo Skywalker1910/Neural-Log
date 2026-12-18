@@ -3166,6 +3166,66 @@
       "serving_grams": 120,
       "grams_per_cup": 180,
       "countable": true
+    },
+    {
+      "slug": "shrimp-cooked",
+      "name": "Shrimp, cooked",
+      "category": "protein",
+      "kcal": 99,
+      "protein": 24,
+      "carbs": 0.2,
+      "fat": 0.3,
+      "fibre": 0,
+      "serving_name": "1 portion",
+      "serving_grams": 100
+    },
+    {
+      "slug": "edamame",
+      "name": "Edamame",
+      "category": "legume",
+      "kcal": 121,
+      "protein": 11.9,
+      "carbs": 8.9,
+      "fat": 5.2,
+      "fibre": 5.2,
+      "serving_name": "1 cup",
+      "serving_grams": 155
+    },
+    {
+      "slug": "jalapeno-pepper",
+      "name": "Jalapeño Pepper",
+      "category": "vegetable",
+      "kcal": 29,
+      "protein": 0.9,
+      "carbs": 6.5,
+      "fat": 0.4,
+      "fibre": 2.8,
+      "serving_name": "1 pepper",
+      "serving_grams": 14
+    },
+    {
+      "slug": "spring-onion",
+      "name": "Spring Onion",
+      "category": "vegetable",
+      "kcal": 32,
+      "protein": 1.8,
+      "carbs": 7.3,
+      "fat": 0.2,
+      "fibre": 2.6,
+      "serving_name": "1 stalk",
+      "serving_grams": 15
+    },
+    {
+      "slug": "spicy-mayo",
+      "name": "Spicy Mayo (sriracha mayo)",
+      "category": "condiment",
+      "kcal": 560,
+      "protein": 1,
+      "carbs": 6,
+      "fat": 59,
+      "fibre": 0.2,
+      "serving_name": "1 tbsp",
+      "serving_grams": 15
     }
   ]
 }

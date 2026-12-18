@@ -612,11 +612,31 @@ PLATE_PHOTO_TEXT = 'Photo of my plate'
 
 
 def _plate_reply(result):
+    """What Pulse says under the photo: what it saw, what is new, what to check."""
+    seen = [item['name'] for item in result.get('items') or [] if item.get('food') or item.get('new')]
+    new = [item['name'] for item in result.get('items') or [] if item.get('new')]
     missing = [item['name'] for item in result.get('unmatched') or []]
+    dish = result.get('dish_name')
+    lines = []
+    if dish:
+        lines.append(f'That looks like {dish}. I can see {_listed(seen)}.')
+    else:
+        lines.append(f'I can see {_listed(seen)}.' if seen else 'I could not place anything on that plate.')
+    if new:
+        lines.append(f'{_listed(new).capitalize()} {"is" if len(new) == 1 else "are"} new to you, so I will '
+                     'add them to your inventory with estimated nutrition you can correct later.')
     if missing:
-        return (f"Here is what I could match from your photo. I could not place {', '.join(missing)}; "
-                'tell me what it was, or pick it on the Nutrition page.')
-    return 'Here is what I see on your plate. Check the portions, then save.'
+        lines.append(f'I could not place {_listed(missing)}.')
+    lines.append('Anything else in it? Add it on the card, check the portions, then save.' if dish
+                 else 'Check the portions, then save.')
+    return ' '.join(lines)
+
+
+def _listed(names):
+    names = [str(name) for name in names]
+    if len(names) <= 1:
+        return ''.join(names)
+    return f'{", ".join(names[:-1])} and {names[-1]}'
 
 
 # --- what it costs -------------------------------------------------------------

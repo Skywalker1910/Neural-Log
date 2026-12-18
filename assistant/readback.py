@@ -65,7 +65,8 @@ def _meal(conn, user_id, action, effect):
     for item, row in zip(items, rows):
         name = item.get('name') or row['name']
         _check(mismatches, f'{name} grams', item.get('grams'), row['grams'])
-        _check(mismatches, f'{name} food', item.get('food_id'), row['food_id'])
+        if item.get('food_id') is not None:
+            _check(mismatches, f'{name} food', item.get('food_id'), row['food_id'])
     for row in rows:
         _check(mismatches, 'meal', action.get('meal'), row['meal'])
         _check(mismatches, 'date', action.get('date'), row['date'])
@@ -208,7 +209,18 @@ def _created_rows_exist(conn, effect):
     return None, mismatches
 
 
+def _photo_meal(conn, user_id, action, effect):
+    """A meal from a photo: one dish line, or its items (new foods have no id yet)."""
+    items = action.get('items') or []
+    if action.get('as_dish') and action.get('name'):
+        shaped = [{'name': action['name'], 'grams': round(sum(float(i.get('grams') or 0) for i in items), 1)}]
+    else:
+        shaped = [{'name': i.get('name'), 'grams': i.get('grams'), 'food_id': i.get('food_id')} for i in items]
+    return _meal(conn, user_id, {**action, 'items': shaped}, effect)
+
+
 _READERS = {
+    'photo_meal': _photo_meal,
     'meal': _meal, 'sleep': _sleep, 'lifestyle': _lifestyle, 'study': _study, 'workout': _workout,
     'edit_food_entry': _edit_food_entry, 'edit_study_session': _edit_study_session,
     'delete': _delete, 'goal_progress': _goal_progress, 'tasks_done': _tasks_done,

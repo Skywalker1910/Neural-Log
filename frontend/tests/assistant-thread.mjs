@@ -44,6 +44,8 @@ const older = [
 const threadCalls = []
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 let photoForm = ''
+let applied = null
+let kept = false
 
 const context = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
 await context.route('**/api/**', async route => {
@@ -67,10 +69,23 @@ await context.route('**/api/**', async route => {
     photoForm = request.postDataBuffer()?.toString('latin1') ?? ''
     await new Promise(done => setTimeout(done, 900))
     body = {
-      proposal: { id: 12, actions: [{ type: 'meal', summary: 'Lunch: Rice 180 g', meal: 'lunch', date: '2026-12-18', items: [{ food_id: 3, name: 'Rice', grams: 180 }] }] },
-      items: [], unmatched: [], meal: 'lunch', date: '2026-12-18',
+      proposal: { id: 12, actions: [{
+        type: 'photo_meal', summary: 'Lunch: Shrimp rice bowl', meal: 'lunch', date: '2026-12-18', as_dish: true, name: 'Shrimp rice bowl',
+        items: [{ food_id: 3, name: 'Rice', grams: 180, origin: 'library' }, { food_id: 8, name: 'Shrimp, cooked', grams: 90, origin: 'library' }],
+      }] },
+      items: [], unmatched: [], dish_name: 'Shrimp rice bowl', meal: 'lunch', date: '2026-12-18',
       reply: 'Here is what I see on your plate. Check the portions, then save.',
     }
+  } else if (path === '/api/assistant/proposals/12/apply') {
+    applied = request.postDataJSON().actions
+    body = { success: true, failed: null, warnings: [], actions: [{
+      id: 40, type: 'photo_meal', summary: 'Lunch: Shrimp rice bowl', date: '2026-12-18', status: 'applied', undoable: true,
+      target: { path: '/nutrition?date=2026-12-18', label: 'Nutrition' }, entities: [],
+      offer: { kind: 'recipe_book', recipe_id: 61, name: 'Shrimp rice bowl' },
+    }] }
+  } else if (path === '/api/dishes/61/keep') {
+    kept = true
+    body = { success: true, recipe: { id: 61, name: 'Shrimp rice bowl' } }
   } else if (path === '/api/pulse/notes') body = { notes: [], unread: 0 }
   if (body === undefined) await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'No fixture.' }) })
   else await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
@@ -135,8 +150,18 @@ try {
   assert.match(photoForm, /name="from_chat"\r\n\r\n1/, 'a photo from Pulse joins the conversation')
   await page.screenshot({ path: `${artifacts}/thread-photo.png` })
 
+  // The plate is one dish: logged as one line, then the recipe book is offered.
+  const card = panel.getByRole('group', { name: 'Meal from your photo' })
+  await card.getByRole('button', { name: 'Log Shrimp rice bowl' }).click()
+  await panel.getByText('Add Shrimp rice bowl to your recipe book', { exact: false }).waitFor()
+  assert.equal(applied[0].as_dish, true)
+  assert.equal(applied[0].items.length, 2)
+  await panel.getByRole('button', { name: 'Add to recipe book' }).click()
+  await panel.getByText('Shrimp rice bowl is in your recipe book.').waitFor()
+  assert.ok(kept)
+
   assert.deepEqual(errors, [])
-  console.log('Pulse thread: photo turns in order, live chat timed under a day chip, earlier pages on scroll with day and conversation dividers, stays at the bottom on open, no duplicates, New chat keeps history.')
+  console.log('Pulse thread: photo turns in order, a plate logged as one dish and offered to the recipe book, live chat timed under a day chip, earlier pages on scroll with day and conversation dividers, stays at the bottom on open, no duplicates, New chat keeps history.')
 } finally {
   await browser.close()
 }

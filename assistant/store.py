@@ -380,6 +380,9 @@ def apply(conn, user_id, proposal_id, submitted_actions=None, recompute=None,
         # What landed, read back from the rows - see assistant/readback.py.
         check = readback.read_back(conn, user_id, action, ctx.effect, today=ctx.today)
         described['stored_summary'] = check['stored_summary']
+        # Something to offer once it is saved, e.g. keeping a dish in the recipe book.
+        if isinstance(ctx.effect, dict) and ctx.effect.get('offer'):
+            described['offer'] = ctx.effect['offer']
         described['warning'] = check['warning']
         if check['warning']:
             warnings.append(check['warning'])

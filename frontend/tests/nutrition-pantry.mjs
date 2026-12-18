@@ -75,15 +75,27 @@ function foodsBody() {
 }
 
 const photo = {
-  proposal: { id: 77, actions: [{ type: 'meal', date: '2026-12-17', meal: 'lunch', source: 'meal_photo', summary: 'From your photo: Lunch on 2026-12-17: Basmati Rice, cooked 180 g', items: [{ food_id: 5, name: 'Basmati Rice, cooked', grams: 180 }] }] },
+  proposal: { id: 77, actions: [{
+    type: 'photo_meal', date: '2026-12-17', meal: 'lunch', source: 'meal_photo', as_dish: true, name: 'Shrimp rice bowl',
+    summary: 'Lunch: Shrimp rice bowl (2 ingredients, about 330 kcal)',
+    items: [
+      { food_id: 5, name: 'Basmati Rice, cooked', grams: 180, origin: 'inventory', new_food: null },
+      { food_id: null, name: 'Yuzu dressing', grams: 25, origin: 'new', new_food: { name: 'Yuzu dressing', kcal_per_100g: 410 } },
+    ],
+  }] },
   items: [
     { name: 'Basmati rice, cooked', estimated_grams: 180, confidence: 'high', food: { id: 5, name: 'Basmati Rice, cooked', origin: 'inventory' }, suggestions: [] },
+    { name: 'Yuzu dressing', estimated_grams: 25, confidence: 'low', food: null, suggestions: [], new: true },
     { name: 'Mystery chutney', estimated_grams: 30, confidence: 'low', food: null, suggestions: [{ food_id: 7, name: 'Mango chutney', origin: 'library' }] },
   ],
   unmatched: [{ name: 'Mystery chutney', estimated_grams: 30, confidence: 'low', food: null, suggestions: [{ food_id: 7, name: 'Mango chutney', origin: 'library' }] }],
-  meal: 'lunch', date: '2026-12-17',
+  dish_name: 'Shrimp rice bowl', meal: 'lunch', date: '2026-12-17',
 }
-const appliedAction = { id: 31, type: 'meal', summary: 'From your photo: Lunch', date: '2026-12-17', status: 'applied', undoable: true, target: { path: '/nutrition?date=2026-12-17', label: 'Nutrition' }, entities: [] }
+const appliedAction = {
+  id: 31, type: 'photo_meal', summary: 'Lunch: Shrimp rice bowl', date: '2026-12-17', status: 'applied', undoable: true,
+  target: { path: '/nutrition?date=2026-12-17', label: 'Nutrition' }, entities: [],
+  offer: { kind: 'recipe_book', recipe_id: 44, name: 'Shrimp rice bowl' },
+}
 
 const context = await browser.newContext({ viewport: { width: 402, height: 874 }, reducedMotion: 'reduce', hasTouch: true, isMobile: true })
 await context.route('**/api/**', async route => {
@@ -120,6 +132,9 @@ await context.route('**/api/**', async route => {
     calls.push(['delete-dish', Number(path.split('/').at(-1))])
     dishes = []
     body = { success: true }
+  } else if (path === '/api/dishes/44/keep') {
+    calls.push(['keep', 44])
+    body = { success: true, recipe: { id: 44, name: 'Shrimp rice bowl' } }
   } else if (path === '/api/assistant/meal-photo') {
     calls.push(['photo'])
     body = photo
@@ -213,33 +228,44 @@ try {
   await noSideScroll('picker')
   await page.keyboard.press('Escape')
 
-  // 6. Photo of my plate: editable portions, pick the unmatched, save, undo.
+  // 6. Photo of my plate: one dish with a new item, pick the unplaced one, save, keep in the book, undo.
   await page.getByRole('button', { name: 'Photo of my plate' }).click()
   const dialog = page.getByRole('dialog', { name: 'Photo of my plate' })
   await dialog.getByRole('group', { name: 'Which meal' }).getByRole('button', { name: 'lunch', exact: true }).click()
   await dialog.locator('input[type="file"]').first().setInputFiles({ name: 'plate.png', mimeType: 'image/png', buffer: PNG })
-  await dialog.getByText('Ready to save').waitFor()
+  const card = dialog.getByRole('group', { name: 'Meal from your photo' })
+  await card.waitFor()
   assert.deepEqual(calls.at(-1), ['photo'])
-  const grams = dialog.getByRole('textbox', { name: 'Basmati Rice, cooked' })
+  assert.equal(await card.getByRole('button', { name: 'One dish' }).getAttribute('aria-pressed'), 'true')
+  assert.equal(await card.getByRole('textbox').first().inputValue(), 'Shrimp rice bowl')
+  await card.getByText('New · estimated').waitFor()
+  const grams = card.getByRole('spinbutton', { name: 'Basmati Rice, cooked grams' })
   assert.equal(await grams.inputValue(), '180', 'portions open ready to edit')
   await grams.fill('210')
-  await dialog.getByRole('region', { name: 'Not matched' }).getByRole('button', { name: /Mango chutney/ }).click()
-  await dialog.getByRole('textbox', { name: 'Mango chutney' }).waitFor()
+  await card.getByRole('region', { name: 'Not matched' }).getByRole('button', { name: /Mango chutney/ }).click()
+  await card.getByRole('spinbutton', { name: 'Mango chutney grams' }).waitFor()
   assert.equal(await grams.inputValue(), '210', 'an edit survives adding an item')
+  assert.equal(await card.getByRole('region', { name: 'Not matched' }).count(), 0)
   await page.screenshot({ path: `${artifacts}/meal-photo-402.png`, fullPage: true })
   await noSideScroll('meal photo')
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await card.getByRole('button', { name: 'Log Shrimp rice bowl' }).click()
   await dialog.getByText('Logged').waitFor()
   const [, sentActions] = calls.findLast(call => call[0] === 'apply')
-  assert.deepEqual(sentActions[0].items.map(item => [item.food_id, item.grams]), [[5, 210], [7, 30]])
+  assert.equal(sentActions[0].as_dish, true)
+  assert.equal(sentActions[0].name, 'Shrimp rice bowl')
+  assert.deepEqual(sentActions[0].items.map(item => [item.food_id, item.grams]), [[5, 210], [null, 25], [7, 30]])
   assert.equal(sentActions[0].meal, 'lunch')
+  await dialog.getByText('Add Shrimp rice bowl to your recipe book').waitFor()
+  await dialog.getByRole('button', { name: 'Add to recipe book' }).click()
+  await dialog.getByText('Shrimp rice bowl is in your recipe book.').waitFor()
+  assert.deepEqual(calls.at(-1), ['keep', 44])
   await dialog.getByRole('button', { name: 'Undo' }).click()
   await dialog.locator('.line-through').waitFor()
   assert.deepEqual(calls.at(-1), ['undo'])
   await dialog.getByRole('button', { name: 'Done' }).click()
 
   assert.deepEqual(errors, [])
-  console.log('PASS: Nutrition at 402 px - three areas, inventory by category with search, staples hidden and restored, add from the library, dishes with per-serving numbers, origin-labelled picker, and a meal photo edited, completed, saved and undone. No horizontal scroll, no browser exceptions.')
+  console.log('PASS: Nutrition at 402 px - three areas, inventory by category with search, staples hidden and restored, add from the library, dishes with per-serving numbers, origin-labelled picker, and a meal photo read as one dish, edited, completed, saved, kept in the recipe book and undone. No horizontal scroll, no browser exceptions.')
 } finally {
   await browser.close()
 }

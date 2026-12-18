@@ -10,7 +10,7 @@ import { m } from 'motion/react'
 import { api } from '../../api/client'
 import { openAssistant, type OpenAssistantRequest } from '../../lib/assistantBus'
 import {
-  readMealPhoto, streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type ProposedAction,
+  readMealPhoto, streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type PlateItem, type ProposedAction,
   type WorkoutSubmission,
   visibleText,
 } from '../../api/assistant'
@@ -21,7 +21,9 @@ import { prepareImage } from '../../lib/imageCapture'
 import { usePrefersReducedMotion } from '../../lib/usePrefersReducedMotion'
 import { accentText, type Accent } from '../../navigation'
 import './assistant.css'
+import { PhotoMealCard } from './PhotoMealCard'
 import { ProposalCard } from './ProposalCard'
+import { RecipeBookOffer } from './RecipeBookOffer'
 import { InputCard } from './InputCard'
 import { ReplyFeedback } from './ReplyFeedback'
 import { ChartCard } from './ChartCard'
@@ -223,7 +225,7 @@ export function AssistantPanel({
   const [draft, setDraft] = useState<{ step: number; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [proposal, setProposal] = useState<{ id: number; actions: ProposedAction[] } | null>(null)
+  const [proposal, setProposal] = useState<{ id: number; actions: ProposedAction[]; unmatched?: PlateItem[] } | null>(null)
   const [inputCard, setInputCard] = useState<AssistantInputCard | null>(null)
   const [applied, setApplied] = useState<
     { actions: AppliedAction[]; failed: string | null; warnings: string[] } | null
@@ -278,7 +280,7 @@ export function AssistantPanel({
       const result = await readMealPhoto(prepared.blob, {
         date: subjectDate, fromChat: true, kind: request.kind === 'today' ? 'today' : 'general',
       })
-      setProposal(result.proposal)
+      setProposal({ ...result.proposal, unmatched: result.unmatched })
       setTurns((current) => [...current, { at: now(), role: 'assistant',
         text: result.reply ?? 'Here is what I see on your plate. Check the portions, then save.' }])
     } catch (failure) {
@@ -574,7 +576,8 @@ export function AssistantPanel({
       role="dialog"
       aria-label="Pulse"
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && !(event.target as HTMLElement).closest('[role="listbox"]')) onClose()
+        // Not from a list, or from a dialog opened on top (the photo card's food search).
+        if (event.key === 'Escape' && !(event.target as HTMLElement).closest('[role="listbox"], [aria-modal="true"]')) onClose()
       }}
       className={cn(
         'assistant-panel material-chrome fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-line',
@@ -685,7 +688,20 @@ export function AssistantPanel({
             </div>
           )}
 
-          {proposal && (
+          {proposal && proposal.actions[0]?.type === 'photo_meal' && (
+            <PhotoMealCard
+              key={proposal.id}
+              action={proposal.actions[0]}
+              unmatched={proposal.unmatched}
+              className="ml-9 max-w-[88%]"
+              saving={savingProposal}
+              error={error}
+              onSave={(actions) => void resolveProposal(true, actions)}
+              onDiscard={() => void resolveProposal(false)}
+            />
+          )}
+
+          {proposal && proposal.actions[0]?.type !== 'photo_meal' && (
             <ProposalCard
               /*
                 Remounted whenever the queued set changes, which resets the
@@ -762,6 +778,9 @@ export function AssistantPanel({
                 </p>
               ))}
               {applied.failed && <p className="mt-2 text-meta text-danger">Partly added: {applied.failed}</p>}
+              {applied.actions.map((action) => action.offer && action.status === 'applied' && (
+                <RecipeBookOffer key={`offer-${action.id}`} offer={action.offer} />
+              ))}
             </section>
           )}
 

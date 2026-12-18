@@ -65,6 +65,17 @@ export interface ProposedAction {
  * `target` is the page it can be seen on, with the changed rows named in a
  * `highlight` parameter so that page can point at them.
  */
+/** One line of a meal read from a photo (assistant/meal_photo.py). */
+export interface PhotoMealItem {
+  /** Null for a food the app does not know yet; saving creates it. */
+  food_id: number | null
+  name: string
+  grams: number
+  origin?: 'inventory' | 'dish' | 'library' | 'new' | 'added'
+  confidence?: 'high' | 'medium' | 'low'
+  new_food?: Record<string, unknown> | null
+}
+
 export interface AppliedAction {
   id: number
   type: string
@@ -78,6 +89,8 @@ export interface AppliedAction {
   stored_summary?: string | null
   /** Set when what was stored differs from what was asked for. Never hidden. */
   warning?: string | null
+  /** Something to ask once saved: keep a dish logged from a photo in the recipe book. */
+  offer?: { kind: 'recipe_book'; recipe_id: number; name: string } | null
 }
 
 /**
@@ -383,6 +396,8 @@ export interface PlateItem {
   food: { id: number; name: string; origin: 'inventory' | 'dish' | 'library' } | null
   /** For an unmatched item: a few foods to tap instead of searching. */
   suggestions: { food_id: number; name: string; origin: 'inventory' | 'dish' | 'library' }[]
+  /** Not known to the app: saving adds it to the inventory with estimated nutrition. */
+  new?: boolean
 }
 
 export interface MealPhotoResult {
@@ -390,6 +405,8 @@ export interface MealPhotoResult {
   proposal: { id: number; actions: ProposedAction[] }
   items: PlateItem[]
   unmatched: PlateItem[]
+  /** The dish the plate looks like, when it is one composed thing. */
+  dish_name?: string | null
   meal: string
   date: string
   /** What Pulse says about the photo; saved to the chat when sent from Pulse. */

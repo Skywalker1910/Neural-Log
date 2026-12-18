@@ -440,6 +440,30 @@ def _servings(value):
     return servings
 
 
+@nutrition_bp.route('/api/dishes/<int:recipe_id>/keep', methods=['POST'])
+@_auth
+def keep_dish(recipe_id):
+    """Put a dish logged from a photo into the recipe book and the food list.
+
+    A dish logged from a photo is saved out of sight (archived) so a one-off
+    lunch does not become a recipe nobody asked for; this is the "yes, keep it"
+    that Pulse offers after saving. Only the owner's own recipe is touched.
+    """
+    user_id = session.get('user_id')
+    conn = _get_db()
+    try:
+        row = conn.execute('SELECT id, name, food_id FROM recipes WHERE id = ? AND user_id = ?',
+                           (recipe_id, user_id)).fetchone()
+        if row is None:
+            return jsonify({'success': False, 'message': 'Dish not found.'}), 404
+        conn.execute('UPDATE recipes SET archived = 0 WHERE id = ?', (recipe_id,))
+        conn.execute('UPDATE foods SET archived = 0 WHERE id = ? AND user_id = ?', (row['food_id'], user_id))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'recipe': {'id': row['id'], 'name': row['name']}})
+
+
 @nutrition_bp.route('/api/recipes/<int:recipe_id>', methods=['GET', 'PUT', 'DELETE'])
 @nutrition_bp.route('/api/dishes/<int:recipe_id>', methods=['GET', 'PUT', 'DELETE'])
 @_auth

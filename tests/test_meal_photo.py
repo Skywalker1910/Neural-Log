@@ -26,10 +26,10 @@ JPEG = b'\xff\xd8\xff\xe0' + b'\x00' * 40 + b'PLATE-IMAGE-MARKER'
 class FakeVision:
     """Answers one record_plate call with the given items."""
 
-    def __init__(self, items, is_food=True):
+    def __init__(self, items, is_food=True, dish_name=None):
         self.responses = self
         self.calls = []
-        self.payload = {'is_food': is_food, 'items': items}
+        self.payload = {'is_food': is_food, 'dish_name': dish_name, 'items': items}
 
     def create(self, **kwargs):
         self.calls.append(kwargs)
@@ -53,8 +53,8 @@ PLATE = [
 def fake(monkeypatch):
     holder = {}
 
-    def install(items, is_food=True):
-        holder['client'] = FakeVision(items, is_food)
+    def install(items, is_food=True, dish_name=None):
+        holder['client'] = FakeVision(items, is_food, dish_name)
         monkeypatch.setattr(agent, 'build_client', lambda: holder['client'])
         return holder['client']
     return install
@@ -82,10 +82,11 @@ def test_items_are_matched_in_code_and_unmatched_ones_come_back_to_pick(client, 
     assert [item['name'] for item in body['unmatched']] == ['Mystery chutney']
 
     action = body['proposal']['actions'][0]
-    assert action['type'] == 'meal' and action['meal'] == 'lunch'
+    assert action['type'] == 'photo_meal' and action['meal'] == 'lunch' and action['as_dish'] is False
     assert [(i['name'], i['grams']) for i in action['items']] == [
         ('Basmati Rice, cooked', 180), ('Apple', 150)]
-    assert 'kcal' not in json.dumps(action), 'nutrition is never carried from the model'
+    assert all(item['new_food'] is None for item in action['items']), \
+        'a known food takes its nutrition from the catalogue, never the model'
 
 
 def test_a_saved_dish_wins_over_the_catalogue(client, fake):
@@ -220,7 +221,7 @@ def test_a_photo_sent_from_pulse_joins_the_conversation_without_the_image(app_mo
     register(client)
     fake(PLATE)
     body = _post(client, from_chat='1').get_json()
-    assert body['reply'].startswith('Here is what I could match') and 'Mystery chutney' in body['reply']
+    assert body['reply'].startswith('I can see') and 'could not place Mystery chutney' in body['reply']
 
     thread = client.get('/api/assistant/conversation').get_json()['messages']
     assert [(m['role'], m['text']) for m in thread] == [('user', 'Photo of my plate'),
@@ -236,3 +237,105 @@ def test_a_photo_from_the_nutrition_page_leaves_the_chat_alone(client, fake):
     fake(PLATE)
     assert _post(client).get_json()['reply']
     assert client.get('/api/assistant/conversation').get_json()['messages'] == []
+
+
+# --- dishes, and foods the app has never heard of -------------------------------------
+
+BOWL = [
+    {'name': 'White rice, cooked', 'estimated_grams': 180, 'confidence': 'high', 'category': 'grain',
+     'per_100g': {'kcal': 130, 'protein_g': 2.7, 'carbs_g': 28, 'fat_g': 0.3}},
+    {'name': 'Shrimp', 'estimated_grams': 90, 'confidence': 'high', 'category': 'protein',
+     'per_100g': {'kcal': 99, 'protein_g': 24, 'carbs_g': 0.2, 'fat_g': 0.3}},
+    {'name': 'Edamame', 'estimated_grams': 50, 'confidence': 'medium', 'category': 'legume',
+     'per_100g': {'kcal': 121, 'protein_g': 12, 'carbs_g': 9, 'fat_g': 5}},
+    {'name': 'Cilantro', 'estimated_grams': 3, 'confidence': 'medium', 'category': 'vegetable',
+     'per_100g': {'kcal': 23, 'protein_g': 2, 'carbs_g': 4, 'fat_g': 0.5}},
+    {'name': 'Yuzu sesame dressing', 'estimated_grams': 25, 'confidence': 'low', 'category': 'condiment',
+     'per_100g': {'kcal': 410, 'protein_g': 1, 'carbs_g': 12, 'fat_g': 40}},
+]
+
+
+def test_a_bowl_keeps_every_component_and_unknown_ones_become_new_foods(client, fake):
+    register(client)
+    fake(BOWL, dish_name='Shrimp rice bowl')
+    body = _post(client, meal='lunch').get_json()
+    action = body['proposal']['actions'][0]
+
+    assert body['dish_name'] == 'Shrimp rice bowl' and action['as_dish'] is True
+    names = [item['name'] for item in action['items']]
+    # Aliases reach the catalogue's spelling; nothing on the plate is dropped.
+    assert 'Shrimp, cooked' in names and 'Edamame' in names and 'Coriander Leaves' in names
+    assert body['unmatched'] == []
+    assert [item['origin'] for item in action['items']].count('new') == 1, 'only the dressing is new'
+    dressing = next(item for item in action['items'] if item['origin'] == 'new')
+    assert dressing['name'] == 'Yuzu sesame dressing' and dressing['new_food']['kcal_per_100g'] == 410
+    assert 'Shrimp rice bowl' in action['summary']
+    assert 'That looks like Shrimp rice bowl' in body['reply'] and 'new to you' in body['reply']
+
+
+def test_a_dish_logs_as_one_line_hidden_until_kept_and_undoes_cleanly(client, fake):
+    register(client)
+    fake(BOWL, dish_name='Shrimp rice bowl')
+    body = _post(client, meal='lunch').get_json()
+    proposal = body['proposal']
+
+    applied = client.post(f'/api/assistant/proposals/{proposal["id"]}/apply', json={})
+    result = applied.get_json()
+    assert applied.status_code == 200 and result['success'] is True, result
+    logged = client.get(f'/api/nutrition/{body["date"]}').get_json()['by_meal']['lunch']
+    assert len(logged) == 1 and logged[0]['grams'] == 348
+    assert logged[0]['name'] == 'Shrimp rice bowl'
+
+    offer = result['actions'][0]['offer']
+    assert offer['kind'] == 'recipe_book' and offer['name'] == 'Shrimp rice bowl'
+    # Not in the book or the food list until they say keep it.
+    assert all(d['name'] != 'Shrimp rice bowl' for d in client.get('/api/dishes').get_json()['dishes'])
+    # The new dressing is in their inventory now.
+    inventory = client.get('/api/inventory').get_json()
+    assert any(i['food']['name'] == 'Yuzu sesame dressing' for i in inventory['items'])
+
+    kept = client.post(f'/api/dishes/{offer["recipe_id"]}/keep')
+    assert kept.status_code == 200
+    assert any(d['name'] == 'Shrimp rice bowl' for d in client.get('/api/dishes').get_json()['dishes'])
+
+    action_id = result['actions'][0]['id']
+    assert client.post(f'/api/assistant/actions/{action_id}/undo').status_code == 200
+    assert client.get(f'/api/nutrition/{body["date"]}').get_json()['entries'] == []
+    inventory = client.get('/api/inventory').get_json()
+    assert not any(i['food']['name'] == 'Yuzu sesame dressing' for i in inventory['items'])
+
+
+def test_the_dish_can_be_logged_as_separate_items_with_an_added_ingredient(client, fake):
+    register(client)
+    fake(BOWL, dish_name='Shrimp rice bowl')
+    body = _post(client, meal='dinner').get_json()
+    edited = dict(body['proposal']['actions'][0])
+    mayo = client.get('/api/foods?q=Spicy Mayo').get_json()['foods'][0]
+    edited['as_dish'] = False
+    edited['items'] = edited['items'] + [{'food_id': mayo['id'], 'name': mayo['name'], 'grams': 20}]
+    applied = client.post(f'/api/assistant/proposals/{body["proposal"]["id"]}/apply', json={'actions': [edited]})
+    assert applied.status_code == 200 and applied.get_json()['success'] is True
+    assert 'offer' not in applied.get_json()['actions'][0]
+    assert len(client.get(f'/api/nutrition/{body["date"]}').get_json()['by_meal']['dinner']) == 6
+
+
+def test_an_edited_photo_meal_cannot_borrow_someone_elses_food_or_bad_numbers(app_module, client, fake):
+    register(client)
+    fake(BOWL, dish_name='Shrimp rice bowl')
+    body = _post(client, meal='lunch').get_json()
+    action = dict(body['proposal']['actions'][0])
+    conn = app_module.get_db_connection()
+    other = conn.execute("INSERT INTO users (username, password_hash) VALUES ('someone_else', 'x')").lastrowid
+    theirs = conn.execute("INSERT INTO foods (user_id, slug, source, name, category, kcal_per_100g) "
+                          "VALUES (?, 'secret', 'custom', 'Secret', 'prepared', 100)", (other,)).lastrowid
+    conn.commit()
+    conn.close()
+    action['items'] = [{'food_id': theirs, 'name': 'Secret', 'grams': 100}]
+    response = client.post(f'/api/assistant/proposals/{body["proposal"]["id"]}/apply', json={'actions': [action]})
+    assert response.get_json()['failed']
+    assert client.get(f'/api/nutrition/{body["date"]}').get_json()['entries'] == []
+
+
+def test_keeping_a_dish_is_scoped_to_its_owner(client):
+    register(client)
+    assert client.post('/api/dishes/999999/keep').status_code == 404

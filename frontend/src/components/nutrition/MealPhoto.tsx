@@ -1,19 +1,18 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Camera, Check, ImagePlus, Loader2, Search, Undo2, UtensilsCrossed } from 'lucide-react'
+import { Camera, Check, ImagePlus, Loader2, Undo2, UtensilsCrossed } from 'lucide-react'
 
 import { api } from '../../api/client'
 import {
-  readMealPhoto, type AppliedAction, type MealPhotoResult, type PlateItem, type ProposedAction,
+  readMealPhoto, type AppliedAction, type MealPhotoResult, type ProposedAction,
 } from '../../api/assistant'
-import type { Food, Meal } from '../../api/types'
-import { ProposalCard } from '../assistant/ProposalCard'
-import { Badge } from '../ui/Badge'
+import type { Meal } from '../../api/types'
+import { PhotoMealCard } from '../assistant/PhotoMealCard'
+import { RecipeBookOffer } from '../assistant/RecipeBookOffer'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { cn } from '../../lib/cn'
 import { prepareImage } from '../../lib/imageCapture'
-import { FoodPicker } from './FoodPicker'
 
 const MEALS: Meal[] = ['breakfast', 'lunch', 'dinner', 'snack']
 
@@ -43,11 +42,9 @@ export function MealPhoto({ open, onClose, date, meal: initialMeal }: MealPhotoP
   const [meal, setMeal] = useState<Meal>(initialMeal)
   const [preview, setPreview] = useState<string | null>(null)
   const [result, setResult] = useState<MealPhotoResult | null>(null)
-  const [actions, setActions] = useState<ProposedAction[]>([])
-  const [version, setVersion] = useState(0)
-  const [unmatched, setUnmatched] = useState<PlateItem[]>([])
-  const [picking, setPicking] = useState<PlateItem | null>(null)
   const [saving, setSaving] = useState(false)
+  // While the card's food search is open, Escape belongs to the search.
+  const [picking, setPicking] = useState(false)
   const [applied, setApplied] = useState<AppliedAction[]>([])
   const [error, setError] = useState<string | null>(null)
 
@@ -55,8 +52,6 @@ export function MealPhoto({ open, onClose, date, meal: initialMeal }: MealPhotoP
     if (preview) URL.revokeObjectURL(preview)
     setPreview(null)
     setResult(null)
-    setActions([])
-    setUnmatched([])
     setApplied([])
     setError(null)
     setStage('capture')
@@ -81,24 +76,11 @@ export function MealPhoto({ open, onClose, date, meal: initialMeal }: MealPhotoP
       setPreview(prepared.previewUrl)
       const read = await readMealPhoto(prepared.blob, { meal, date })
       setResult(read)
-      setActions(read.proposal.actions)
-      setUnmatched(read.unmatched)
-      setVersion((value) => value + 1)
       setStage('review')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'That photo did not work.')
       setStage('capture')
     }
-  }
-
-  function addFood(item: PlateItem, food: { food_id: number; name: string }) {
-    setActions((current) => current.map((action, index) => (index === 0
-      ? { ...action, items: [...(action.items ?? []), { food_id: food.food_id, name: food.name, grams: item.estimated_grams }] }
-      : action)))
-    setUnmatched((current) => current.filter((entry) => entry !== item))
-    // Re-seed the card from the updated list; its own edits are already in it.
-    setVersion((value) => value + 1)
-    setPicking(null)
   }
 
   async function save(draft: ProposedAction[]) {
@@ -136,8 +118,8 @@ export function MealPhoto({ open, onClose, date, meal: initialMeal }: MealPhotoP
   return (
     <>
       <Modal
-        open={open && !picking}
-        onClose={close}
+        open={open}
+        onClose={picking ? () => {} : close}
         title="Photo of my plate"
         description="Take a photo of what you are eating. Portions are estimates for you to check; nothing is logged until you save."
       >
@@ -197,52 +179,23 @@ export function MealPhoto({ open, onClose, date, meal: initialMeal }: MealPhotoP
                 {result.items.map((item, index) => (
                   <li key={index} className="truncate">
                     {item.name} · about {item.estimated_grams} g
-                    {item.food ? ` → ${item.food.name}` : ' → not matched'}
+                    {item.food ? ` → ${item.food.name}` : item.new ? ' → new to you' : ' → not matched'}
                     {item.confidence === 'low' && ' (unsure)'}
                   </li>
                 ))}
               </ul>
             </div>
 
-            <ProposalCard
-              key={`${result.proposal.id}:${version}`}
-              actions={actions}
+            <PhotoMealCard
+              key={result.proposal.id}
+              action={result.proposal.actions[0]}
+              unmatched={result.unmatched}
               saving={saving}
               error={error}
-              startEditing
-              onChange={setActions}
               onSave={(draft) => void save(draft)}
               onDiscard={close}
+              onPickingChange={setPicking}
             />
-
-            {unmatched.length > 0 && (
-              <section aria-label="Not matched" className="flex flex-col gap-2">
-                <p className="text-label text-ink">Pick what these were</p>
-                {unmatched.map((item, index) => (
-                  <div key={`${item.name}-${index}`} className="flex min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-base p-3">
-                    <p className="text-label text-ink">
-                      {item.name} <span className="text-meta text-ink-subtle">· about {item.estimated_grams} g</span>
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {item.suggestions.map((suggestion) => (
-                        <button
-                          key={suggestion.food_id}
-                          type="button"
-                          onClick={() => addFood(item, suggestion)}
-                          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line px-3 py-1 text-meta text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
-                        >
-                          <span className="truncate">{suggestion.name}</span>
-                          {suggestion.origin !== 'library' && <Badge tone="success" className="shrink-0 capitalize">{suggestion.origin}</Badge>}
-                        </button>
-                      ))}
-                      <Button size="sm" variant="ghost" icon={Search} onClick={() => setPicking(item)}>
-                        Search
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </section>
-            )}
           </div>
         )}
 
@@ -261,6 +214,9 @@ export function MealPhoto({ open, onClose, date, meal: initialMeal }: MealPhotoP
                 </li>
               ))}
             </ul>
+            {applied.map((action) => action.offer && action.status === 'applied' && (
+              <RecipeBookOffer key={`offer-${action.id}`} offer={action.offer} />
+            ))}
             {error && <p className="text-label text-danger">{error}</p>}
             <div className="flex justify-end">
               <Button variant="primary" onClick={() => { reset(); onClose() }}>Done</Button>
@@ -273,14 +229,6 @@ export function MealPhoto({ open, onClose, date, meal: initialMeal }: MealPhotoP
         )}
       </Modal>
 
-      {picking && (
-        <FoodPicker
-          open
-          title={`What was "${picking.name}"?`}
-          onClose={() => setPicking(null)}
-          onSelect={(food: Food) => addFood(picking, { food_id: food.id, name: food.name })}
-        />
-      )}
     </>
   )
 }
