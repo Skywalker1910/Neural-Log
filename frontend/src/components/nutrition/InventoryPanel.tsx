@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router'
 import {
   ChevronDown, Ellipsis, Eye, EyeOff, Package, PenLine, Pencil, Plus, ScanLine, Search, Trash2,
@@ -132,68 +132,74 @@ function ItemRow({ item, onLog, onEdit, locked }: {
   )
 }
 
-/** One category: a short card that opens to its items. */
-function CategoryCard({ category, items, open, onToggle, children }: {
+/** How many category cards sit in a row - the same breakpoints the grid uses. */
+const WIDE = '(min-width: 1024px)'
+const NARROW = '(min-width: 380px)'
+
+function subscribe(onChange: () => void) {
+  const queries = [window.matchMedia(WIDE), window.matchMedia(NARROW)]
+  queries.forEach((query) => query.addEventListener('change', onChange))
+  return () => queries.forEach((query) => query.removeEventListener('change', onChange))
+}
+
+function useColumns() {
+  return useSyncExternalStore(
+    subscribe,
+    () => (window.matchMedia(WIDE).matches ? 3 : window.matchMedia(NARROW).matches ? 2 : 1),
+    () => 2,
+  )
+}
+
+const panelId = (category: FoodCategory) => `inventory-${category}`
+
+/** One category's tile. It never moves: opening it shows the items below its row. */
+function CategoryTile({ category, items, open, onToggle }: {
   category: FoodCategory
   items: InventoryItem[]
   open: boolean
   onToggle: () => void
-  children: React.ReactNode
 }) {
-  const listId = useId()
   const Icon = CATEGORY_ICONS[category] ?? Package
-  const label = CATEGORY_LABELS[category]
   const shown = items.filter((item) => !item.hidden)
   const preview = shown.slice(0, 3).map((item) => item.food.name).join(', ')
   const rest = shown.length - 3
   return (
-    <section
-      aria-label={label}
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={panelId(category)}
+      onClick={onToggle}
       className={cn(
-        'min-w-0 rounded-lg border bg-surface-base transition-colors',
-        open ? 'col-span-full border-line-strong' : 'border-line hover:border-line-strong',
+        'flex min-h-11 w-full min-w-0 flex-col gap-2 rounded-lg border bg-surface-base p-3 text-left transition-colors',
+        open ? 'border-lifestyle/60' : 'border-line hover:border-line-strong',
       )}
     >
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={listId}
-        onClick={onToggle}
-        className={cn('flex min-h-11 w-full min-w-0 gap-3 p-3 text-left', open ? 'items-center' : 'flex-col gap-2')}
-      >
-        {/* Closed, it is a small tile: icon and count, the full name, a preview.
-            Open, it becomes a header row above the list. */}
-        <span className={cn('flex min-w-0 items-center gap-3', !open && 'w-full justify-between')}>
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-lifestyle/12 text-lifestyle">
-            <Icon size={18} aria-hidden />
-          </span>
-          {!open && (
-            <span className="flex items-center gap-1 text-meta text-ink-subtle">
-              <span className="tabular">{items.length}</span>
-              <ChevronDown size={16} aria-hidden />
-            </span>
-          )}
+      <span className="flex w-full items-center justify-between gap-3">
+        <Icon size={20} className="shrink-0 text-lifestyle" aria-hidden />
+        <span className="flex items-center gap-1 text-meta text-ink-subtle">
+          <span className="tabular">{items.length}</span>
+          <ChevronDown size={16} aria-hidden className={cn('transition-transform', open && 'rotate-180')} />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-label font-semibold leading-snug text-ink">{label}</span>
-          {!open && (
-            <span className="mt-0.5 line-clamp-2 text-caption text-ink-subtle">
-              {preview}{rest > 0 ? ` +${rest} more` : ''}
-            </span>
-          )}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-label font-semibold leading-snug text-ink">{CATEGORY_LABELS[category]}</span>
+        <span className="mt-0.5 line-clamp-2 text-caption text-ink-subtle">
+          {preview}{rest > 0 ? ` +${rest} more` : ''}
         </span>
-        {open && (
-          <span className="flex shrink-0 items-center gap-1 text-meta text-ink-subtle">
-            <span className="tabular">{items.length}</span>
-            <ChevronDown size={16} aria-hidden className="rotate-180" />
-          </span>
-        )}
-      </button>
-      {open && (
-        <ul id={listId} className="grid gap-x-3 gap-y-0.5 border-t border-line px-1 py-2 lg:grid-cols-2">
-          {children}
-        </ul>
-      )}
+      </span>
+    </button>
+  )
+}
+
+/** The items of an open category, full width under the row its tile is in. */
+function CategoryItems({ category, children }: { category: FoodCategory; children: React.ReactNode }) {
+  const label = CATEGORY_LABELS[category]
+  return (
+    <section id={panelId(category)} aria-label={label} className="min-w-0 rounded-lg border border-line-strong bg-surface-base">
+      <h3 className="flex items-center gap-2 border-b border-line px-3 py-2 text-label font-semibold text-ink">
+        {label}
+      </h3>
+      <ul className="grid gap-x-3 gap-y-0.5 px-1 py-2 lg:grid-cols-2">{children}</ul>
     </section>
   )
 }
@@ -240,6 +246,14 @@ export function InventoryPanel({ onLog, onScan, onAddManually, locked }: Invento
   const searching = search.trim() !== ''
   // Searching opens every category with a match: the results are the point.
   const isOpen = (name: FoodCategory) => toggled[name] ?? (searching || highlighted.has(name))
+  const columns = useColumns()
+  // Tiles in fixed rows; an open tile's items go under its own row, so opening
+  // one never moves another.
+  const rows = useMemo(() => {
+    const chunks: (typeof groups)[] = []
+    for (let start = 0; start < groups.length; start += columns) chunks.push(groups.slice(start, start + columns))
+    return chunks
+  }, [groups, columns])
 
   return (
     <Card
@@ -277,19 +291,28 @@ export function InventoryPanel({ onLog, onScan, onAddManually, locked }: Invento
           }
         >
           {() => (
-            <div className="grid grid-flow-row-dense grid-cols-1 gap-2 min-[380px]:grid-cols-2 lg:grid-cols-3">
-              {groups.map(([name, items]) => (
-                <CategoryCard
-                  key={name}
-                  category={name}
-                  items={items}
-                  open={isOpen(name)}
-                  onToggle={() => setToggled((current) => ({ ...current, [name]: !isOpen(name) }))}
-                >
-                  {items.map((item) => (
-                    <ItemRow key={item.id} item={item} onLog={onLog} onEdit={setEditing} locked={locked} />
+            <div className="flex flex-col gap-2">
+              {rows.map((row) => (
+                <Fragment key={row.map(([name]) => name).join()}>
+                  <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 lg:grid-cols-3">
+                    {row.map(([name, items]) => (
+                      <CategoryTile
+                        key={name}
+                        category={name}
+                        items={items}
+                        open={isOpen(name)}
+                        onToggle={() => setToggled((current) => ({ ...current, [name]: !isOpen(name) }))}
+                      />
+                    ))}
+                  </div>
+                  {row.filter(([name]) => isOpen(name)).map(([name, items]) => (
+                    <CategoryItems key={`items-${name}`} category={name}>
+                      {items.map((item) => (
+                        <ItemRow key={item.id} item={item} onLog={onLog} onEdit={setEditing} locked={locked} />
+                      ))}
+                    </CategoryItems>
                   ))}
-                </CategoryCard>
+                </Fragment>
               ))}
             </div>
           )}
