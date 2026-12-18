@@ -178,8 +178,10 @@ def data_fingerprint(conn):
         "ORDER BY name")]
     for table in tables:
         digest.update(table.encode())
-        for row in conn.execute(f'SELECT * FROM "{table}" ORDER BY rowid'):
-            digest.update(repr(tuple(row)).encode())
+        # Sorted here rather than ORDER BY rowid: full-text search shadow
+        # tables (journal_fts_*) are WITHOUT ROWID.
+        for line in sorted(repr(tuple(row)) for row in conn.execute(f'SELECT * FROM "{table}"')):
+            digest.update(line.encode())
     return digest.hexdigest()
 
 

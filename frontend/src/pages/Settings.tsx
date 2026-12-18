@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   Dumbbell, EyeOff, KeyRound, Settings as SettingsIcon, SlidersHorizontal,
 } from 'lucide-react'
+import { Link } from 'react-router'
 
 import { ApiError, api } from '../api/client'
 import {
@@ -360,6 +361,7 @@ export function Settings() {
                   Export everything to Excel
                 </a>
               </li>
+              <li><Link to="/settings/memory" className="text-brand underline underline-offset-2">What Pulse remembers</Link></li>
               {onboarding.data && !onboarding.data.completed && (
                 <li>
                   <a href="/welcome" className="text-brand underline underline-offset-2">

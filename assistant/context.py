@@ -57,7 +57,15 @@ def context_blocks(conn, user_id, today, feature='general'):
     blocks sit before the conversation history, so changing them mid-day
     re-bills the history that follows.
     """
-    return [date_block(today)]
+    blocks = [date_block(today)]
+    # Confirmed memories (workstream A). Per person, so they ride here and
+    # never in `instructions`; never raises, so a locked table costs a worse
+    # turn rather than no turn.
+    from . import memory
+    remembered = memory.context_message(conn, user_id)
+    if remembered:
+        blocks.append(remembered['content'])
+    return blocks
 
 
 def first_message(conn, user_id, today, feature='general'):

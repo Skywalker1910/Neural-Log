@@ -218,11 +218,11 @@ def test_context_blocks_is_the_hook_for_per_person_text(app_module, client, monk
     register(client)
     conn = app_module.get_db_connection()
     monkeypatch.setattr(context, 'context_blocks',
-                        lambda conn, user_id, today, feature='general': ['DATE', 'MEMORY: vegetarian'])
+                        lambda conn, user_id, today, feature='general': ['DATE', 'MEMORY: allergic to kiwi'])
     fake = FakeClient(turn(text='ok'))
     drain(agent.run_turn(conn, 1, [], 'hi', client=fake))
-    assert fake.last_request['input'][0]['content'] == 'DATE\n\nMEMORY: vegetarian'
-    assert 'vegetarian' not in fake.last_request['instructions']
+    assert fake.last_request['input'][0]['content'] == 'DATE\n\nMEMORY: allergic to kiwi'
+    assert 'kiwi' not in fake.last_request['instructions']
 
 
 # --- fewer round trips -----------------------------------------------------------
