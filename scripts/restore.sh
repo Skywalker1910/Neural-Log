@@ -47,7 +47,7 @@ if [[ -f "$SOURCE" ]]; then
     cp "$SOURCE" "$ARCHIVE"
 else
     # The instance's own credentials are PutObject-only by design - see
-    # docs/BACKUPS.md. Downloading is a deliberate, human-driven act, so it uses
+    # docs/operations/BACKUPS.md. Downloading is a deliberate, human-driven act, so it uses
     # your credentials rather than the ones sitting on a public-facing box.
     aws s3 cp "s3://$BUCKET/$SOURCE" "$ARCHIVE" --only-show-errors         || { log "FATAL: could not download - run this with your own AWS profile, not the instance's write-only one"; exit 1; }
 fi

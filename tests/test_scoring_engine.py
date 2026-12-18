@@ -2,7 +2,7 @@
 
 The engine's whole claim is that it does not fabricate numbers, so most of these
 assert on *status* (locked / unobserved / calibrating / active) as much as on
-score. See docs/SCORING.md for the model.
+score. See docs/progression/SCORING.md for the model.
 """
 from datetime import date, timedelta
 

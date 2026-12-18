@@ -465,7 +465,7 @@ def get_daily_scores(conn, user_id, limit=30):
     Without this, Home's trend drew a flat line along the bottom for every day
     someone had not logged, which reads as "you scored nothing" rather than "you
     did not log" - and those are opposite claims. Same reasoning, and the same
-    join, as the analytics endpoint's daily_score metric; see docs/ANALYTICS.md.
+    join, as the analytics endpoint's daily_score metric; see docs/workspaces/ANALYTICS.md.
 
     `discipline_score` needs no such treatment: it comes from workspace activity
     rather than the checklist, and is already NULL when unobserved.

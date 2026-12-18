@@ -1,3 +1,7 @@
+import {
+  Apple, Bean, Candy, Carrot, CupSoda, Droplet, Drumstick, Flame, Milk, Nut, Package, Wheat, type LucideIcon,
+} from 'lucide-react'
+
 import type { FoodCategory } from '../../api/types'
 
 /**
@@ -19,6 +23,22 @@ export const CATEGORY_LABELS: Record<FoodCategory, string> = {
   beverage: 'Drinks',
   sweet: 'Sweet things',
   prepared: 'Packaged and prepared',
+}
+
+/** One icon per category, for the inventory's category cards. */
+export const CATEGORY_ICONS: Record<FoodCategory, LucideIcon> = {
+  vegetable: Carrot,
+  fruit: Apple,
+  dairy: Milk,
+  grain: Wheat,
+  legume: Bean,
+  protein: Drumstick,
+  'nut-seed': Nut,
+  fat: Droplet,
+  condiment: Flame,
+  beverage: CupSoda,
+  sweet: Candy,
+  prepared: Package,
 }
 
 export const CATEGORY_ORDER = Object.keys(CATEGORY_LABELS) as FoodCategory[]

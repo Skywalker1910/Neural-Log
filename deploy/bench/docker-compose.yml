@@ -1,5 +1,5 @@
 # A local replica of production, sized like the 1 GB / 2 vCPU Lightsail
-# instance, for scripts/benchmark.py. See docs/BENCHMARKING.md.
+# instance, for scripts/benchmark.py. See docs/operations/BENCHMARKING.md.
 #
 # The app gets 800 MB because on the real box the OS and Caddy share the same
 # 1 GB. The database lives in a named volume, not a bind mount: SQLite on a

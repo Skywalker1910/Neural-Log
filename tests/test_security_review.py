@@ -2,7 +2,7 @@
 
 Each test is named for the attack it stops and reproduces it the way it was
 demonstrated against a local server: the same request, from an account that
-should not be able to do it. The write-up is docs/SECURITY_REVIEW.md.
+should not be able to do it. The write-up is docs/security/SECURITY_REVIEW.md.
 
 `test_security.py` covers the controls the app was built with. This file covers
 the gaps found in them, so a test here failing means a hole has reopened.

@@ -8,7 +8,7 @@
 #
 # So the choice lives in /etc/neurallog-backup.env, root-owned and mode 0600,
 # and losing that file fails the backup loudly instead of downgrading it
-# silently. See docs/BACKUPS.md.
+# silently. See docs/operations/BACKUPS.md.
 #
 #   NEURAL_LOG_BACKUP_BUCKET=neurallog-backups-1234
 #   NEURAL_LOG_BACKUP_LOCAL_ONLY=0

@@ -5,7 +5,7 @@ this repository is public. `.gitignore` keeps such files out of a careless
 `git add .`, but it is advice, not enforcement: `git add -f` walks straight
 past it, and a file committed before the rule existed stays tracked. Two
 habit-settings files did exactly that until September 2026 (see
-docs/SECURITY.md).
+docs/security/SECURITY.md).
 
 This turns the rule into a check that CI runs on every pull request:
 
@@ -123,7 +123,7 @@ def main():
         for problem in problems:
             print(f'  {problem}', file=sys.stderr)
         print('\nUntrack with `git rm --cached <path>` (the file stays on disk), rotate any '
-              'credential that was pushed, and see docs/SECURITY.md. A deliberate fixture can '
+              'credential that was pushed, and see docs/security/SECURITY.md. A deliberate fixture can '
               f'carry the marker "{ALLOW_MARKER}" on the same line.', file=sys.stderr)
         return 1
     print('repository hygiene: no tracked personal data or credentials')

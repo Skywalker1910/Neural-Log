@@ -2,7 +2,7 @@
 stock Paths whose items predate the shipped weights/icons.
 
 Both guard against the same class of bug - scoring that trusts something it
-shouldn't. See docs/CHANGELOG.md under "R2 prerequisites".
+shouldn't. See docs/project/CHANGELOG.md under "R2 prerequisites".
 """
 from datetime import datetime
 

@@ -131,7 +131,7 @@ export function PhotoMealCard({
             value={name}
             onChange={(event) => setName(event.target.value.slice(0, 80))}
             placeholder="e.g. Shrimp rice bowl"
-            className="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface-base px-3 text-body text-ink focus:border-brand focus:outline-none"
+            className="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface-base px-3 text-section text-ink focus:border-brand focus:outline-none"
           />
         </label>
       )}
