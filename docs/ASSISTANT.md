@@ -553,6 +553,41 @@ extra format is another decoder to trust.
 Request bodies are now capped at 8 MB, which until this feature there was no
 limit on at all.
 
+## Photos of a plate
+
+A label is six numbers printed for you. A plate is not, which is why this is
+built the other way round from the scanner: the model is trusted with the part
+it is good at, recognising food and guessing a portion, and with nothing else.
+
+**One call, names and grams only.** `assistant/meal_photo.py` sends the image to
+the vision model (`OPENAI_VISION_MODEL`, defaulting to the chat model) with a
+strict `record_plate` schema: whether it is food at all, then each item's name,
+estimated grams and a high/medium/low confidence. The instructions tell it not
+to report calories, and nothing it might say about them is read.
+
+**Matching and nutrition are code.** Each name is matched to the person's dishes,
+then their inventory, then the library, using the same matcher as recipes, and
+only within foods they own or the shared library. The matched foods' own
+per-100 g values make the numbers. Items that match nothing are returned with up
+to four suggestions, inventory first, for the person to pick.
+
+**It is an ordinary proposal.** The result is a pending meal proposal like one
+Pulse queues in chat (it supersedes any other pending one), so it goes through
+the same edit-then-Save card, the same ownership checks at apply time, and the
+same Undo. Portions are editable before Save because a guess about grams is
+exactly the thing a person can correct at a glance. A locked day is refused.
+
+**What it costs.** About 1,500 input tokens (the resized image is roughly 765 of
+them) and 200 output, so roughly half a cent a photo at current chat-model
+prices. Every call is budget-checked first and recorded in `ai_usage` as
+`meal_photo`, failures included.
+
+**What leaves the device, and what stays.** The same preparation as labels: the
+photo is resized to 1400 px and re-encoded as JPEG, which strips EXIF and its
+GPS. The server checks magic bytes and the 8 MB cap, holds the image in memory
+for one request, and never writes it to disk or the database; a test looks for
+it in every table. The request is sent with `store: false`.
+
 ## Logging a session
 
 Ask to log a workout and the assistant looks for your saved routines first.
@@ -713,6 +748,7 @@ wrong.
 OPENAI_API_KEY=                      # absent: the feature hides itself entirely
 OPENAI_CHAT_MODEL=gpt-5.6-terra
 OPENAI_EXTRACTION_MODEL=gpt-5.6-luna
+OPENAI_VISION_MODEL=                 # meal photos; blank uses the chat model
 ASSISTANT_MONTHLY_BUDGET_USD=3.00
 ASSISTANT_DAILY_BUDGET_USD=0.75
 ```

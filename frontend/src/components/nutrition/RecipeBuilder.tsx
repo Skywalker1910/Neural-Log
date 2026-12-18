@@ -7,6 +7,7 @@ import { useSaveRecipe } from '../../api/queries'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { FoodPicker } from './FoodPicker'
+import { CUISINES } from './pantryOptions'
 import { spring } from '../../lib/motion'
 
 interface RecipeBuilderProps {
@@ -34,6 +35,7 @@ export function RecipeBuilder({ open, onClose, recipe }: RecipeBuilderProps) {
     recipe?.ingredients ?? [],
   )
   const [instructions, setInstructions] = useState(recipe?.instructions?.join('\n') ?? '')
+  const [cuisine, setCuisine] = useState(recipe?.cuisine ?? '')
   const [picking, setPicking] = useState(false)
 
   const rawGrams = ingredients.reduce((total, item) => total + (item.grams || 0), 0)
@@ -82,6 +84,7 @@ export function RecipeBuilder({ open, onClose, recipe }: RecipeBuilderProps) {
           food_id: item.food_id, grams: item.grams, position,
         })),
         instructions: instructions.split('\n').map((step) => step.trim()).filter(Boolean),
+        cuisine: cuisine.trim() || null,
       },
       { onSuccess: onClose },
     )
@@ -93,7 +96,7 @@ export function RecipeBuilder({ open, onClose, recipe }: RecipeBuilderProps) {
         open={open && !picking}
         onClose={onClose}
         title={recipe ? 'Edit dish' : 'Build a dish'}
-        description="Add what went into the pan. The macros are worked out from the ingredients, so fixing one later fixes every meal you logged with this."
+        description="Add what went into the pan, from your inventory or the library. The macros are worked out from the ingredients, so fixing one later fixes every meal you logged with this."
         size="lg"
       >
         <form onSubmit={submit} className="flex flex-col gap-4">
@@ -181,6 +184,18 @@ export function RecipeBuilder({ open, onClose, recipe }: RecipeBuilderProps) {
           </label>
 
           <label className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">Cuisine (optional)</span>
+            <input
+              value={cuisine} onChange={(event) => setCuisine(event.target.value)}
+              list="dish-cuisines" maxLength={30} placeholder="Indian, Japanese, Italian…"
+              className="rounded-md border border-line bg-surface-base px-3 py-2 text-label text-ink outline-none focus:border-brand"
+            />
+            <datalist id="dish-cuisines">
+              {CUISINES.map((option) => <option key={option} value={option} />)}
+            </datalist>
+          </label>
+
+          <label className="flex flex-col gap-1">
             <span className="text-meta text-ink-muted">Method — one step per line</span>
             <textarea
               value={instructions} onChange={(event) => setInstructions(event.target.value)} rows={4}
@@ -207,6 +222,14 @@ export function RecipeBuilder({ open, onClose, recipe }: RecipeBuilderProps) {
                   </div>
                 ))}
               </div>
+              {basis > 0 && (
+                <p className="mt-2 text-caption text-ink-subtle">
+                  Per 100 g: {Math.round((totals.calories / basis) * 100)} kcal
+                  {' · '}{Math.round((totals.protein / basis) * 100)} g protein
+                  {' · '}{Math.round((totals.carbs / basis) * 100)} g carbs
+                  {' · '}{Math.round((totals.fat / basis) * 100)} g fat
+                </p>
+              )}
             </div>
           )}
 
@@ -225,7 +248,7 @@ export function RecipeBuilder({ open, onClose, recipe }: RecipeBuilderProps) {
       {/* Mounted only while open, so each ingredient starts from the unit that
           suits it rather than whatever the last one used. */}
       {picking && (
-        <FoodPicker open onClose={() => setPicking(false)} onPick={add} />
+        <FoodPicker open title="Add an ingredient" onClose={() => setPicking(false)} onPick={add} />
       )}
     </>
   )

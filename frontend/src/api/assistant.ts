@@ -317,3 +317,55 @@ export async function scanLabel(image: Blob): Promise<ScannedFood> {
   }
   return payload as ScannedFood
 }
+
+/** One thing the photo reader saw on the plate, and what it was matched to. */
+export interface PlateItem {
+  name: string
+  estimated_grams: number
+  confidence: 'high' | 'medium' | 'low'
+  /** The food it was matched to in code, or null when nothing matched. */
+  food: { id: number; name: string; origin: 'inventory' | 'dish' | 'library' } | null
+  /** For an unmatched item: a few foods to tap instead of searching. */
+  suggestions: { food_id: number; name: string; origin: 'inventory' | 'dish' | 'library' }[]
+}
+
+export interface MealPhotoResult {
+  /** A pending proposal holding one meal action - the card Pulse shows. */
+  proposal: { id: number; actions: ProposedAction[] }
+  items: PlateItem[]
+  unmatched: PlateItem[]
+  meal: string
+  date: string
+}
+
+/**
+ * Send a photo of a plate and get back a meal to check.
+ *
+ * The server names nothing it could not match and never takes calories from
+ * the model; the result is a proposal, so nothing is logged until Save.
+ */
+export async function readMealPhoto(image: Blob, options: { meal?: string; date?: string } = {}): Promise<MealPhotoResult> {
+  const body = new FormData()
+  body.append('image', image, 'plate.jpg')
+  if (options.meal) body.append('meal', options.meal)
+  if (options.date) body.append('date', options.date)
+
+  let response: Response
+  try {
+    response = await fetch('/api/assistant/meal-photo', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-CSRF-Token': csrfToken() },
+      body,
+    })
+  } catch {
+    throw new ApiError(0, 'Could not reach the server.')
+  }
+
+  const payload = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new ApiError(response.status, payload?.error ?? 'That photo did not work.')
+  }
+  return payload as MealPhotoResult
+}
+

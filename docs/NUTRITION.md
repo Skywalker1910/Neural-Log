@@ -82,6 +82,66 @@ when a dish lost a third of its mass would understate its density by a third and
 quietly under-report every meal made from it. Leave it blank and the raw sum is
 used, which is right for anything assembled rather than cooked.
 
+## Inventory and dishes
+
+A food log is easiest when the thing you ate is already there. The library has
+two hundred and fifty foods, which is both too many to browse and still missing
+the packet of noodles in your cupboard. What people actually reach for is much
+smaller: what they keep at home. So the Nutrition page has three areas, one at
+a time behind a tab bar (`?view=inventory`, `?view=dishes`):
+
+- **Today's meals**: the day, its totals and the four meals, as before.
+- **Inventory**: what you keep at home, grouped by category and searchable.
+- **Dishes**: what you make from it, with per-serving and per-100 g numbers.
+
+**An inventory item is something you have; a dish is something you made.** An
+apple is both an inventory item and a snack, and it is also an ingredient. A pan
+of dal is none of those until it is cooked. Keeping the two apart means an apple
+is logged as an apple, by the piece or by the gram, and a dish is logged by the
+serving, while either can go into a new dish.
+
+**Everyone starts with the staples.** A new account (and every existing one, on
+the first start after this shipped) gets about sixty common foods: onions,
+tomatoes, cabbage, bell peppers, apples, bananas, whole, semi-skimmed, low-fat
+and skimmed milk, cheese, paneer, rice, oats, dal, eggs, oils, salt, turmeric,
+cumin and so on. The list lives in one place, `data/pantry_defaults.json`, and
+every slug in it must exist in the library (a test checks). It carries a
+`version`; bump it when you add a staple and existing accounts get the new one
+on the next start, without anything they hid coming back.
+
+**Staples are hidden, not deleted.** Someone who never buys milk should not have
+to scroll past it, but a staple deleted by a mis-tap is gone. So a staple has an
+eye-off button and shows up again under "Show hidden items"; your own items have
+a bin.
+
+**Anything you create joins the inventory.** Typing a food in, scanning a label,
+or asking Pulse to add one all put it there, with an optional cuisine tag
+(Indian, Japanese, Italian) and a note. Removing your own food archives it
+rather than deleting it, so meals you already logged with it keep their numbers.
+
+**A dish is still a recipe underneath.** `/api/dishes` is the same storage and
+the same handlers as `/api/recipes` (which keeps working), plus a cuisine and
+both per-serving and per-100 g figures. The builder offers inventory items
+first, then everything else in the library.
+
+**The picker says where each result came from.** Search results are labelled
+Inventory, Dish, Yours or Library, in that order, so the oat milk you keep beats
+the three in the library you have never bought.
+
+## Meal photos
+
+**Nutrition -> Photo of my plate** (or the camera in the Pulse composer). Take a
+picture of what you are eating and get a meal to check out.
+
+The model is asked for one thing: what is on the plate, and roughly how many
+grams of each. It never gives calories. The server then matches each name, in
+code, to your dishes first, then your inventory, then the library, and builds an
+ordinary pending meal proposal from the matched foods' own numbers. The card
+opens with every portion editable and a choice of meal; anything that matched
+nothing is listed underneath with a few likely foods to tap, or a search.
+Nothing is logged until Save, and Undo takes it back. See
+[ASSISTANT.md](ASSISTANT.md#photos-of-a-plate) for the costs and privacy.
+
 ## Energy balance
 
 TDEE is estimated with Mifflin-St Jeor times an activity multiplier, adjusted by
@@ -131,6 +191,8 @@ something, not everything.
 | `foods` | one food | Library (`user_id IS NULL`), custom, or recipe-produced |
 | `recipes` | one dish | Cooked weight stored separately from the raw sum |
 | `recipe_ingredients` | one ingredient | Ordered by `position` |
+| `pantry_items` | one food a person keeps | `is_default` staples are hidden, never deleted; optional cuisine and note |
+| `pantry_seeded` | one user | Which version of the staples list they were given |
 | `food_entries` | **one thing eaten at one meal** | The grain of the workspace |
 | `sleep_entries` | one night | Keyed to the wake date; unique per date |
 | `lifestyle_days` | one day | Water, steps, sunlight, mood, stress, energy, journal |
@@ -152,8 +214,13 @@ form, and a tall table would turn every dashboard read into a pivot.
 | GET POST | `/api/foods` | Library + your own, filtered by `q`, `category`, `source` |
 | GET POST | `/api/recipes` | List; build a dish |
 | GET PUT DELETE | `/api/recipes/<id>` | Load; rebuild (rescores history); archive |
+| GET POST | `/api/inventory` | Your inventory by category (`q`, `category`, `include_hidden`); add a library food (`food_id`) or a new one (`food`) |
+| GET PUT DELETE | `/api/inventory/<id>` | One item; hide, restore, tag; remove your own (staples can only be hidden) |
+| GET POST | `/api/dishes` | The same as `/api/recipes`, under the name the page uses |
+| GET PUT DELETE | `/api/dishes/<id>` | The same as `/api/recipes/<id>` |
+| POST | `/api/assistant/meal-photo` | A plate photo in, a pending meal proposal out |
 | GET | `/api/nutrition/<date>` | A day's meals, totals and targets in one response |
-| POST | `/api/nutrition/<date>/entries` | Log something |
+| POST | `/api/nutrition/<date>/entries` | Log something, by `grams` or by `servings` |
 | PUT DELETE | `/api/nutrition/entries/<id>` | Correct or remove it |
 | GET POST | `/api/sleep` | Recent nights; upsert one |
 | GET | `/api/lifestyle` | The dashboard |

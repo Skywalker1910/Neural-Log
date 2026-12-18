@@ -37,8 +37,11 @@ import type {
   LoggedSet,
   NutritionDay,
   ProfileResponse,
-  Recipe,
   RecipesResponse,
+  Dish,
+  DishesResponse,
+  InventoryItem,
+  InventoryResponse,
   Routine,
   RoutinesResponse,
   SleepEntry,
@@ -79,6 +82,8 @@ export const queryKeys = {
   workout: (id: number) => ['workout', id] as const,
   foods: (filters?: string) => ['foods', filters ?? 'all'] as const,
   recipes: ['recipes'] as const,
+  dishes: ['dishes'] as const,
+  inventory: (filters?: string) => ['inventory', filters ?? 'all'] as const,
   nutrition: (date: string) => ['nutrition', date] as const,
   lifestyle: ['lifestyle'] as const,
   lifestyleDay: (date: string) => ['lifestyle-day', date] as const,
@@ -435,9 +440,61 @@ export function useFoods(filters: { q?: string; category?: string; source?: stri
 export function useCreateFood() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: Partial<Food> & { name: string; kcal_per_100g: number }) =>
+    mutationFn: (body: Partial<Food> & { name: string; kcal_per_100g: number; cuisine?: string | null }) =>
       api.post<Food>('/api/foods', body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['foods'] }),
+    // A new food joins the inventory as it is created.
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['foods'] })
+      queryClient.invalidateQueries({ queryKey: ['inventory'] })
+    },
+  })
+}
+
+/** The person's inventory: staples plus their own items, grouped by category. */
+export function useInventory(filters: { q?: string; category?: string; include_hidden?: boolean } = {}) {
+  const params = new URLSearchParams(
+    Object.entries(filters)
+      .filter(([, value]) => value)
+      .map(([key, value]) => [key, value === true ? '1' : String(value)]),
+  ).toString()
+  return useQuery({
+    queryKey: queryKeys.inventory(params),
+    queryFn: () => api.get<InventoryResponse>(`/api/inventory${params ? `?${params}` : ''}`),
+  })
+}
+
+function useInventoryInvalidation() {
+  const queryClient = useQueryClient()
+  return () => {
+    queryClient.invalidateQueries({ queryKey: ['inventory'] })
+    // The picker orders by what is in the inventory.
+    queryClient.invalidateQueries({ queryKey: ['foods'] })
+  }
+}
+
+export function useAddToInventory() {
+  const invalidate = useInventoryInvalidation()
+  return useMutation({
+    mutationFn: (body: { food_id?: number; food?: Partial<Food> & { name: string; kcal_per_100g: number }; cuisine?: string | null; note?: string | null }) =>
+      api.post<InventoryItem>('/api/inventory', body),
+    onSuccess: invalidate,
+  })
+}
+
+export function useUpdateInventoryItem() {
+  const invalidate = useInventoryInvalidation()
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: number; hidden?: boolean; cuisine?: string | null; note?: string | null }) =>
+      api.put<InventoryItem>(`/api/inventory/${id}`, body),
+    onSuccess: invalidate,
+  })
+}
+
+export function useRemoveInventoryItem() {
+  const invalidate = useInventoryInvalidation()
+  return useMutation({
+    mutationFn: (id: number) => api.delete<{ success: boolean }>(`/api/inventory/${id}`),
+    onSuccess: invalidate,
   })
 }
 
@@ -451,7 +508,7 @@ export function useNutritionDay(date: string) {
 export function useLogFood(date: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: { food_id: number; grams: number; meal: string }) =>
+    mutationFn: (body: { food_id: number; grams?: number; servings?: number; meal: string }) =>
       api.post<{ success: boolean }>(`/api/nutrition/${date}/entries`, body),
     onSuccess: () => {
       for (const key of nutritionKeysFor(date)) {
@@ -481,6 +538,14 @@ export function useRecipes() {
   })
 }
 
+/** Dishes are recipes, read through /api/dishes with per-serving numbers. */
+export function useDishes() {
+  return useQuery({
+    queryKey: queryKeys.dishes,
+    queryFn: () => api.get<DishesResponse>('/api/dishes'),
+  })
+}
+
 /**
  * Saving a recipe changes the macros of every meal already logged with it, so
  * this invalidates the nutrition keys as broadly as a meal edit would.
@@ -488,12 +553,12 @@ export function useRecipes() {
 export function useSaveRecipe() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...body }: Partial<Recipe> & { id?: number }) =>
+    mutationFn: ({ id, ...body }: Partial<Dish> & { id?: number }) =>
       id
-        ? api.put<Recipe>(`/api/recipes/${id}`, body)
-        : api.post<Recipe>('/api/recipes', body),
+        ? api.put<Dish>(`/api/dishes/${id}`, body)
+        : api.post<Dish>('/api/dishes', body),
     onSuccess: () => {
-      for (const key of [queryKeys.recipes, ['foods'], ['nutrition'],
+      for (const key of [queryKeys.recipes, queryKeys.dishes, ['foods'], ['nutrition'],
         queryKeys.home, ['attributes']]) {
         queryClient.invalidateQueries({ queryKey: key })
       }
@@ -505,9 +570,10 @@ export function useDeleteRecipe() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (recipeId: number) =>
-      api.delete<{ success: boolean }>(`/api/recipes/${recipeId}`),
+      api.delete<{ success: boolean }>(`/api/dishes/${recipeId}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.recipes })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dishes })
       queryClient.invalidateQueries({ queryKey: ['foods'] })
     },
   })
