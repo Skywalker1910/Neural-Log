@@ -941,6 +941,13 @@ def logout():
     if request.method == 'GET':
         return render_template('logout.html')
 
+    # Signing out on a device stops its Pulse pushes for this account.
+    if session.get('pulse_push_endpoint'):
+        conn = get_db_connection()
+        try:
+            pulse_api.forget_device(conn, session.get('user_id'), session.get('pulse_push_endpoint'))
+        finally:
+            conn.close()
     session.clear()
 
     if request.path.startswith('/api/') or request.accept_mimetypes.best == 'application/json':
@@ -1184,7 +1191,8 @@ def spa_assets(filename):
 #: Files Vite copies from frontend/public to the root of the build. Named one by
 #: one rather than serving the whole folder, so the SPA's own routes stay the
 #: only other thing at the top level.
-ROOT_FILES = ('favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'logo-192.png', 'logo-512.png')
+ROOT_FILES = ('favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'logo-192.png', 'logo-512.png',
+              'manifest.webmanifest', 'sw.js')
 
 
 @app.route('/<any(' + ', '.join(f'"{name}"' for name in ROOT_FILES) + '):filename>')
@@ -1192,7 +1200,14 @@ def spa_root_file(filename):
     """The tab icon and app icons. No auth, the same as /assets."""
     if not (FRONTEND_DIST / filename).exists():
         abort(404)
-    response = send_from_directory(FRONTEND_DIST, filename)
+    if filename == 'sw.js':
+        # The service worker (push and notification taps only, see sw.js). Never
+        # cached, so a fix reaches every installed copy on its next check.
+        response = send_from_directory(FRONTEND_DIST, filename, mimetype='text/javascript', max_age=0)
+        response.headers['Cache-Control'] = 'no-cache'
+        return response
+    mimetype = 'application/manifest+json' if filename.endswith('.webmanifest') else None
+    response = send_from_directory(FRONTEND_DIST, filename, mimetype=mimetype)
     response.cache_control.max_age = 86400
     response.cache_control.public = True
     return response
@@ -1909,6 +1924,8 @@ def delete_user(user_id):
         (user_id,),
     )
 
+    pulse_api.delete_account(conn, user_id)
+
     for table in (
         'activities', 'milestones', 'daily_xp', 'user_badges', 'daily_log',
         'attribute_scores', 'daily_scores', 'xp_transactions', 'body_measurements',
@@ -2223,6 +2240,7 @@ from survey_api import init_survey  # noqa: E402
 from assistant_api import init_assistant  # noqa: E402
 from feed_api import init_feed  # noqa: E402
 from history_api import init_history  # noqa: E402
+import pulse_api  # noqa: E402
 
 init_training(app, get_db_connection, login_required, recompute_after_change)
 
@@ -2253,6 +2271,9 @@ init_survey(app, get_db_connection, login_required, recompute_after_change)
 init_assistant(app, get_db_connection, login_required, admin_required,
                recompute_after_change, record_checklist_day)
 init_feed(app, get_db_connection, login_required)
+# Pulse notes: the inbox, its settings and push devices (assistant/proactive.py
+# writes the notes).
+pulse_api.init_pulse(app, get_db_connection, login_required)
 
 # Applied at import time so migrations run under gunicorn too, not only when
 # this module is executed directly. init_db() is idempotent.

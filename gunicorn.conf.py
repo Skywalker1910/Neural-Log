@@ -70,5 +70,8 @@ def post_fork(server, worker):
     """
     import app
     import weekly_reviews
+    from assistant import proactive
 
     weekly_reviews.start(app.get_db_connection)
+    # Pulse notes: the same once-a-minute-thread-plus-lease pattern, its own lease.
+    proactive.start(app.get_db_connection)

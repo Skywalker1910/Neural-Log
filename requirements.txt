@@ -10,3 +10,8 @@ pytest==8.2.0
 
 # The assistant (OpenAI Responses API). Optional - the app runs fully without it.
 openai==3.16.2
+
+# Pulse notes on the phone (Web Push, opt-in). Imported lazily by
+# assistant/push.py, only in the worker that sends and only once VAPID keys are
+# set; brings cryptography, requests and py-vapid.
+pywebpush==2.5.0

@@ -186,6 +186,26 @@ accounts and no new accounts are needed. `ADMIN_USERNAME` affects new account
 registration; it does not promote an existing account. Keep the secret key
 stable across redeploys so existing sessions remain valid.
 
+### Optional: Pulse notes on phones (Web Push)
+
+Pulse notes show in the app without any of this. To also send them to phones,
+the app needs a VAPID key pair in `.env`: `PULSE_VAPID_PUBLIC_KEY`,
+`PULSE_VAPID_PRIVATE_KEY` and `PULSE_VAPID_SUBJECT` (a `mailto:` or `https://`
+contact for the push services). Generate them once, on the instance, straight
+into `.env`; the script never prints the private key:
+
+```bash
+cd /srv/neurallog
+docker compose run --rm --no-deps --user root -v "$PWD:/out" app \
+  python scripts/generate_vapid_keys.py /out/.env --subject mailto:you@example.com
+docker compose up -d app
+```
+
+Keep the keys stable: replacing them invalidates every device's subscription
+(people would have to turn push on again), which is why the script refuses to
+overwrite existing keys without `--force`. Without the keys, Settings says push
+is not set up and everything else works. See [PULSE_NOTES.md](PULSE_NOTES.md).
+
 ## 5. Bring existing data, or start empty
 
 To preserve local accounts and history, create a consistent snapshot with
