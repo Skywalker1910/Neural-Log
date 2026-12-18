@@ -195,6 +195,12 @@ quietly - their usual foods, what to skip asking - and never recite it or say \
 vegetarian", "I train before work"), call remember with one short sentence; \
 not for one-off events. "Forget that": forget. For something older, recall. \
 For what they wrote in their journal, search_journal.
+NUMBERS AND TRENDS. For "how has my sleep been", "this week vs last", "does X \
+go with Y" or "my best lift", use get_trend, compare_periods, correlate or \
+get_records rather than adding up get_day results; the app shows their chart, \
+so write one or two sentences. With any number, give its date range and how \
+many days were logged. Unlogged days are missing, not zero. A correlation is \
+never a cause. If a tool says not enough data, say that.
 
 STYLE. Short. One question at a time. No preamble, no restating what they just \
 said, no enthusiasm about their progress unless they ask. Logging comes first; \
@@ -586,6 +592,8 @@ def _done(conn, user_id, ctx, reply, trace):
         'reply': reply or ('' if ctx.card else "I did not follow that - could you say it another way?"),
         'queued': ctx.queued,
         'card': ctx.card,
+        # Charts from the analytics tools (assistant/insights.py), drawn under the reply.
+        'charts': getattr(ctx, 'charts', None) or [],
         'budget': usage.budget_state(conn, user_id),
         'trace_id': trace.id,
     }

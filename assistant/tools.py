@@ -2412,3 +2412,5 @@ _APPLIERS['targets'] = _apply_targets
 from . import memory_tools  # noqa: E402,F401
 # Inventory and dishes register their own tools - see assistant/pantry_tools.py.
 from . import pantry_tools  # noqa: E402,F401
+# Workstream modules register their tools with @tool on import. One line each.
+from . import insights  # noqa: E402,F401 - read-only analytics: trends, comparisons, records

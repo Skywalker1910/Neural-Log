@@ -22,7 +22,7 @@ as that browser, and against a future version of the client with a bug in it.
 """
 import json
 
-from . import actions as action_log, config, tools
+from . import actions as action_log, config, readback, tools
 
 
 # --- conversations -------------------------------------------------------------
@@ -298,7 +298,7 @@ def apply(conn, user_id, proposal_id, submitted_actions=None, recompute=None,
 
     ctx = tools.ToolContext(conn, user_id, today=today, username=username,
                             record_checklist=record_checklist)
-    applied, failed, logged = [], None, []
+    applied, failed, logged, warnings = [], None, [], []
 
     for action in actions:
         ctx.effect = None
@@ -313,9 +313,16 @@ def apply(conn, user_id, proposal_id, submitted_actions=None, recompute=None,
             conn, user_id, action, message, ctx.effect,
             proposal_id=proposal_id, conversation_id=row['conversation_id'],
         )
-        logged.append(action_log.describe(action_log.get(conn, user_id, action_id)))
+        described = action_log.describe(action_log.get(conn, user_id, action_id))
+        # What landed, read back from the rows - see assistant/readback.py.
+        check = readback.read_back(conn, user_id, action, ctx.effect, today=ctx.today)
+        described['stored_summary'] = check['stored_summary']
+        described['warning'] = check['warning']
+        if check['warning']:
+            warnings.append(check['warning'])
+        logged.append(described)
 
-    result = {'applied': applied, 'failed': failed}
+    result = {'applied': applied, 'failed': failed, 'warnings': warnings}
     conn.execute(
         'UPDATE ai_proposals SET status = ?, result = ?, resolved_at = CURRENT_TIMESTAMP '
         'WHERE id = ?',

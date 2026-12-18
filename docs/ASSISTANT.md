@@ -398,6 +398,10 @@ day" call.
 | `forget` | removes a memory by id or words, with Undo |
 | `recall` | searches their confirmed memories |
 | `search_journal` | full-text search over their journal entries, optionally by date |
+| `get_trend` | one metric over a range, by day, week or month, with a chart |
+| `compare_periods` | one metric across two ranges, with a chart |
+| `correlate` | whether two metrics moved together, same day or up to 3 days later |
+| `get_records` | personal bests: heaviest sets, longest streaks, best sleep, study and training weeks |
 
 They talk to the database directly rather than to the app's own HTTP endpoints.
 Self-calling would mean carrying a session cookie and working around the CSRF
@@ -528,6 +532,119 @@ PULSE_EVAL_LIVE=1 python -m pytest tests/pulse_evals -s -k live
 
 It needs a key, costs a few cents, and refuses to run when `CI` is set. The
 owner runs it by hand.
+
+## Numbers, trends and charts
+
+"Am I sleeping better?" used to be answered from whatever `get_day` returned
+for the days the model thought to look at. That is a language model doing
+statistics by eye, and it fails in predictable ways: a week with two logged
+nights reads as a bad week, a missing day reads as zero, and two numbers that
+moved together read as one causing the other.
+
+So the arithmetic moved into code (`assistant/insights.py`). The model picks
+what to ask for and writes a sentence or two; Python computes the numbers; the
+panel draws the chart.
+
+### The four tools
+
+| Tool | Answers |
+|---|---|
+| `get_trend(metric, start, end, bucket)` | "how has my protein been this month", by day, week or month |
+| `compare_periods(metric, a_start, a_end, b_start, b_end)` | "this week against last", "November against October" |
+| `correlate(metric_a, metric_b, lag_days, start, end)` | "does my sleep go with my mood the next day" |
+| `get_records(kind)` | heaviest set per exercise, longest check-in streak, best sleep week, biggest study and training days and weeks, best step and XP days |
+
+All four are read-only, take the person from the tool context (there is no
+user parameter to forge), and cap a range at 366 days.
+
+### Where each metric comes from
+
+| Metric | Source | Days combine by |
+|---|---|---|
+| `sleep_hours` | `sleep_entries.duration_minutes` (Analytics' `sleep_minutes`) / 60 | average |
+| `kcal`, `protein_g` | `food_entries` x `foods` per 100 g (Analytics' queries) | average |
+| `carbs_g`, `fat_g` | the same join, `carbs_per_100g`, `fat_per_100g` | average |
+| `training_volume_kg` | `workout_sessions.total_volume`, kept in kg on write | sum |
+| `workouts` | count of `workout_sessions` | sum |
+| `study_minutes` | `learning_sessions.duration_minutes` | sum |
+| `steps`, `water_ml` | `lifestyle_days` (Analytics' queries, zero counts as unlogged) | average |
+| `mood`, `energy` | `lifestyle_days`, 1-5, null is unanswered | average |
+| `weight_kg` | `body_measurements` where `metric = 'weight'`, pounds converted | average |
+| `xp` | `daily_xp.total_xp` | sum |
+
+Where the Analytics page already defines a metric, the tool reuses its SQL from
+`analytics_api.METRICS`, so Pulse and the page cannot disagree about the same
+number.
+
+### The honesty rules, in code
+
+- **A day with nothing logged is missing, not zero.** The queries return rows
+  only for days with data. Every answer carries `observed_days` and
+  `missing_days`, and a chart bucket with nothing in it is drawn as a gap.
+- **Every number has a range and an n.** Each result has a `summary` sentence
+  written by the server, for example "Sleep averaged 7.2 h across 21 of 30 days
+  logged (Nov 18 to Dec 17 2026). 9 days had nothing logged and are left out,
+  not counted as zero." The model is told to quote the range and count, and the
+  chart card shows the same sentence as its caption.
+- **"Not enough data" is an answer.** A correlation needs at least 14 days with
+  both metrics logged. Below that the tool says so and gives no coefficient.
+  A comparison with an empty period has no difference, and a trend line needs
+  seven logged days.
+- **Nothing is causal.** `correlate` reports Spearman's rank correlation (with
+  Pearson for reference), n, and a plain label: below 0.1 "no clear
+  relationship", then weak, moderate (0.3) and strong (0.5). Its sentence says
+  "tended to go with" and ends "a pattern in the logs, not proof that one
+  causes the other". The tool description and the system prompt say the same.
+- **Totals of unequal periods are not compared as totals.** Study minutes over
+  7 days against 27 are compared per calendar day, and the result says which
+  basis it used.
+
+### How a chart reaches the panel
+
+Each tool builds a chart spec (`type` line or bar, `series`, `unit`, `range`,
+`observed_days`, `missing_days`, `summary`) and puts it on the tool context.
+The agent loop sends `ctx.charts` in the `done` event, next to `card`. The
+model is told a chart was shown and gets the compact numbers, not the series,
+so it never copies 30 points into its reply. Series longer than 40 points are
+summarised for the model but drawn in full. At most three charts a turn.
+
+The panel draws each spec as a small card under the reply (`ChartCard`): the
+app's `TrendChart` for lines (averages) and a new `MiniBarChart` for bars
+(totals, two-period comparisons, correlation thirds, lift records), both in the
+design-system accent the server names. The chart is wrapped as an image whose
+accessible label is the title, the summary and the count of empty buckets. It
+fits a 402px phone. Charts are not kept in conversation history; a reloaded
+chat shows the text.
+
+A correlation is drawn as three bars: the paired days split into thirds by the
+first metric (for example short, middle and long nights), with the average of
+the second metric in each. That is easier to read on a phone than a scatter
+plot, and it shows the size of the difference in the second metric's own units.
+
+## Read-back after saving
+
+The confirmation under a reply used to repeat the proposal: what Pulse *meant*
+to save. What lands can differ. A lifestyle change merges with the steps you
+typed this morning, a night's minutes are worked out from clock times, and a
+bug could write a different number or nothing at all.
+
+So after each action applies, `assistant/readback.py` reads the rows the applier
+says it touched (its `effect`, the same record Undo uses), scoped to the
+person, and returns:
+
+- `stored_summary`, built from the rows ("Breakfast on 2026-12-17: Rolled oats
+  80 g"), which the panel shows in place of the proposal's summary;
+- `warning`, set when a stored value differs from the intended one ("Oats
+  grams: asked for 80, stored 40") or a row is missing. It appears in amber in
+  the confirmation, with "Check it on the page, or ask me to correct it."
+
+Meals, sleep, lifestyle, study, workouts, edits, deletions, goal progress,
+tasks and targets each have a specific check. Other actions are checked for the
+rows they say they created. `store.apply()` attaches both fields to every
+applied action and collects the warnings in `warnings`, which travel in the
+`applied` event and in the proposal apply response. A read-back that itself
+fails is reported as a warning and never undoes or fails the save. It never
+corrects anything: a correction is a new proposal.
 
 ## The guided check-in
 
@@ -1033,6 +1150,10 @@ Nothing in the suite reaches the network. The evaluation suite in
 - [`assistant/context.py`](../assistant/context.py) — what goes in the first
   input message instead of the instructions, and the prefetch
 - [`assistant/traces.py`](../assistant/traces.py) — one row per turn
+- [`assistant/insights.py`](../assistant/insights.py) — trends, comparisons,
+  correlations and records, computed rather than guessed
+- [`assistant/readback.py`](../assistant/readback.py) — what was actually
+  stored, after each change
 - [`assistant/cardkit.py`](../assistant/cardkit.py) — the card and field shapes
   every flow builds, defined once so the cards cannot drift apart
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how the app is built
