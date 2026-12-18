@@ -221,15 +221,19 @@ what needs judgement.
 
 ```
 you                 "bowl of oats and a banana, slept 11:30 to 6:45"
-  -> get_day         what is already recorded today
-  -> search_foods    find oats, and what a serving of it weighs
+  .. route           luna: a plain log, by rule
+  .. get_day         attached to the request up front, no round trip
+  -> search_foods    oats and banana, both in one response
   -> propose_meal    prepared
   -> propose_sleep   prepared
   <- "Adding 80 g of oats and a banana... I took a bowl as 80 g."
   -> applied         both written, Nutrition opens with the rows flashing
 ```
 
-Four requests to the provider, no taps, and Undo beside each change.
+Three requests to the provider, no taps, and Undo beside each change. The
+reply streams into the panel as it is written. See
+[Speed, cost and quality](#speed-cost-and-quality) for the route and the
+attached read.
 
 ### The panel, and what it remembers
 
@@ -243,7 +247,9 @@ The server keeps a free chat going for six hours (`CHAT_RESUME_HOURS`), and a ch
 
 ### Why it asks about the right things
 
-The first call is always `get_day`, and it returns `still_missing`. Anything
+The first thing the model reads is always `get_day`, and it returns
+`still_missing`. In free chat the server attaches it to the request, so the
+model does not spend a round trip asking for it. Anything
 already logged is not asked about. If you recorded your training this morning,
 the assistant asks about food and sleep instead — because being asked to repeat
 yourself is the fastest way to make a tool like this not worth opening.
@@ -308,6 +314,124 @@ answered by tapping. That function's docstring says a day logged there must be
 indistinguishable from one logged by the legacy wizard; a second implementation
 behind a chat window is exactly the drift it warns about, and it would surface
 weeks later as a streak wrong by a day.
+
+## Speed, cost and quality
+
+A faster, cheaper Pulse gets used more, and everything else on the roadmap
+depends on that. Before this work every turn ran on terra, re-sent about 8,500
+tokens of instructions and tool schema, and spent its first round trip asking
+for `get_day`. Four changes, and a way to measure them.
+
+### The router: the cheap model for transcription
+
+Most messages are transcription: "2 eggs for breakfast", a tapped meal card,
+"what did I eat today?". The cheap model does those as well as the expensive
+one at a tenth of the price. Corrections, deletes, plans and advice are
+judgement, and stay on terra.
+
+`assistant/router.py` decides before the first request:
+
+- **Rules first.** Free, instant and explainable. A `[[meal=...]]` tag is a
+  card tap (luna); `[[plan ... details=1]]` is generation (terra); "make that",
+  "delete", "remove" are corrections (terra); "plan", "suggest", "how am I" are
+  judgement (terra); a short log or a plain read is luna. The guided check-in is
+  always terra, because it ranks what to ask next.
+- **Then a one-word luna verdict**, only when the rules cannot tell ("yes",
+  "the usual", "mood was 4"). Any failure there is terra: an outage in the
+  router must not make Pulse dumber.
+- **Escalation only goes up.** A luna turn that hits a tool error or ends with
+  nothing to say finishes on terra. Nothing moves a turn down.
+- **Sol** is reserved and off (`PULSE_SOL_ENABLED`); switched on, it takes only
+  a finished study-plan or goal form.
+
+Every decision carries a reason, such as `rule:simple_log` or
+`classify:complex+escalated:tool_error`, and the reason is in the trace.
+
+### The cached prefix is the same for everyone
+
+The provider bills a repeated prefix at about a tenth of the price, for as long
+as it matches byte for byte. The prefix is the tool schema, then the
+instructions. They used to end with "Today's date is ...", so the cache broke
+every midnight, and anything per-person added there (memories, next) would have
+split it per account.
+
+Now the instructions and schema are fixed text. The date, and later anything
+else per person, is a developer message at the front of the input, built by
+`context_blocks(conn, user_id, today)` in `assistant/context.py`, which is the
+hook memory plugs into. A constant `prompt_cache_key` sends every account's
+requests to the same warm cache. A test asserts the prefix is identical for two
+people on two dates.
+
+### Fewer round trips
+
+- **The obvious first read is attached.** Free chat attaches `get_day` for
+  today, and the check-in attaches `get_checkin_plan`, as a developer message
+  just before the new message, after the history, so it does not break the
+  cached part. It is skipped where it would be wasted (a tapped meal card, a
+  plan being generated, "hi"). The model is told not to fetch it again.
+- **Parallel tool calls.** "Oats and a banana" searches both in one response.
+  The loop runs every call in the response, in order, before asking again.
+
+### The reply streams, the tool calls do not
+
+With `PULSE_STREAM` on (the default), reply text reaches the panel as `text`
+events while it is written, so a two-second answer starts appearing in a few
+hundred milliseconds. Tool-call arguments are never read from partial deltas.
+They are acted on only from the completed response, because a half-parsed call
+is how a wrong row gets written. The `done` event still carries the whole reply,
+and that is what is stored and shown in the end.
+
+### Traces: one row per turn
+
+`ai_traces` (migration 031) records each turn: who, which feature, the route and
+why, every model used, the tools in order with their timings, tokens, cached
+tokens, estimated cost, total latency, time to first text, and how it ended.
+It holds no content: no message, no arguments, no reply.
+
+- **Thumbs up and down** sit under each reply in the panel and are stored on
+  that turn's trace (`POST /api/assistant/traces/<id>/feedback`, your own
+  replies only).
+- **Admin → Pulse traces** lists the turns, newest first, 20 a page, with the
+  median latency, cost per turn, cache hit rate, requests per turn and the
+  split by model and tier.
+
+A trace that cannot be written is skipped. The ledger is for the operator, and
+it is never the reason somebody's breakfast was not logged.
+
+### Measuring it: the eval suite
+
+`tests/pulse_evals/` holds 48 scripted conversations: meals, sleep, lifestyle,
+study, training, corrections, deletes, plans and goals, reads, ambiguous
+messages, an escalation and a check-in. Each one runs through the real loop,
+router and tools against a scripted fake provider, and must produce exactly the
+expected tools, route and queued changes. None of them may change a row of the
+person's data outside the proposal tables.
+
+The same scripts measure the loop before and after (`-k compare -s`). "Before"
+is the router and the prefetch switched off: every turn on terra, and `get_day`
+as its own round trip. Token counts are estimated at four characters a token,
+with the provider's cache simulated.
+
+| Scripted, 48 turns | Before | After |
+|---|---|---|
+| Requests per turn (including the router's) | 2.56 | 2.04 |
+| Input tokens per turn | 22,300 | 16,100 |
+| Turns on luna | 0% | 52% |
+| Estimated cost per turn | $0.0069 | $0.0026 |
+| Shared prefix, chat / check-in | ~8,500 / ~7,300 tokens, rebuilt daily | same size, shared across people and days |
+
+These are offline estimates. The real numbers come from the live run and from
+Admin → Pulse traces.
+
+**Live mode** runs the same scenarios against the real API and prints cost,
+latency and how often the model matched the script:
+
+```bash
+PULSE_EVAL_LIVE=1 python -m pytest tests/pulse_evals -s -k live
+```
+
+It needs a key, costs a few cents, and refuses to run when `CI` is set. The
+owner runs it by hand.
 
 ## The guided check-in
 
@@ -715,6 +839,17 @@ OPENAI_CHAT_MODEL=gpt-5.6-terra
 OPENAI_EXTRACTION_MODEL=gpt-5.6-luna
 ASSISTANT_MONTHLY_BUDGET_USD=3.00
 ASSISTANT_DAILY_BUDGET_USD=0.75
+
+# Speed, cost and quality (all optional)
+PULSE_MODEL_LUNA=                    # default: OPENAI_EXTRACTION_MODEL
+PULSE_MODEL_TERRA=                   # default: OPENAI_CHAT_MODEL
+PULSE_MODEL_SOL=gpt-5.6-sol
+PULSE_ROUTER=1                       # 0: every turn on terra, as before
+PULSE_ROUTER_CLASSIFY=1              # 0: unclear messages go to terra without asking luna
+PULSE_SOL_ENABLED=0                  # 1: finished plan and goal forms run on sol
+PULSE_PREFETCH=1                     # 0: the model fetches get_day itself
+PULSE_STREAM=1                       # 0: the reply arrives whole
+PULSE_PROMPT_CACHE_KEY=neural-log-pulse
 ```
 
 With no key, `/api/assistant/state` reports `configured: false` and the SPA
@@ -742,7 +877,8 @@ loop is tested against a scripted fake client, which makes the interesting cases
 — a model that invents a food id, one that loops forever, one that goes down
 mid-turn — ordinary tests rather than things you hope not to see.
 
-Nothing in the suite reaches the network.
+Nothing in the suite reaches the network. The evaluation suite in
+`tests/pulse_evals/` is part of it; only its opt-in live mode calls the API.
 
 ## Related
 
@@ -751,6 +887,11 @@ Nothing in the suite reaches the network.
   your bedtime
 - [`assistant/store.py`](../assistant/store.py) — `apply()` is the security
   boundary
+- [`assistant/router.py`](../assistant/router.py) — which model a turn runs on,
+  and why
+- [`assistant/context.py`](../assistant/context.py) — what goes in the first
+  input message instead of the instructions, and the prefetch
+- [`assistant/traces.py`](../assistant/traces.py) — one row per turn
 - [`assistant/cardkit.py`](../assistant/cardkit.py) — the card and field shapes
   every flow builds, defined once so the cards cannot drift apart
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how the app is built

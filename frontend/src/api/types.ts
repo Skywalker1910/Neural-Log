@@ -145,6 +145,51 @@ export interface AiUsageReport {
   by_day: { day: string; calls: number; estimated_cost_usd: number }[]
 }
 
+/** One Pulse turn, as the Admin traces view lists it. Holds no content. */
+export interface PulseTrace {
+  id: number
+  created_at: string
+  username: string | null
+  feature: string
+  tier: string | null
+  models: string[]
+  route_reason: string | null
+  prefetched: string | null
+  tools: { name: string; ms: number; ok: boolean; writes: boolean }[]
+  calls: number
+  input_tokens: number
+  output_tokens: number
+  cached_input_tokens: number
+  estimated_cost_usd: number
+  latency_ms: number
+  first_text_ms: number | null
+  outcome: string
+  feedback: 1 | -1 | null
+}
+
+export interface PulseTracesReport {
+  days: number
+  estimated: boolean
+  summary: {
+    turns: number
+    median_latency_ms: number
+    median_first_text_ms: number
+    cost_per_turn_usd: number
+    calls_per_turn: number
+    cache_hit_pct: number
+    thumbs_up: number
+    thumbs_down: number
+    by_model: { model: string; calls: number; cost: number }[]
+    by_tier: { tier: string; turns: number }[]
+    by_reason: { reason: string; turns: number }[]
+  }
+  page: number
+  pages: number
+  per_page: number
+  total: number
+  traces: PulseTrace[]
+}
+
 export type AchievementCategory =
   | 'consistency' | 'training' | 'nutrition' | 'lifestyle' | 'learning' | 'mastery'
 

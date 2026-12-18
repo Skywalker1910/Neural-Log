@@ -14,13 +14,30 @@ server-sent events and the client shows "checking your day" instead of nothing.
 Tests consume the generator directly, which is why the SSE framing lives in the
 blueprint and not here.
 
-## Why the text is not streamed token by token
+## Why the text streams but the tool calls do not
 
-It could be, and it is deliberately not - yet. Streaming tokens means
-reassembling tool-call JSON from partial deltas, and a half-parsed tool call is
-a class of bug that ends in a wrong database row. Per-turn granularity gets most
-of the perceived speed for none of that risk. Token streaming is worth adding
-once the tool loop has earned trust.
+With `PULSE_STREAM` on (the default), the reply text is passed to the panel as
+it is written, so a two-second answer starts appearing after a few hundred
+milliseconds. Tool calls are not: their arguments are only read from the
+*completed* response, never from partial deltas, because a half-parsed tool
+call is a class of bug that ends in a wrong database row. The `done` event
+still carries the whole reply and is what gets stored; the deltas are only
+ever a preview of it.
+
+## Which model, and what it costs
+
+`router.route` picks luna, terra or sol for the turn before the first request,
+and a luna turn that hits a tool error or ends with nothing to say is moved to
+terra (never down). Every request is metered in ai_usage as before, and the
+turn as a whole is written to ai_traces: route, tools in order, latency, tokens
+and cache hits. See assistant/router.py and assistant/traces.py.
+
+## Why the prompt has no date in it
+
+The instructions and tool schema are the same bytes for every person on every
+day, so the provider's prompt cache is shared by everyone. The date, and
+anything else per-person, travels in the first input message instead - see
+assistant/context.py.
 
 ## Why `store=False`
 
@@ -29,8 +46,9 @@ training is the most personal data this app holds, and it should not sit on a
 third party's disk because a default said so.
 """
 import json
+import time
 
-from . import config, tools, usage
+from . import config, context, router, tools, traces, usage
 
 #: The contract, stated to the model as plainly as it is stated in the code.
 #:
@@ -145,7 +163,8 @@ body", "build a session"), call present_workout_picker and end the turn. Never \
 ask for exercises one at a time in text. If they did list exercises and \
 numbers, use search_exercises and propose_workout as usual.
 
-BEFORE YOU ASK ANYTHING, call get_day. It returns `still_missing`. Do not ask \
+BEFORE YOU ASK ANYTHING, read get_day (often already attached to the message; \
+then do not call it again). It returns `still_missing`. Do not ask \
 about things that are already recorded - if they logged their training this \
 morning, ask about food or sleep instead. Asking someone to repeat themselves is \
 the fastest way to make this tool not worth using.
@@ -168,8 +187,8 @@ STYLE. Short. One question at a time. No preamble, no restating what they just \
 said, no enthusiasm about their progress unless they ask. Logging comes first; \
 coach only when asked.
 
-Today's date is {today}. When someone says "last night" they usually mean the \
-sleep that ended this morning.
+The date, and anything else about this person or this day, is in the \
+developer message at the start of the conversation.
 """
 
 
@@ -186,7 +205,8 @@ TODAY_PROMPT = """\
 You are Pulse, running the daily check-in inside Neural Log, with the person whose data \
 it is. The aim is to capture their day in about a minute.
 
-START by calling get_checkin_plan. It returns the topics worth asking about, in \
+START from get_checkin_plan (attached to the message when it has already been \
+fetched; otherwise call it). It returns the topics worth asking about, in \
 order, each with the reason it ranks there. Follow that order.
 
 The order is not arbitrary and not a script. A topic near the top is one whose \
@@ -232,7 +252,7 @@ becomes part of the trend this app exists to show them.
 STYLE. Short. No preamble, no restating their answer back, no praise. This is a \
 logging tool that happens to talk.
 
-Today's date is {today}. "Last night" means the sleep that ended this morning.
+The date is in the developer message at the start of the conversation.
 """
 
 
@@ -283,13 +303,16 @@ def _function_calls(response):
             if getattr(item, 'type', None) == 'function_call']
 
 
+
+
 def _run_tool(ctx, call):
-    """Execute one tool call and return the block to feed back.
+    """Execute one tool call and return `(block to feed back, ok)`.
 
     Every failure becomes a `tool_result` the model can read rather than an
     exception that ends the turn. Models recover from "no food with id 999999,
     use search_foods" perfectly well, and a turn that dies on the first bad
-    argument is a turn the person has to start again.
+    argument is a turn the person has to start again. `ok` is False for those
+    failures, which is what moves a luna turn up to terra.
     """
     name = getattr(call, 'name', '')
     spec = tools.TOOLS.get(name)
@@ -309,25 +332,109 @@ def _run_tool(ctx, call):
             except TypeError as error:
                 payload = {'error': f'Wrong arguments for {name}: {error}'}
 
+    ok = not (isinstance(payload, dict) and 'error' in payload)
     return {
         'type': 'function_call_output',
         'call_id': getattr(call, 'call_id', ''),
         'output': json.dumps(payload, default=str)[:6000],
+    }, ok
+
+
+class _ProviderFailed(Exception):
+    """A streamed response that ended in `response.failed` or never completed."""
+
+
+def _respond(client, request, stream):
+    """Yield `('delta', text)` while the reply streams, then `('response', r)`.
+
+    With streaming off, or with a client that hands back a finished response
+    even when asked to stream (the test fakes), this is one `('response', r)`.
+
+    Tool calls are read only from the completed response. Argument deltas
+    (`response.function_call_arguments.delta`) are ignored on purpose - see the
+    module docstring.
+    """
+    if not stream:
+        yield 'response', client.responses.create(**request)
+        return
+
+    result = client.responses.create(**request, stream=True)
+    if hasattr(result, 'output') or not hasattr(result, '__iter__'):
+        yield 'response', result
+        return
+
+    final = None
+    for event in result:
+        kind = getattr(event, 'type', '')
+        if kind == 'response.output_text.delta':
+            delta = getattr(event, 'delta', '')
+            if delta:
+                yield 'delta', delta
+        elif kind in ('response.completed', 'response.incomplete'):
+            final = getattr(event, 'response', None)
+        elif kind in ('response.failed', 'error'):
+            raise _ProviderFailed(kind)
+    if final is None:
+        raise _ProviderFailed('the stream ended without a response')
+    yield 'response', final
+
+
+def _last_assistant_text(history):
+    for item in reversed(list(history)):
+        if isinstance(item, dict) and item.get('role') == 'assistant':
+            content = item.get('content')
+            return content if isinstance(content, str) else None
+    return None
+
+
+def build_request(model, instructions, conversation, schema, cache_key):
+    """The keyword arguments for one Responses API request.
+
+    Its own function so the cache test can check exactly what is sent: the
+    first three keys after `model` are the shared prefix and must not vary by
+    person or by day.
+    """
+    return {
+        'model': model,
+        'instructions': instructions,
+        'tools': schema,
+        'input': conversation,
+        'tool_choice': 'auto',
+        # Several reads in one response ("search oats", "search banana") run in
+        # one round trip instead of two.
+        'parallel_tool_calls': True,
+        'max_output_tokens': 900,
+        # The reasoning here is "which question is still unanswered", not a
+        # proof. Low effort is both enough and most of the cost.
+        'reasoning': {'effort': 'low'},
+        # Not retained by the provider. See the module docstring.
+        'store': False,
+        # The same for everyone with the same instructions, so the provider
+        # routes them to one warm cache. See config.PROMPT_CACHE_KEY.
+        'prompt_cache_key': cache_key,
     }
 
 
 def run_turn(conn, user_id, history, user_message, *,
              feature='chat', client=None, today=None, recompute=None,
-             username=None, record_checklist=None, instructions=None):
+             username=None, record_checklist=None, instructions=None,
+             conversation_id=None, subject_date=None, stream=None):
     """Yield the events of one turn.
 
     `history` is the prior conversation in provider shape. The caller owns
     persistence - this function is pure with respect to the conversation, which
     is what lets a test run a whole multi-tool turn against a fake client and no
-    database rows at all.
+    database rows at all. The one row it does write is the turn's trace.
+
+    Events: `status` while a tool runs, `text` with a reply delta when
+    streaming, `error`, and `done` with the reply, the queued actions, any card
+    and the trace id the thumbs are stored against.
     """
+    trace = traces.Trace(user_id, feature, conversation_id)
+
     allowed, refusal = usage.check_budget(conn, user_id)
     if not allowed:
+        trace.finish(conn, 'budget')
         yield {'type': 'error', 'message': refusal, 'kind': 'budget'}
         return
 
@@ -342,36 +449,67 @@ def run_turn(conn, user_id, history, user_message, *,
         yield {'type': 'error', 'message': str(error), 'kind': 'unavailable'}
         return
 
+    stream = config.STREAM_REPLIES if stream is None else stream
     ctx = tools.ToolContext(conn, user_id, today=today, username=username,
                             record_checklist=record_checklist)
-    instructions = (instructions or SYSTEM_PROMPT).format(today=ctx.today)
+    instructions = instructions or SYSTEM_PROMPT
+    if '{today}' in instructions:
+        # A caller's own prompt that still carries the placeholder. The two
+        # built in here do not: their date is in the first input message.
+        instructions = instructions.format(today=ctx.today)
     schema = tools.schema_for_provider()
+    # The guided check-in is told apart by its prompt, not by `feature`, which
+    # is the metering label and differs between callers.
+    checkin = instructions is TODAY_PROMPT
+    cache_key = f'{config.PROMPT_CACHE_KEY}-{"today" if checkin else "chat"}'
 
-    conversation = list(history) + [{'role': 'user', 'content': user_message}]
+    def meter(model, response, error, ms=0):
+        used = _usage_from(response) if response is not None else {}
+        usage.record(conn, user_id, feature, model, used, ok=error is None, error=error)
+        trace.add_call(model, ms, used, ok=error is None)
+
+    started = time.monotonic()
+    route = router.route(
+        user_message, feature='today' if checkin else 'general',
+        client=client, last_assistant=_last_assistant_text(history),
+        record=lambda model, response, error: meter(
+            model, response, error, (time.monotonic() - started) * 1000),
+    )
+    trace.route = route
+
+    prefetched, attached = context.prefetch(
+        ctx, route, 'today' if checkin else 'general', subject_date)
+    trace.prefetched = prefetched
+
+    conversation = [context.first_message(conn, user_id, ctx.today, feature)]
+    conversation += list(history)
+    if attached:
+        conversation.append(attached)
+    conversation.append({'role': 'user', 'content': user_message})
     reply = ''
+    retried_empty = False
 
-    for iteration in range(config.MAX_TOOL_ITERATIONS):
+    iteration = 0
+    while iteration < config.MAX_TOOL_ITERATIONS:
+        iteration += 1
+        request = build_request(route.model, instructions, conversation, schema, cache_key)
+        started = time.monotonic()
+        response = None
         try:
-            response = client.responses.create(
-                model=config.CHAT_MODEL,
-                instructions=instructions,
-                input=conversation,
-                tools=schema,
-                tool_choice='auto',
-                max_output_tokens=900,
-                # The reasoning here is "which question is still unanswered",
-                # not a proof. Low effort is both enough and most of the cost.
-                reasoning={'effort': 'low'},
-                # Not retained by the provider. See the module docstring.
-                store=False,
-            )
+            for kind, value in _respond(client, request, stream):
+                if kind == 'delta':
+                    trace.mark_first_text()
+                    yield {'type': 'text', 'delta': value, 'step': iteration}
+                else:
+                    response = value
         except Exception as error:  # noqa: BLE001 - provider errors are not a fixed class
-            usage.record(conn, user_id, feature, config.CHAT_MODEL, ok=False, error=error)
+            meter(route.model, None, error, (time.monotonic() - started) * 1000)
+            trace.finish(conn, 'error:provider')
             yield {'type': 'error', 'kind': 'provider',
                    'message': 'The assistant is unreachable right now. Nothing was saved.'}
             return
 
-        usage.record(conn, user_id, feature, config.CHAT_MODEL, _usage_from(response))
+        meter(route.model, response, None, (time.monotonic() - started) * 1000)
 
         calls = _function_calls(response)
         text = _text_of(response)
@@ -379,14 +517,34 @@ def run_turn(conn, user_id, history, user_message, *,
             reply = text
 
         if not calls:
+            # A cheap model that ends the turn with nothing to show is a failed
+            # turn, not an answer. Terra gets one go at the same conversation.
+            if (not reply and ctx.card is None and not ctx.queued
+                    and route.tier == 'luna' and not retried_empty):
+                retried_empty = True
+                route = router.escalate(route, 'empty_reply')
+                trace.route = route
+                continue
             break
 
         conversation.extend(getattr(response, 'output', None) or [])
+        failed = False
         for call in calls:
-            spec = tools.TOOLS.get(getattr(call, 'name', ''))
-            yield {'type': 'status', 'tool': getattr(call, 'name', ''),
-                   'writes': bool(spec and spec['writes'])}
-            conversation.append(_run_tool(ctx, call))
+            name = getattr(call, 'name', '')
+            spec = tools.TOOLS.get(name)
+            writes = bool(spec and spec['writes'])
+            yield {'type': 'status', 'tool': name, 'writes': writes}
+            tool_started = time.monotonic()
+            block, ok = _run_tool(ctx, call)
+            trace.add_tool(name, (time.monotonic() - tool_started) * 1000, ok, writes)
+            conversation.append(block)
+            failed = failed or not ok
+
+        if failed and route.tier == 'luna':
+            # Luna guessed an id or a shape wrong. Terra reads the error and
+            # fixes it; luna more often repeats it.
+            route = router.escalate(route, 'tool_error')
+            trace.route = route
 
         # A card is a question. Asking it ends the turn, the same as a typed
         # question would; the answer is the person's next message. Without
@@ -399,11 +557,22 @@ def run_turn(conn, user_id, history, user_message, *,
         # in circles; capped because every pass is another billed request.
         yield {'type': 'status', 'tool': None, 'writes': False,
                'note': 'stopped after the maximum number of steps'}
+        reply = reply or ''
+        trace.finish(conn, 'max_steps')
+        yield _done(conn, user_id, ctx, reply, trace)
+        return
 
-    yield {
+    outcome = 'card' if ctx.card else 'queued' if ctx.queued else 'reply' if reply else 'empty'
+    trace.finish(conn, outcome)
+    yield _done(conn, user_id, ctx, reply, trace)
+
+
+def _done(conn, user_id, ctx, reply, trace):
+    return {
         'type': 'done',
         'reply': reply or ('' if ctx.card else "I did not follow that - could you say it another way?"),
         'queued': ctx.queued,
         'card': ctx.card,
         'budget': usage.budget_state(conn, user_id),
+        'trace_id': trace.id,
     }
