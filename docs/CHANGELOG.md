@@ -5,6 +5,83 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## v2.3.0 - Pulse remembers, speaks first, and reads your plate
+
+Pulse could log a day and answer a question, but it forgot you between chats,
+only spoke when spoken to, was slow and costly on simple logs, and a photo of a
+rice bowl came back as rice, carrot and cucumber. This release makes it faster
+and cheaper on the easy turns, gives it a memory you can see and edit, lets it
+leave short notes, and adds a real kitchen: an inventory, dishes and plate
+photos. The plan behind it is [PULSE_ROADMAP.md](PULSE_ROADMAP.md); how each
+part works is in [ASSISTANT.md](ASSISTANT.md).
+
+### Speed, cost and quality
+
+- **The right model for the turn.** A router sends simple logs to the cheap
+  model and escalates to the chat model only when a turn needs it. The
+  instructions stay byte-identical between turns so the provider's prompt cache
+  applies, and today's log is attached up front instead of costing a round trip.
+- **Replies stream** as they are written, and every reply can be rated.
+- **Per-turn traces** (migration 031): route, tools, timings, tokens and cost,
+  no message content. Admins see them under Admin, Pulse traces.
+- **An eval suite** of 48 scripted conversations that runs without spending
+  money, with an opt-in live mode and before/after comparison.
+
+### Memory
+
+- **Pulse remembers what you tell it to** (migration 032): preferences,
+  allergies, goals. It can recall them and search your own journal (FTS5).
+- **Settings, Memory** shows everything it keeps: pin, edit, delete or forget
+  everything. Each account's memory is its own.
+
+### Notes from Pulse
+
+- **Short notes without being asked** (migration 033): a morning brief, and
+  nudges when a streak is about to end, lunch is missing, a study plan is
+  behind, or a goal or task is due. At most three a day, never in quiet hours,
+  every kind can be turned off. Only the brief (and an optional evening wrap-up)
+  uses a model: once a day on the cheap model, within the spending cap, with a
+  template when the cap is reached.
+- **Phone notifications are opt-in** (Web Push) and need server keys from
+  `scripts/generate_vapid_keys.py`; without them, notes stay in the app.
+
+### Numbers and charts
+
+- **Ask about trends**: "how has my sleep been this month", "compare this week
+  with last", "does sleep track with mood". Answers come with line and bar
+  charts drawn from your data.
+- **Read-back after saving**: what Pulse saved is read back from the database,
+  and a mismatch is shown, never hidden.
+
+### Inventory, dishes and plate photos
+
+- **Nutrition has three areas**: Today's meals, Inventory and Dishes
+  (migration 034). Every account starts with 66 common staples, which can be
+  hidden; add your own items from the library or a scanned label.
+- **Dishes** are built from inventory items and log in one tap.
+- **A plate photo becomes a meal to check.** Pulse lists every component it
+  sees, including dressings, herbs and garnishes. A composed plate is offered as
+  one dish ("Shrimp rice bowl", one line in the meal) or as separate items, with
+  ingredients you can add, remove and adjust. A food the app does not know is
+  added to your inventory with estimated nutrition instead of being dropped.
+  After saving, Pulse asks whether the dish should go in your recipe book. The
+  photo is never stored.
+
+### In the chat
+
+- **One continuous thread** with dates and times; earlier chats load as you
+  scroll up.
+- **The meal picker takes several things**: tick black coffee, boiled eggs and
+  oats, then "Log 3 items". A ticked meal with nothing typed logs at once with
+  no model call.
+- **A plate photo is a turn like any other**: it appears in the thread in
+  order, with Pulse's reply under it.
+
+### Privacy
+
+- Deleting an account removes its memories, notes, notification subscriptions
+  and inventory, and unlinks its Pulse traces, which keep only timings and cost.
+
 ## v2.2.0 - A security review, a leaner codebase, and a better phone
 
 An outside-eyes pass over the whole app. A security review and penetration test

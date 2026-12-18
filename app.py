@@ -1959,6 +1959,10 @@ def delete_user(user_id):
     # The journal index. Deleting lifestyle_days above already cleared it by
     # trigger; this catches a row that drifted from its source.
     conn.execute('DELETE FROM journal_fts WHERE user_id = ?', (user_id,))
+    # Pulse traces hold no content - timings, token counts and cost - and stay
+    # as the operations ledger, but no longer point at the person. What the
+    # table's ON DELETE SET NULL would do if foreign keys were enforced.
+    conn.execute('UPDATE ai_traces SET user_id = NULL WHERE user_id = ?', (user_id,))
 
     conn.execute('DELETE FROM users WHERE id = ?', (user_id,))
     conn.commit()
