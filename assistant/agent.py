@@ -94,6 +94,9 @@ TAPPED ANSWERS. A message ending in a [[...]] tag came from a card. \
 [[meal=M date=D items=ID:GRAMS,...]] gives the exact food ids and grams: call \
 propose_meal with them straight away - no search_foods, no questions - then \
 call present_meal_picker with meal null for the next one, in the same turn. \
+If the words before the tag also name foods the tag does not ("... and also a \
+black coffee"), search_foods for only those and put them in the same \
+propose_meal call as the tag's items: one meal, not two. \
 [[skip meal=M ...]] means nothing to log for M: go straight to \
 present_meal_picker for the next. When present_meal_picker says every meal \
 is logged, stop with one short line. [[sleep date=D]] dates the sleep form \
@@ -250,8 +253,9 @@ turn; the answer arrives as the next message. One card per turn.
 For food use present_meal_picker, for sleep present_sleep_card and for \
 training present_workout_picker rather than building those cards yourself. A message ending in a [[meal=... \
 items=ID:GRAMS,...]] tag carries exact food ids and grams: propose_meal with \
-them directly, without searching. [[skip ...]] means nothing to log. Never \
-mention the tags.
+them directly, without searching; foods typed alongside the tag ("and also \
+...") are searched and added to the same propose_meal. [[skip ...]] means \
+nothing to log. Never mention the tags.
 
 CLOSE WITH WHAT IS OUTSTANDING. The plan carries a follow_up count of open tasks \
 and goals. If there are any, ask once at the end, and call get_open_work for the \

@@ -229,10 +229,11 @@ def _queue_structured(conn, user_id, payload, today):
     return ctx.queued
 
 
-def _answer_tap(conn, user_id, message):
+def _answer_tap(conn, user_id, message, prior=()):
     """{'reply', 'card', 'queued'} for a tap that needs no model, else None."""
     answer = (recipes.handle(conn, user_id, message) or study.handle(conn, user_id, message, _today())
-              or planning.handle(conn, user_id, message, _today()))
+              or planning.handle(conn, user_id, message, _today())
+              or cards.meal_tap(conn, user_id, message, prior, _today()))
     if answer:
         return answer
     card = cards.card_for_tag(conn, user_id, message)
@@ -276,7 +277,7 @@ def chat():
             # A tapped card whose next step is fixed - a workout area's
             # exercises, the next recipe question, saving a picked recipe - is
             # answered here, with no model turn to ask anything in between.
-            handled = None if structured else _answer_tap(conn, user_id, message)
+            handled = None if structured else _answer_tap(conn, user_id, message, prior)
             if handled:
                 queued, reply, model_card = handled['queued'], handled['reply'], handled['card']
                 yield 'data: ' + json.dumps({

@@ -401,10 +401,74 @@ def _meal_label(items):
     return ', '.join(names)
 
 
+def _meal_shown(meal, items):
+    """The words a tapped meal sends: "Breakfast: Oats 60 g, Banana 120 g"."""
+    return f'{meal.title()}: ' + ', '.join(f'{item["name"]} {item["grams"]:g} g' for item in items)
+
+
 def _meal_value(meal, day, items):
-    shown = ', '.join(f'{item["name"]} {item["grams"]:g} g' for item in items)
     tag = ','.join(f'{item["food_id"]}:{item["grams"]:g}' for item in items)
-    return f'{meal.title()}: {shown} [[meal={meal} date={day} items={tag}]]'
+    return f'{_meal_shown(meal, items)} [[meal={meal} date={day} items={tag}]]'
+
+
+_AMOUNT = r'\d+:\d+(?:\.\d+)?'
+MEAL_TAG = re.compile(rf'\[\[meal=(\w+) date=(\d{{4}}-\d{{2}}-\d{{2}}) items=({_AMOUNT}(?:,{_AMOUNT})*)\]\]')
+
+
+def meal_tag_items(tag_items):
+    """`5:60,9:120,5:30` as [(5, 90.0), (9, 120.0)]: one row per food, in order.
+
+    The picker is multi-select, so two picked options can share a food -
+    porridge one day, oats and banana another. The same food twice in one meal
+    is one entry with the grams added, not two rows that look like a mistake.
+    """
+    summed = {}
+    for pair in tag_items.split(','):
+        food_id, grams = pair.split(':')
+        summed[int(food_id)] = round(summed.get(int(food_id), 0.0) + float(grams), 1)
+    return list(summed.items())
+
+
+def meal_tap(conn, user_id, message, prior=(), today=None):
+    """A tapped meal picker, queued without the model: {'reply', 'card', 'queued'}.
+
+    The tag already carries food ids and grams, so the model's whole job was to
+    copy them into propose_meal. That copy is done here. None - leave it to
+    the model - when the message says anything beyond what the tag does, such
+    as foods typed into "Something else", or when the ids no longer resolve.
+    """
+    from . import tools
+    match = MEAL_TAG.search(message or '')
+    if not match or match.group(1) not in MEAL_ORDER or message[match.end():].strip():
+        return None
+    meal, day, raw = match.groups()
+    pairs = meal_tag_items(raw)
+    names = {row['id']: row['name'] for row in conn.execute(
+        f'SELECT id, name FROM foods WHERE id IN ({", ".join("?" for _ in pairs)}) '
+        '  AND (user_id IS NULL OR user_id = ?) AND COALESCE(archived, 0) = 0',
+        (*[food_id for food_id, _ in pairs], user_id),
+    )}
+    if len(names) != len(pairs):
+        return None
+    items = [{'food_id': food_id, 'name': names[food_id], 'grams': grams} for food_id, grams in pairs]
+    listed = [{'name': names.get(int(pair.split(':')[0]), '?'), 'grams': float(pair.split(':')[1])}
+              for pair in raw.split(',')]
+    said = message[:match.start()].strip()
+    if said not in (_meal_shown(meal, items), _meal_shown(meal, listed)):
+        return None
+
+    ctx = tools.ToolContext(conn, user_id, today=today)
+    try:
+        tools.propose_meal(ctx, date=day, meal=meal, items=items)
+    except tools.ToolError:
+        return None
+    done = set(re.findall(r'\[\[(?:skip )?meal=(\w+)', _conversation_text(message, list(prior))))
+    following = next_meal(conn, user_id, day, done | {meal})
+    return {
+        'reply': f'Adding {"snacks" if meal == "snack" else meal}.',
+        'card': meal_picker(conn, user_id, following, day, today) if following else None,
+        'queued': ctx.queued,
+    }
 
 
 def meal_history(conn, user_id, meal, today):
@@ -438,7 +502,7 @@ def meal_history(conn, user_id, meal, today):
 
 
 def meal_picker(conn, user_id, meal, day, today=None):
-    """A tap-one card of this person's recent and usual choices for a meal."""
+    """A tick-several card of this person's recent and usual choices for a meal."""
     meal = meal if meal in MEAL_ORDER else 'snack'
     today = today or day
     combos = meal_history(conn, user_id, meal, day)
@@ -453,6 +517,10 @@ def meal_picker(conn, user_id, meal, day, today=None):
             'value': _meal_value(meal, day, combo['items']),
             'detail': f'{detail} · {kcal} kcal' if kcal else detail,
             'group': group,
+            # What a multi-select combines: the client adds the picked
+            # options' items into one [[meal=...]] tag.
+            'items': [{'food_id': item['food_id'], 'name': item['name'], 'grams': item['grams']}
+                      for item in combo['items']],
         })
 
     for key, combo in list(combos.items())[:3]:
@@ -481,6 +549,8 @@ def meal_picker(conn, user_id, meal, day, today=None):
         'label': 'Skip for now', 'detail': 'Not eaten, or not yet',
         'value': f'I have nothing to log for {meal} [[skip meal={meal} date={day}]]',
         'group': None,
+        # Not a food to add to the others: still sends on the first tap.
+        'single': True,
     })
 
     title = {'snack': 'Any snacks?'}.get(meal, f'What was {meal}?')
@@ -491,10 +561,15 @@ def meal_picker(conn, user_id, meal, day, today=None):
         'topic': 'nutrition',
         'eyebrow': 'Nutrition',
         'title': title,
-        'prompt': ('Tap what you had. You can correct the amounts afterwards.' if len(options) > 1
-                   else 'Type what you had below.'),
+        'prompt': ('Tick everything you had, then log it. You can correct the amounts afterwards.'
+                   if len(options) > 1 else 'Type what you had below.'),
         'allow_other': True,
         'submit_label': 'Continue',
+        # People eat several things at a meal: options toggle, and one button
+        # sends them all as a single meal. Only the meal picker sets this.
+        'multi': True,
+        'meal': meal,
+        'date': day,
         'options': options,
     }
 

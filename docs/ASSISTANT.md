@@ -104,16 +104,27 @@ query, not a guess.
   snacks, starting at the first with nothing logged. It offers the last few
   combinations you had for that meal ("Recent") and the ones you repeat most
   ("Your usual"), each with its calories, plus "Skip for now" and a box for
-  something else.
+  something else. People eat several things at a meal - black coffee, boiled
+  eggs and oats - so its options are ticks, not one-tap answers: tick what you
+  had and "Log 3 items" sends them as one meal. The server marks the card
+  `multi: true` and gives each option its `items`; no other card is
+  multi-select this way. "Skip for now" (`single: true`) still sends on one tap.
 - **The sleep form** (`present_sleep_card`). Bedtime and wake time prefilled
   with your usual times, and a 1-5 quality rating.
 
-A tap sends a sentence with a `[[...]]` tag on the end, such as
-`Breakfast: Oats 60 g [[meal=breakfast date=2026-12-16 items=12:60]]`. The tag
-carries the food ids and grams, so the model queues the meal without searching
-the catalogue again. The panel never shows the tag. A tapped meal then brings
-up the next meal's picker in the same turn, and because the flow is still going,
-the change gets an Open link instead of pulling the page away.
+A card answer is a sentence with a `[[...]]` tag on the end, such as
+`Breakfast: Oats 60 g, Banana 120 g [[meal=breakfast date=2026-12-16 items=12:60,9:120]]`.
+For the meal picker the client builds it from every ticked option, adding the
+grams when the same food is in two of them. The panel never shows the tag.
+
+When the words say exactly what the tag does, the server queues the meal itself
+(`cards.meal_tap`), with no model turn: there is nothing to decide, so it costs
+nothing and answers at once. Anything typed in "Something else" rides along in
+the same message ("... Banana 120 g and also a black coffee [[meal=...]]"); the
+words then say more than the tag, so the turn goes to the model, which searches
+only the typed foods and adds them to the same meal. Either way the next meal's
+picker follows in the same turn, and because the flow is still going, the change
+gets an Open link instead of pulling the page away.
 
 The panel never depends on the model remembering to show a card. If someone
 asks to log meals or sleep and the model answers in plain text,
