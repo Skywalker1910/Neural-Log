@@ -30,7 +30,7 @@ from datetime import date as _date
 
 from flask import Blueprint, Response, jsonify, request, session, stream_with_context
 
-from assistant import actions as action_log, agent, cards, config, label, planning, recipes, store, study, tools, usage
+from assistant import actions as action_log, agent, cards, config, label, planning, recipes, store, study, tools, traces, usage
 from api_support import deferred
 
 assistant_bp = Blueprint('assistant', __name__)
@@ -271,6 +271,7 @@ def chat():
                 conn, user_id, prior, message,
                 feature=kind, today=_today(), recompute=_recompute,
                 username=username, record_checklist=_record_checklist,
+                conversation_id=conversation_id, subject_date=subject_date,
                 # A guided check-in is a different job from free chat, so it
                 # gets its own instructions rather than a paragraph bolted on.
                 instructions=agent.TODAY_PROMPT if kind == 'today' else None,
@@ -346,6 +347,30 @@ def chat():
     # nothing and means the deployment can change without this going quiet.
     response.headers['X-Accel-Buffering'] = 'no'
     return response
+
+
+# --- was that any good --------------------------------------------------------
+
+@assistant_bp.route('/api/assistant/traces/<int:trace_id>/feedback', methods=['POST'])
+@_auth
+def trace_feedback(trace_id):
+    """Thumbs up or down on one of your own replies: `{"value": 1 | -1 | 0}`.
+
+    Stored on the turn's trace, next to the route and model it ran on, so a
+    thumbs-down can be read against what actually happened. Scoped to the
+    caller: a trace id that is not yours is a 404, not a vote.
+    """
+    value = (request.json or {}).get('value')
+    if value not in (1, -1, 0) or isinstance(value, bool):
+        return jsonify({'success': False, 'message': 'Feedback is 1, -1 or 0.'}), 400
+    conn = _get_db()
+    try:
+        found = traces.set_feedback(conn, session.get('user_id'), trace_id, value)
+    finally:
+        conn.close()
+    if not found:
+        return jsonify({'success': False, 'message': 'No such reply.'}), 404
+    return jsonify({'success': True, 'value': value})
 
 
 # --- confirming ----------------------------------------------------------------
@@ -523,5 +548,26 @@ def ai_actions_report():
     conn = _get_db()
     try:
         return jsonify(action_log.report(conn, days))
+    finally:
+        conn.close()
+
+
+@assistant_bp.route('/api/admin/pulse-traces')
+@_admin
+def pulse_traces():
+    """One row per Pulse turn, newest first, with median latency, cost per turn,
+    cache hit rate and the model split over the window. Admin only."""
+    def number(name, default, low, high):
+        try:
+            return max(low, min(high, int(request.args.get(name, default))))
+        except (TypeError, ValueError):
+            return default
+
+    conn = _get_db()
+    try:
+        return jsonify(traces.report(
+            conn, days=number('days', 30, 1, 365), page=number('page', 1, 1, 100000),
+            per_page=number('per_page', 25, 1, 100),
+        ))
     finally:
         conn.close()

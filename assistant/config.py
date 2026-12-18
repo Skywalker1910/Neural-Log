@@ -53,6 +53,63 @@ CHAT_MODEL = (os.environ.get('OPENAI_CHAT_MODEL') or 'gpt-5.6-terra').strip()
 EXTRACTION_MODEL = (os.environ.get('OPENAI_EXTRACTION_MODEL') or 'gpt-5.6-luna').strip()
 
 
+def _env_flag(name, default):
+    raw = (os.environ.get(name) or '').strip().lower()
+    if not raw:
+        return default
+    return raw in ('1', 'true', 'yes', 'on')
+
+
+# --- which model, per turn (assistant/router.py) ------------------------------
+
+#: The three tiers a Pulse turn can run on. Named after the models rather than
+#: "small/medium/large" so that a log line saying `luna` means something to the
+#: person reading the bill.
+#:
+#: *luna* takes the turns that are transcription: "2 eggs for breakfast", a
+#: tapped meal card, "what did I eat today?". *terra* takes the turns that are
+#: judgement: corrections, planning, advice, anything the rules cannot place.
+#: *sol* is reserved for the heaviest generation and is off until somebody
+#: decides it is worth four times the price.
+#:
+#: Each tier is its own variable, so swapping the cheap model for next year's
+#: cheap model is an environment change, not a release.
+MODEL_TIERS = {
+    'luna': (os.environ.get('PULSE_MODEL_LUNA') or EXTRACTION_MODEL).strip(),
+    'terra': (os.environ.get('PULSE_MODEL_TERRA') or CHAT_MODEL).strip(),
+    'sol': (os.environ.get('PULSE_MODEL_SOL') or 'gpt-5.6-sol').strip(),
+}
+
+#: The router itself. Off means every turn runs on terra, exactly as before the
+#: router existed - the escape hatch if a cheap model starts getting simple logs
+#: wrong in a way the traces show.
+ROUTER_ENABLED = _env_flag('PULSE_ROUTER', True)
+
+#: Whether a message the rules cannot place is shown to luna for a one-word
+#: verdict. It costs a short request (about $0.0002 and a few hundred
+#: milliseconds), which is only worth paying because a turn routed to luna
+#: instead of terra saves roughly ten times that.
+ROUTER_CLASSIFY = _env_flag('PULSE_ROUTER_CLASSIFY', True)
+
+#: Sol stays off unless asked for. When on, only the heaviest generation (a
+#: study plan or a goal's milestones from a finished form) is routed to it.
+SOL_ENABLED = _env_flag('PULSE_SOL_ENABLED', False)
+
+#: Attach `get_day` for the subject date to the first request instead of
+#: waiting for the model to ask for it, which it does on nearly every turn.
+PREFETCH_ENABLED = _env_flag('PULSE_PREFETCH', True)
+
+#: Stream the reply text to the panel as it is written. Tool-call arguments are
+#: never streamed: they are acted on only once the response is complete.
+STREAM_REPLIES = _env_flag('PULSE_STREAM', True)
+
+#: One key for every Pulse request with the same instructions, so the provider
+#: routes them to the same cache whichever account sent them. The prefix is
+#: byte-identical across people (see agent.context_blocks); this is what lets
+#: the second person of the morning reuse the first one's cached prefix.
+PROMPT_CACHE_KEY = (os.environ.get('PULSE_PROMPT_CACHE_KEY') or 'neural-log-pulse').strip()
+
+
 # --- what it costs -----------------------------------------------------------
 
 #: (input $/1M, output $/1M). Published rates as of September 2026.
