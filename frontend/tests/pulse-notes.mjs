@@ -48,6 +48,7 @@ await context.route('**/api/**', async route => {
   else if (path === '/api/gamification/summary') body = { level: 3, xp_for_next_level: 100, xp_into_level: 20, current_streak: 0, badges: [] }
   else if (path === '/api/assistant/state') body = { configured: true, pending_proposal: null, budget: {}, pulse_unread: unread }
   else if (path === '/api/assistant/conversation') body = { messages: [] }
+  else if (path === '/api/assistant/thread') body = { messages: [], next: null }
   else if (path === '/api/pulse/notes') body = { notes, unread }
   else if (path === '/api/pulse/notes/read-all') { calls.readAll += 1; unread = 0; notes = notes.map(n => ({ ...n, read: true })); body = { success: true, unread: 0 } }
   else if (/^\/api\/pulse\/notes\/\d+\/dismiss$/.test(path)) {

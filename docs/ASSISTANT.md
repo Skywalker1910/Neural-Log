@@ -337,6 +337,30 @@ The server keeps a free chat going for six hours (`CHAT_RESUME_HOURS`), and a ch
 - **An empty chat offers starters.** Log a meal, last night's sleep, a workout or a study session. Each one puts a sentence opener in the composer ("For breakfast I had …") for you to finish, because free chat saves what it hears and a sample meal sent with one tap would be logged as eaten. Only the question "What have I logged today?" is sent straight away.
 - **The composer** grows to a few lines. Enter sends and Shift+Enter adds a line. Escape closes the panel.
 
+### One continuous thread
+
+Pulse reads like a messaging app: every conversation you have had with it, end
+to end, newest at the bottom. A date chip marks each new day, a thin line marks
+where one conversation gave way to the next ("New chat", or "Check-in for Mon,
+Dec 14" for a guided check-in, which can be about a different day from the one
+it happened on), and every message carries its time.
+
+- **Opening the panel** shows the live conversation and reads one page of
+  earlier messages above it, staying at the bottom.
+- **Scrolling up** reads 30 more at a time from
+  `GET /api/assistant/thread?before=<message id>&limit=30` until "The start of
+  your chats with Pulse". Paging is by message id, so new messages arriving
+  never shift a page, and nothing is read until you scroll to it.
+- **New chat** draws a line rather than clearing the screen. It still closes
+  the conversation, so the next message starts without the old turns.
+
+**It costs nothing per turn.** The thread is display only. The model still
+receives the live conversation (at most `MAX_HISTORY_MESSAGES`) and your
+confirmed memories, never the scrolled-back history. On the server a page is
+one indexed query of about 30 short rows; at about 60 characters a message,
+a year of heavy use by ten people is tens of megabytes on disk. Charts and
+cards are not stored with messages, so older replies show their text.
+
 ### Why it asks about the right things
 
 The first thing the model reads is always `get_day`, and it returns

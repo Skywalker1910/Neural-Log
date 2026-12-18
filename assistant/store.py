@@ -127,6 +127,69 @@ def history(conn, conversation_id, limit=None):
     return out
 
 
+def _iso_utc(stamp):
+    """SQLite's CURRENT_TIMESTAMP is UTC without saying so; say so."""
+    return f"{str(stamp).replace(' ', 'T')}Z" if stamp else None
+
+
+def _text_of(raw):
+    """A stored message as display text, or None for tool calls and the like."""
+    try:
+        content = json.loads(raw)
+    except ValueError:
+        content = raw
+    return content if isinstance(content, str) and content.strip() else None
+
+
+def conversation_messages(conn, conversation_id, limit=50):
+    """The live conversation as the panel shows it: text turns with ids and times."""
+    rows = conn.execute(
+        'SELECT id, role, content, created_at FROM ai_messages WHERE conversation_id = ? '
+        "AND role IN ('user', 'assistant') ORDER BY id DESC LIMIT ?",
+        (conversation_id, limit),
+    ).fetchall()
+    out = []
+    for row in reversed(rows):
+        text = _text_of(row['content'])
+        if text is not None:
+            out.append({'id': row['id'], 'role': row['role'], 'text': text,
+                        'at': _iso_utc(row['created_at']), 'conversation_id': conversation_id})
+    return out
+
+
+def thread(conn, user_id, before=None, limit=30):
+    """Every conversation this person has had, as one thread, newest first.
+
+    What the panel scrolls back through. Display only: the model still sees the
+    live conversation and nothing else, so a long thread costs nothing per turn.
+
+    Keyset paging on the message id - ids only grow, so "older than this id" is
+    stable while new messages arrive, and a page costs the same however far back
+    it is. Tool calls and other non-text rows are skipped after the LIMIT, so a
+    page can be short; `next` is still right because it is the last id *read*.
+    """
+    rows = conn.execute(
+        'SELECT m.id, m.role, m.content, m.created_at, c.id AS conversation_id, c.kind, c.subject_date '
+        'FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id '
+        "WHERE c.user_id = ? AND m.role IN ('user', 'assistant') AND (? IS NULL OR m.id < ?) "
+        'ORDER BY m.id DESC LIMIT ?',
+        (user_id, before, before, limit + 1),
+    ).fetchall()
+    more = len(rows) > limit
+    rows = rows[:limit]
+    messages = []
+    for row in rows:
+        text = _text_of(row['content'])
+        if text is None:
+            continue
+        messages.append({
+            'id': row['id'], 'role': row['role'], 'text': text, 'at': _iso_utc(row['created_at']),
+            'conversation_id': row['conversation_id'], 'kind': row['kind'],
+            'subject_date': row['subject_date'],
+        })
+    return messages, (rows[-1]['id'] if more and rows else None)
+
+
 def add_message(conn, conversation_id, role, content):
     conn.execute(
         'INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, ?, ?)',

@@ -121,10 +121,33 @@ def conversation():
     conn = _get_db()
     try:
         conversation_id = store.find_conversation(conn, session.get('user_id'), kind, subject_date)
-        turns = store.history(conn, conversation_id, limit=50) if conversation_id else []
+        messages = store.conversation_messages(conn, conversation_id) if conversation_id else []
     finally:
         conn.close()
-    return jsonify({'messages': [{'role': turn['role'], 'text': turn['content']} for turn in turns]})
+    return jsonify({'messages': messages, 'conversation_id': conversation_id})
+
+
+@assistant_bp.route('/api/assistant/thread')
+@_auth
+def chat_thread():
+    """Earlier messages, across every conversation, for scrolling back.
+
+    `before` is a message id (the oldest one on screen); `limit` is 1-50.
+    Returns `{messages, next}`, newest first, where `next` is the cursor for
+    the page after this one or null at the start of the thread.
+    """
+    raw_before = request.args.get('before', '')
+    raw_limit = request.args.get('limit', '30')
+    if not raw_limit.isdigit() or (raw_before and not raw_before.isdigit()):
+        return jsonify({'success': False, 'message': 'before and limit must be whole numbers.'}), 400
+    limit = max(1, min(int(raw_limit), 50))
+    conn = _get_db()
+    try:
+        messages, cursor = store.thread(conn, session.get('user_id'),
+                                        before=int(raw_before) if raw_before else None, limit=limit)
+    finally:
+        conn.close()
+    return jsonify({'messages': messages, 'next': cursor})
 
 
 @assistant_bp.route('/api/assistant/conversation/reset', methods=['POST'])

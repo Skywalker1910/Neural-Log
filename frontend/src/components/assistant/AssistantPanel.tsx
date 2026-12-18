@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import {
@@ -10,7 +10,7 @@ import { m } from 'motion/react'
 import { api } from '../../api/client'
 import { openAssistant, type OpenAssistantRequest } from '../../lib/assistantBus'
 import {
-  readMealPhoto, streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type ChartSpec, type ProposedAction,
+  readMealPhoto, streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type ProposedAction,
   type WorkoutSubmission,
   visibleText,
 } from '../../api/assistant'
@@ -26,6 +26,9 @@ import { InputCard } from './InputCard'
 import { ReplyFeedback } from './ReplyFeedback'
 import { ChartCard } from './ChartCard'
 import { PulseNotesInbox } from './PulseNotesInbox'
+import {
+  dividersBefore, fromStored, now, timeLabel, type StoredMessage, type ThreadPage, type Turn,
+} from './chatThread'
 
 /**
  * The assistant, as a panel over whatever page you are on.
@@ -41,15 +44,6 @@ import { PulseNotesInbox } from './PulseNotesInbox'
  * without a key is not a broken instance; it is the app as it was last week,
  * and every workspace the assistant can reach is reachable by hand.
  */
-
-interface Turn {
-  role: 'user' | 'assistant'
-  text: string
-  /** This session's replies carry their trace, which the thumbs rate. */
-  traceId?: number | null
-  /** Charts the analytics tools drew for this reply. Not kept in history. */
-  charts?: ChartSpec[]
-}
 
 /** What the status events look like to a person, rather than to a developer. */
 const TOOL_LABELS: Record<string, string> = {
@@ -130,6 +124,64 @@ const STARTERS: { icon: LucideIcon; accent: Accent; label: string; text: string 
 ]
 
 /** The assistant's mark: the same sparkle the app uses for everything AI-written. */
+/** A message: the bubble, its time, and any charts drawn under it. */
+function Bubble({ message }: { message: Turn }) {
+  const mine = message.role === 'user'
+  return (
+    <>
+      {(message.text || !message.charts) && (
+        <div className={cn('flex items-end gap-2', mine ? 'justify-end' : 'justify-start')}>
+          {!mine && <AssistantMark />}
+          <div
+            className={cn(
+              'max-w-[82%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-label leading-relaxed',
+              mine
+                ? 'assistant-bubble-user rounded-br-md text-ink'
+                : 'rounded-bl-md border border-line bg-surface-card text-ink',
+            )}
+          >
+            <span>{mine ? visibleText(message.text) : message.text}</span>
+            {message.at && (
+              <time dateTime={message.at} className="assistant-time mt-1 block text-right text-[11px] leading-none text-ink-subtle">
+                {timeLabel(message.at)}
+              </time>
+            )}
+          </div>
+        </div>
+      )}
+      {message.charts?.map((chart) => <ChartCard key={chart.id} spec={chart} />)}
+    </>
+  )
+}
+
+/** The day chip and the "New chat" line that go above a message, if any. */
+function Dividers({ previous, current, live }: {
+  previous: Turn | undefined
+  current: Turn
+  live: { group: string; kind: 'general' | 'today' }
+}) {
+  const { day, chat } = dividersBefore(previous, current, live)
+  if (!day && !chat) return null
+  return (
+    <div className="space-y-2 pt-1">
+      {chat && (
+        <div className="flex items-center gap-3 text-meta text-ink-subtle" role="separator" aria-label={chat}>
+          <span className="h-px flex-1 bg-line" aria-hidden />
+          <span>{chat}</span>
+          <span className="h-px flex-1 bg-line" aria-hidden />
+        </div>
+      )}
+      {day && (
+        <div className="flex justify-center">
+          <span className="assistant-day-chip rounded-pill border border-line bg-surface-card px-3 py-1 text-meta font-medium text-ink-muted">
+            {day}
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function AssistantMark({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
   return (
     <span
@@ -170,6 +222,21 @@ export function AssistantPanel({
   const [savingProposal, setSavingProposal] = useState(false)
 
   const [historyLoaded, setHistoryLoaded] = useState(false)
+  // Earlier conversations, oldest first, shown above the live one. Read a page
+  // at a time as the reader scrolls up; never sent to the model.
+  const [earlier, setEarlier] = useState<Turn[]>([])
+  // Where the next page starts: a message id, 'newest' when nothing is on
+  // screen yet, null at the start of the thread, undefined until known.
+  const [threadBefore, setThreadBefore] = useState<number | 'newest' | null | undefined>(undefined)
+  const [loadingEarlier, setLoadingEarlier] = useState(false)
+  // Mirrors of the paging state for the scroll observer, which outlives renders.
+  const cursorRef = useRef<number | 'newest' | null | undefined>(undefined)
+  const loadingRef = useRef(false)
+  const atTopRef = useRef(false)
+  const loadRef = useRef<() => void>(() => {})
+  const [liveGroup, setLiveGroup] = useState(() => `new-${Date.now()}`)
+  const topRef = useRef<HTMLDivElement>(null)
+  const anchor = useRef<{ height: number; top: number; atBottom: boolean } | null>(null)
   const reduced = usePrefersReducedMotion()
   const subjectDate = request.date ?? todayISO()
 
@@ -193,7 +260,7 @@ export function AssistantPanel({
       const result = await readMealPhoto(prepared.blob, { date: subjectDate })
       setProposal(result.proposal)
       const missing = result.unmatched.map((item) => item.name)
-      setTurns((current) => [...current, { role: 'assistant', text: missing.length
+      setTurns((current) => [...current, { at: now(), role: 'assistant', text: missing.length
         ? `Here is what I could match from your photo. I could not place ${missing.join(', ')}; tell me what it was, or pick it on the Nutrition page.`
         : 'Here is what I see on your plate. Check the portions, then save.' }])
     } catch (failure) {
@@ -227,11 +294,73 @@ export function AssistantPanel({
   useEffect(() => {
     const query = new URLSearchParams({ kind: request.kind, date: subjectDate })
     void api
-      .get<{ messages: Turn[] }>(`/api/assistant/conversation?${query}`)
-      .then((history) => setTurns((current) => (current.length ? current : history.messages)))
-      .catch(() => {})
+      .get<{ messages: StoredMessage[]; conversation_id?: number | null }>(`/api/assistant/conversation?${query}`)
+      .then((history) => {
+        if (history.conversation_id) setLiveGroup(`c${history.conversation_id}`)
+        setTurns((current) => (current.length ? current : history.messages.map(fromStored)))
+        cursorRef.current = history.messages.length ? history.messages[0].id : 'newest'
+        setThreadBefore(cursorRef.current)
+        // The top is usually on screen when the panel opens; fill it now.
+        if (atTopRef.current) loadRef.current()
+      })
+      .catch(() => { cursorRef.current = null; setThreadBefore(null) })
       .finally(() => setHistoryLoaded(true))
   }, [request.kind, subjectDate])
+
+  /** One page of earlier messages, prepended without moving what is on screen. */
+  async function loadEarlier() {
+    const before = cursorRef.current
+    if (before === null || before === undefined || loadingRef.current) return
+    loadingRef.current = true
+    setLoadingEarlier(true)
+    const params = new URLSearchParams({ limit: '30' })
+    if (before !== 'newest') params.set('before', String(before))
+    try {
+      const page = await api.get<ThreadPage>(`/api/assistant/thread?${params}`)
+      const box = scrollRef.current
+      anchor.current = box
+        ? { height: box.scrollHeight, top: box.scrollTop, atBottom: box.scrollHeight - box.scrollTop - box.clientHeight < 80 }
+        : null
+      setEarlier((current) => [...page.messages.map(fromStored).reverse(), ...current])
+      cursorRef.current = page.next
+      setThreadBefore(page.next)
+    } catch {
+      cursorRef.current = null
+      setThreadBefore(null)
+    } finally {
+      loadingRef.current = false
+      setLoadingEarlier(false)
+    }
+    // A short thread keeps filling until the top is off screen or reached.
+    if (atTopRef.current && cursorRef.current !== null) window.setTimeout(() => loadRef.current(), 60)
+  }
+
+  useEffect(() => {
+    loadRef.current = () => void loadEarlier()
+  })
+
+  // Keep the reader where they were: older messages grow the list upward, so
+  // the scroll offset moves by exactly what was added. Someone still at the
+  // bottom (the panel just opened) stays at the bottom.
+  useLayoutEffect(() => {
+    const box = scrollRef.current
+    const before = anchor.current
+    if (!box || !before) return
+    anchor.current = null
+    box.scrollTop = before.atBottom ? box.scrollHeight : before.top + (box.scrollHeight - before.height)
+  }, [earlier])
+
+  useEffect(() => {
+    const marker = topRef.current
+    const root = scrollRef.current
+    if (!marker || !root || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => {
+      atTopRef.current = entry.isIntersecting
+      if (entry.isIntersecting) loadRef.current()
+    }, { root, rootMargin: '240px 0px 0px 0px' })
+    observer.observe(marker)
+    return () => observer.disconnect()
+  }, [])
 
   // A check-in starts itself. Somebody who pressed "check in by chat" has
   // already said what they want; making them type "hello" first is friction for
@@ -271,7 +400,10 @@ export function AssistantPanel({
       setError('Could not start a new chat. Try again.')
       return
     }
+    // The finished conversation stays on screen, above a "New chat" line.
+    setEarlier((current) => [...current, ...turns.map((turn) => ({ ...turn, group: turn.group ?? liveGroup }))])
     setTurns([])
+    setLiveGroup(`new-${Date.now()}`)
     setInput('')
     setError(null)
     setInputCard(null)
@@ -307,7 +439,7 @@ export function AssistantPanel({
     setError(null)
     setInputCard(null)
     setApplied(null)
-    setTurns((current) => [...current, { role: 'user', text: message }])
+    setTurns((current) => [...current, { at: now(), role: 'user', text: message }])
     setBusy(true)
     setStatus('thinking')
     // A turn that ends on another card is mid-flow (breakfast, then lunch):
@@ -335,7 +467,7 @@ export function AssistantPanel({
           if (autoApply && event.queued.length > 0 && !event.reply && !charts) continue
           // A card can be the whole reply; it is drawn below, not as a bubble.
           if (!event.reply.trim() && !charts) continue
-          setTurns((current) => [...current, { role: 'assistant', text: event.reply.trim(), traceId: event.trace_id, charts }])
+          setTurns((current) => [...current, { at: now(), role: 'assistant', text: event.reply.trim(), traceId: event.trace_id, charts }])
         } else if (event.type === 'proposal') {
           setProposal({ id: event.id, actions: event.actions })
         } else if (event.type === 'input_card') {
@@ -382,7 +514,7 @@ export function AssistantPanel({
           setApplied({ actions: result.actions, failed: result.failed ?? null, warnings: result.warnings ?? [] })
           if (shouldFollow(request.kind, result.actions)) navigate(result.actions[0].target!.path)
         } else {
-          setTurns((current) => [...current, { role: 'assistant', text: 'Done.' }])
+          setTurns((current) => [...current, { at: now(), role: 'assistant', text: 'Done.' }])
         }
       }
     } catch (failure) {
@@ -413,6 +545,7 @@ export function AssistantPanel({
 
   const checkIn = request.kind === 'today'
   const empty = turns.length === 0 && !proposal && !busy
+  const live = { group: liveGroup, kind: request.kind === 'today' ? 'today' as const : 'general' as const }
 
   return (
     <m.aside
@@ -446,6 +579,26 @@ export function AssistantPanel({
       </header>
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5" aria-live="polite">
+        {/* Earlier conversations. Not announced: they are history, not news. */}
+        <div ref={topRef} aria-hidden className="h-px" />
+        {(earlier.length > 0 || loadingEarlier) && (
+          <section aria-live="off" aria-label="Earlier messages" className="mb-3 space-y-3">
+            {loadingEarlier && (
+              <p className="flex items-center justify-center gap-2 py-1 text-meta text-ink-subtle">
+                <Loader2 size={14} className="animate-spin" aria-hidden /> Loading earlier messages
+              </p>
+            )}
+            {threadBefore === null && earlier.length > 0 && (
+              <p className="py-1 text-center text-meta text-ink-subtle">The start of your chats with Pulse</p>
+            )}
+            {earlier.map((message, index) => (
+              <div key={message.id ?? `earlier-${index}`} className="space-y-2">
+                <Dividers previous={earlier[index - 1]} current={message} live={live} />
+                <Bubble message={message} />
+              </div>
+            ))}
+          </section>
+        )}
         {/* Notes Pulse left on its own. A note's action only starts a chat. */}
         {!checkIn && (
           <PulseNotesInbox
@@ -487,22 +640,8 @@ export function AssistantPanel({
               transition={{ duration: 0.2 }}
               className="space-y-2"
             >
-              {(message.text || !message.charts) && (
-                <div className={cn('flex items-end gap-2', message.role === 'user' ? 'justify-end' : 'justify-start')}>
-                  {message.role === 'assistant' && <AssistantMark />}
-                  <div
-                    className={cn(
-                      'max-w-[82%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-label leading-relaxed',
-                      message.role === 'user'
-                        ? 'assistant-bubble-user rounded-br-md text-ink'
-                        : 'rounded-bl-md border border-line bg-surface-card text-ink',
-                    )}
-                  >
-                    {message.role === 'user' ? visibleText(message.text) : message.text}
-                  </div>
-                </div>
-              )}
-              {message.charts?.map((chart) => <ChartCard key={chart.id} spec={chart} />)}
+              <Dividers previous={index > 0 ? turns[index - 1] : earlier[earlier.length - 1]} current={message} live={live} />
+              <Bubble message={message} />
             </m.div>
           )).flatMap((bubble, index) => {
             const traceId = turns[index].traceId
