@@ -152,7 +152,7 @@ function useColumns() {
 
 const panelId = (category: FoodCategory) => `inventory-${category}`
 
-/** One category's tile. It never moves: opening it shows the items below its row. */
+/** One category's tile. It never moves: opening it shows the items below its row, and closes any other. */
 function CategoryTile({ category, items, open, onToggle }: {
   category: FoodCategory
   items: InventoryItem[]
@@ -216,8 +216,10 @@ function CategoryItems({ category, children }: { category: FoodCategory; childre
  */
 export function InventoryPanel({ onLog, onScan, onAddManually, locked }: InventoryPanelProps) {
   const [search, setSearch] = useState('')
-  // What the person opened or closed; anything else follows the defaults below.
-  const [toggled, setToggled] = useState<Partial<Record<FoodCategory, boolean>>>({})
+  // One category open at a time: opening another closes the last, so the page
+  // never grows into a stack of lists. Undefined until the person picks one,
+  // and again after a new search - then the defaults below decide.
+  const [chosen, setChosen] = useState<FoodCategory | null | undefined>(undefined)
   const location = useLocation()
   const [showHidden, setShowHidden] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -240,12 +242,17 @@ export function InventoryPanel({ onLog, onScan, onAddManually, locked }: Invento
   const highlighted = useMemo(() => {
     const ids = new Set((new URLSearchParams(location.search).get('highlight') ?? '')
       .split(',').filter((key) => key.startsWith('pantry_items:')).map((key) => Number(key.split(':')[1])))
-    return new Set((query.data?.items ?? []).filter((item) => ids.has(item.id)).map((item) => item.food.category))
+    return (query.data?.items ?? []).find((item) => ids.has(item.id))?.food.category ?? null
   }, [location.search, query.data])
 
   const searching = search.trim() !== ''
-  // Searching opens every category with a match: the results are the point.
-  const isOpen = (name: FoodCategory) => toggled[name] ?? (searching || highlighted.has(name))
+  // By default: the category Pulse pointed at, or while searching the first
+  // one with a match (the others with matches show as tiles).
+  const present = (name: FoodCategory | null | undefined) => groups.some(([group]) => group === name)
+  const openCategory = chosen !== undefined && (chosen === null || present(chosen))
+    ? chosen
+    : highlighted ?? (searching ? groups[0]?.[0] ?? null : null)
+  const isOpen = (name: FoodCategory) => openCategory === name
   const columns = useColumns()
   // Tiles in fixed rows; an open tile's items go under its own row, so opening
   // one never moves another.
@@ -272,7 +279,7 @@ export function InventoryPanel({ onLog, onScan, onAddManually, locked }: Invento
         <label className="relative block">
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" aria-hidden />
           <input
-            type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+            type="search" value={search} onChange={(event) => { setSearch(event.target.value); setChosen(undefined) }}
             placeholder="Search your inventory or a cuisine" aria-label="Search your inventory"
             className="w-full rounded-md border border-line bg-surface-base py-2 pl-9 pr-3 text-label text-ink outline-none focus:border-brand"
           />
@@ -301,7 +308,7 @@ export function InventoryPanel({ onLog, onScan, onAddManually, locked }: Invento
                         category={name}
                         items={items}
                         open={isOpen(name)}
-                        onToggle={() => setToggled((current) => ({ ...current, [name]: !isOpen(name) }))}
+                        onToggle={() => setChosen(isOpen(name) ? null : name)}
                       />
                     ))}
                   </div>
