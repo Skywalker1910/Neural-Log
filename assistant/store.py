@@ -22,7 +22,7 @@ as that browser, and against a future version of the client with a bug in it.
 """
 import json
 
-from . import actions as action_log, config, tools
+from . import actions as action_log, config, readback, tools
 
 
 # --- conversations -------------------------------------------------------------
@@ -125,6 +125,69 @@ def history(conn, conversation_id, limit=None):
         if isinstance(content, str) and content.strip():
             out.append({'role': row['role'], 'content': content})
     return out
+
+
+def _iso_utc(stamp):
+    """SQLite's CURRENT_TIMESTAMP is UTC without saying so; say so."""
+    return f"{str(stamp).replace(' ', 'T')}Z" if stamp else None
+
+
+def _text_of(raw):
+    """A stored message as display text, or None for tool calls and the like."""
+    try:
+        content = json.loads(raw)
+    except ValueError:
+        content = raw
+    return content if isinstance(content, str) and content.strip() else None
+
+
+def conversation_messages(conn, conversation_id, limit=50):
+    """The live conversation as the panel shows it: text turns with ids and times."""
+    rows = conn.execute(
+        'SELECT id, role, content, created_at FROM ai_messages WHERE conversation_id = ? '
+        "AND role IN ('user', 'assistant') ORDER BY id DESC LIMIT ?",
+        (conversation_id, limit),
+    ).fetchall()
+    out = []
+    for row in reversed(rows):
+        text = _text_of(row['content'])
+        if text is not None:
+            out.append({'id': row['id'], 'role': row['role'], 'text': text,
+                        'at': _iso_utc(row['created_at']), 'conversation_id': conversation_id})
+    return out
+
+
+def thread(conn, user_id, before=None, limit=30):
+    """Every conversation this person has had, as one thread, newest first.
+
+    What the panel scrolls back through. Display only: the model still sees the
+    live conversation and nothing else, so a long thread costs nothing per turn.
+
+    Keyset paging on the message id - ids only grow, so "older than this id" is
+    stable while new messages arrive, and a page costs the same however far back
+    it is. Tool calls and other non-text rows are skipped after the LIMIT, so a
+    page can be short; `next` is still right because it is the last id *read*.
+    """
+    rows = conn.execute(
+        'SELECT m.id, m.role, m.content, m.created_at, c.id AS conversation_id, c.kind, c.subject_date '
+        'FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id '
+        "WHERE c.user_id = ? AND m.role IN ('user', 'assistant') AND (? IS NULL OR m.id < ?) "
+        'ORDER BY m.id DESC LIMIT ?',
+        (user_id, before, before, limit + 1),
+    ).fetchall()
+    more = len(rows) > limit
+    rows = rows[:limit]
+    messages = []
+    for row in rows:
+        text = _text_of(row['content'])
+        if text is None:
+            continue
+        messages.append({
+            'id': row['id'], 'role': row['role'], 'text': text, 'at': _iso_utc(row['created_at']),
+            'conversation_id': row['conversation_id'], 'kind': row['kind'],
+            'subject_date': row['subject_date'],
+        })
+    return messages, (rows[-1]['id'] if more and rows else None)
 
 
 def add_message(conn, conversation_id, role, content):
@@ -298,7 +361,7 @@ def apply(conn, user_id, proposal_id, submitted_actions=None, recompute=None,
 
     ctx = tools.ToolContext(conn, user_id, today=today, username=username,
                             record_checklist=record_checklist)
-    applied, failed, logged = [], None, []
+    applied, failed, logged, warnings = [], None, [], []
 
     for action in actions:
         ctx.effect = None
@@ -313,9 +376,19 @@ def apply(conn, user_id, proposal_id, submitted_actions=None, recompute=None,
             conn, user_id, action, message, ctx.effect,
             proposal_id=proposal_id, conversation_id=row['conversation_id'],
         )
-        logged.append(action_log.describe(action_log.get(conn, user_id, action_id)))
+        described = action_log.describe(action_log.get(conn, user_id, action_id))
+        # What landed, read back from the rows - see assistant/readback.py.
+        check = readback.read_back(conn, user_id, action, ctx.effect, today=ctx.today)
+        described['stored_summary'] = check['stored_summary']
+        # Something to offer once it is saved, e.g. keeping a dish in the recipe book.
+        if isinstance(ctx.effect, dict) and ctx.effect.get('offer'):
+            described['offer'] = ctx.effect['offer']
+        described['warning'] = check['warning']
+        if check['warning']:
+            warnings.append(check['warning'])
+        logged.append(described)
 
-    result = {'applied': applied, 'failed': failed}
+    result = {'applied': applied, 'failed': failed, 'warnings': warnings}
     conn.execute(
         'UPDATE ai_proposals SET status = ?, result = ?, resolved_at = CURRENT_TIMESTAMP '
         'WHERE id = ?',

@@ -442,6 +442,7 @@ def test_deleting_an_account_takes_its_assistant_history_with_it(client, app_mod
                  (conversation,))
     conn.execute("INSERT INTO ai_suggestions (user_id, kind, payload) VALUES (?, 'recipe', '{}')", (bob,))
     conn.execute("INSERT INTO weekly_posts (user_id, week_end) VALUES (?, '2026-11-01')", (bob,))
+    conn.execute("INSERT INTO ai_traces (user_id, feature, outcome) VALUES (?, 'general', 'reply')", (bob,))
     conn.commit()
     switch(client, 'owner')
 
@@ -451,6 +452,9 @@ def test_deleting_an_account_takes_its_assistant_history_with_it(client, app_mod
         assert conn.execute(f'SELECT COUNT(*) FROM {table} WHERE user_id = ?', (bob,)).fetchone()[0] == 0
     assert conn.execute('SELECT COUNT(*) FROM ai_messages WHERE conversation_id = ?',
                         (conversation,)).fetchone()[0] == 0
+    # The trace stays for cost history, unlinked from the person.
+    assert conn.execute('SELECT COUNT(*) FROM ai_traces WHERE user_id = ?', (bob,)).fetchone()[0] == 0
+    assert conn.execute('SELECT COUNT(*) FROM ai_traces WHERE user_id IS NULL').fetchone()[0] == 1
     conn.close()
 
 

@@ -1,11 +1,13 @@
 import { Fragment, useState } from 'react'
 import {
-  ArrowUpRight, BedDouble, Droplets, Dumbbell, GraduationCap, Sparkles, Star, Target,
+  ArrowUpRight, BedDouble, Check, Droplets, Dumbbell, GraduationCap, Sparkles, Star, Target,
   UtensilsCrossed, type LucideIcon,
 } from 'lucide-react'
 import { m } from 'motion/react'
 
-import type { AssistantInputCard, AssistantInputField, WorkoutSubmission } from '../../api/assistant'
+import {
+  combinedMealMessage, type AssistantInputCard, type AssistantInputField, type WorkoutSubmission,
+} from '../../api/assistant'
 import { WorkoutRowsCard } from './WorkoutRowsCard'
 import { QuizCard } from './QuizCard'
 import { Button } from '../ui/Button'
@@ -197,6 +199,21 @@ export function InputCard({
     finish([parts.join('; '), card.message_suffix].filter(Boolean).join(' '))
   }
 
+  // The meal picker: ticked options become one meal, sent with one button.
+  // A typed extra rides along in the same message so it joins that meal.
+  const meals = Boolean(card.multi && card.meal && card.date)
+  const picked = (card.options ?? []).filter((option) => !option.single && selected.includes(option.value))
+
+  function sendMeal() {
+    if (picked.length === 0) {
+      finish(other)
+      return
+    }
+    finish(combinedMealMessage(card.meal!, card.date!, picked, other))
+  }
+
+  const mealLabel = picked.length > 1 ? `Log ${picked.length} items` : 'Log it'
+
   function sendMulti() {
     const picks = [...selected, other.trim()].filter(Boolean)
     finish(picks.join(', '))
@@ -295,9 +312,9 @@ export function InputCard({
                 <button
                   type="button"
                   disabled={locked}
-                  aria-pressed={mode === 'choice' ? undefined : active}
+                  aria-pressed={(mode === 'choice' && !meals) || (meals && option.single) ? undefined : active}
                   onClick={() => {
-                    if (mode === 'choice') {
+                    if ((mode === 'choice' && !meals) || (meals && option.single)) {
                       finish(option.value)
                       return
                     }
@@ -307,11 +324,25 @@ export function InputCard({
                   }}
                   className={cn(
                     'rounded-lg border px-3 py-2 text-left transition-colors',
+                    meals && 'flex min-h-11 min-w-0 items-start gap-2',
                     active ? 'border-brand bg-brand/20 text-ink' : 'border-line-strong bg-surface-base/70 text-ink-muted hover:border-brand/60',
                   )}
                 >
-                  <span className="block text-label">{option.label}</span>
-                  {option.detail && <span className="mt-0.5 block text-caption text-ink-subtle">{option.detail}</span>}
+                  {meals && !option.single && (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors',
+                        active ? 'border-brand bg-brand text-surface-base' : 'border-line-strong',
+                      )}
+                    >
+                      {active && <Check size={12} strokeWidth={3} />}
+                    </span>
+                  )}
+                  <span className="min-w-0 break-words">
+                    <span className="block text-label">{option.label}</span>
+                    {option.detail && <span className="mt-0.5 block text-caption text-ink-subtle">{option.detail}</span>}
+                  </span>
                 </button>
                 </Fragment>
               )
@@ -326,7 +357,10 @@ export function InputCard({
               disabled={locked}
               onChange={(event) => setOther(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && mode === 'choice') {
+                if (event.key === 'Enter' && meals) {
+                  event.preventDefault()
+                  sendMeal()
+                } else if (event.key === 'Enter' && mode === 'choice') {
                   event.preventDefault()
                   finish(other)
                 }
@@ -335,7 +369,7 @@ export function InputCard({
               aria-label="Something else"
               className={cn(inputClass, 'min-w-0 flex-1')}
             />
-            {mode === 'choice' && (
+            {mode === 'choice' && !meals && (
               <Button size="sm" variant="secondary" disabled={locked || !other.trim()} onClick={() => finish(other)}>
                 Send
               </Button>
@@ -348,6 +382,12 @@ export function InputCard({
             <Button size="sm" variant="primary" icon={ArrowUpRight} disabled={locked || !formComplete || !formHasAny}
                     onClick={sendForm}>
               {sent ? 'Sent' : card.submit_label}
+            </Button>
+          )}
+          {meals && (
+            <Button size="md" variant="primary" icon={Check} className="min-h-11"
+                    disabled={locked || (picked.length === 0 && !other.trim())} onClick={sendMeal}>
+              {sent ? 'Sent' : mealLabel}
             </Button>
           )}
           {mode === 'multi' && (

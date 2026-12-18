@@ -30,8 +30,10 @@ from datetime import date as _date
 
 from flask import Blueprint, Response, jsonify, request, session, stream_with_context
 
-from assistant import actions as action_log, agent, cards, config, label, planning, recipes, store, study, tools, usage
+from assistant import actions as action_log, agent, cards, config, label, planning, proactive, recipes, store, study, tools, traces, usage
+from assistant import meal_photo
 from api_support import deferred
+import memory_api
 
 assistant_bp = Blueprint('assistant', __name__)
 
@@ -79,11 +81,14 @@ def state():
             "WHERE user_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1",
             (session.get('user_id'),),
         ).fetchone()
+        # For the dot on the launcher, so the shell needs no second request.
+        pulse_unread = proactive.unread_count(conn, session.get('user_id'))
     finally:
         conn.close()
 
     return jsonify({
         'configured': config.is_configured(),
+        'pulse_unread': pulse_unread,
         'model': config.CHAT_MODEL,
         'budget': budget,
         # A proposal survives a reload. Somebody who closed the tab mid-check-in
@@ -116,10 +121,33 @@ def conversation():
     conn = _get_db()
     try:
         conversation_id = store.find_conversation(conn, session.get('user_id'), kind, subject_date)
-        turns = store.history(conn, conversation_id, limit=50) if conversation_id else []
+        messages = store.conversation_messages(conn, conversation_id) if conversation_id else []
     finally:
         conn.close()
-    return jsonify({'messages': [{'role': turn['role'], 'text': turn['content']} for turn in turns]})
+    return jsonify({'messages': messages, 'conversation_id': conversation_id})
+
+
+@assistant_bp.route('/api/assistant/thread')
+@_auth
+def chat_thread():
+    """Earlier messages, across every conversation, for scrolling back.
+
+    `before` is a message id (the oldest one on screen); `limit` is 1-50.
+    Returns `{messages, next}`, newest first, where `next` is the cursor for
+    the page after this one or null at the start of the thread.
+    """
+    raw_before = request.args.get('before', '')
+    raw_limit = request.args.get('limit', '30')
+    if not raw_limit.isdigit() or (raw_before and not raw_before.isdigit()):
+        return jsonify({'success': False, 'message': 'before and limit must be whole numbers.'}), 400
+    limit = max(1, min(int(raw_limit), 50))
+    conn = _get_db()
+    try:
+        messages, cursor = store.thread(conn, session.get('user_id'),
+                                        before=int(raw_before) if raw_before else None, limit=limit)
+    finally:
+        conn.close()
+    return jsonify({'messages': messages, 'next': cursor})
 
 
 @assistant_bp.route('/api/assistant/conversation/reset', methods=['POST'])
@@ -132,6 +160,8 @@ def reset_conversation():
         store.close_conversations(conn, session.get('user_id'), kind, subject_date)
     finally:
         conn.close()
+    # A finished conversation is read for anything worth remembering.
+    memory_api.schedule_sweep(session.get('user_id'))
     return jsonify({'success': True})
 
 
@@ -199,10 +229,11 @@ def _queue_structured(conn, user_id, payload, today):
     return ctx.queued
 
 
-def _answer_tap(conn, user_id, message):
+def _answer_tap(conn, user_id, message, prior=()):
     """{'reply', 'card', 'queued'} for a tap that needs no model, else None."""
     answer = (recipes.handle(conn, user_id, message) or study.handle(conn, user_id, message, _today())
-              or planning.handle(conn, user_id, message, _today()))
+              or planning.handle(conn, user_id, message, _today())
+              or cards.meal_tap(conn, user_id, message, prior, _today()))
     if answer:
         return answer
     card = cards.card_for_tag(conn, user_id, message)
@@ -232,6 +263,10 @@ def chat():
         # than borrowing one that is about to be closed.
         conn = _get_db()
         try:
+            if store.find_conversation(conn, user_id, kind, subject_date if kind == 'today' else None) is None:
+                # The last conversation went idle and this starts a new one:
+                # read the finished one for memories, in the background.
+                memory_api.schedule_sweep(user_id)
             conversation_id = store.open_conversation(
                 conn, user_id, kind, subject_date if kind == 'today' else None
             )
@@ -242,7 +277,7 @@ def chat():
             # A tapped card whose next step is fixed - a workout area's
             # exercises, the next recipe question, saving a picked recipe - is
             # answered here, with no model turn to ask anything in between.
-            handled = None if structured else _answer_tap(conn, user_id, message)
+            handled = None if structured else _answer_tap(conn, user_id, message, prior)
             if handled:
                 queued, reply, model_card = handled['queued'], handled['reply'], handled['card']
                 yield 'data: ' + json.dumps({
@@ -271,6 +306,7 @@ def chat():
                 conn, user_id, prior, message,
                 feature=kind, today=_today(), recompute=_recompute,
                 username=username, record_checklist=_record_checklist,
+                conversation_id=conversation_id, subject_date=subject_date,
                 # A guided check-in is a different job from free chat, so it
                 # gets its own instructions rather than a paragraph bolted on.
                 instructions=agent.TODAY_PROMPT if kind == 'today' else None,
@@ -348,6 +384,30 @@ def chat():
     return response
 
 
+# --- was that any good --------------------------------------------------------
+
+@assistant_bp.route('/api/assistant/traces/<int:trace_id>/feedback', methods=['POST'])
+@_auth
+def trace_feedback(trace_id):
+    """Thumbs up or down on one of your own replies: `{"value": 1 | -1 | 0}`.
+
+    Stored on the turn's trace, next to the route and model it ran on, so a
+    thumbs-down can be read against what actually happened. Scoped to the
+    caller: a trace id that is not yours is a 404, not a vote.
+    """
+    value = (request.json or {}).get('value')
+    if value not in (1, -1, 0) or isinstance(value, bool):
+        return jsonify({'success': False, 'message': 'Feedback is 1, -1 or 0.'}), 400
+    conn = _get_db()
+    try:
+        found = traces.set_feedback(conn, session.get('user_id'), trace_id, value)
+    finally:
+        conn.close()
+    if not found:
+        return jsonify({'success': False, 'message': 'No such reply.'}), 404
+    return jsonify({'success': True, 'value': value})
+
+
 # --- confirming ----------------------------------------------------------------
 
 @assistant_bp.route('/api/assistant/proposals/<int:proposal_id>/apply', methods=['POST'])
@@ -378,6 +438,8 @@ def apply_proposal(proposal_id):
         'applied': result['applied'],
         'failed': result['failed'],
         'actions': result['actions'],
+        # Stored values that differ from what was proposed - see assistant/readback.py.
+        'warnings': result.get('warnings', []),
     })
 
 
@@ -493,6 +555,91 @@ def read_label():
     return jsonify(food)
 
 
+def _uploaded_image():
+    """`(bytes, media_type)` from the request, or `(None, error response)`."""
+    upload = request.files.get('image')
+    if upload is None:
+        return None, (jsonify({'error': 'No image was sent.'}), 400)
+    data = upload.read()
+    if not data:
+        return None, (jsonify({'error': 'That image was empty.'}), 400)
+    media_type = _sniff_image(data)
+    if media_type is None:
+        return None, (jsonify({'error': 'That file is not a JPEG, PNG or WebP image.'}), 400)
+    return data, media_type
+
+
+@assistant_bp.route('/api/assistant/meal-photo', methods=['POST'])
+@_auth
+def read_meal_photo():
+    """A photo of a plate, as a meal to check: one vision call, matched in code.
+
+    Returns a pending proposal (the same card Pulse shows, every portion
+    editable) plus each recognised item with its match, and suggestions for
+    the ones that matched nothing. Writes nothing to the food log until the
+    proposal is applied. The image is held in memory for this request only,
+    with the same type and size limits as the label scanner.
+    """
+    data, media_type = _uploaded_image()
+    if data is None:
+        return media_type
+
+    conn = _get_db()
+    try:
+        result = meal_photo.read_plate(
+            conn, session.get('user_id'), data, media_type,
+            meal=request.form.get('meal'), date=request.form.get('date'), today=_today(),
+        )
+        result['reply'] = _plate_reply(result)
+        if request.form.get('from_chat') == '1':
+            # Sent from Pulse: it is part of the conversation, so the thread
+            # shows it after a reload. The photo itself is never stored - the
+            # message says a photo was sent, not what it looked like.
+            kind = 'today' if request.form.get('kind') == 'today' else 'general'
+            conversation_id = store.open_conversation(
+                conn, session.get('user_id'), kind,
+                (request.form.get('date') or _today()) if kind == 'today' else None)
+            store.add_message(conn, conversation_id, 'user', PLATE_PHOTO_TEXT)
+            store.add_message(conn, conversation_id, 'assistant', result['reply'])
+    except meal_photo.MealPhotoError as error:
+        return jsonify({'error': str(error)}), 422
+    finally:
+        conn.close()
+    return jsonify(result)
+
+
+#: What a plate photo says in the chat. The panel draws it with a camera.
+PLATE_PHOTO_TEXT = 'Photo of my plate'
+
+
+def _plate_reply(result):
+    """What Pulse says under the photo: what it saw, what is new, what to check."""
+    seen = [item['name'] for item in result.get('items') or [] if item.get('food') or item.get('new')]
+    new = [item['name'] for item in result.get('items') or [] if item.get('new')]
+    missing = [item['name'] for item in result.get('unmatched') or []]
+    dish = result.get('dish_name')
+    lines = []
+    if dish:
+        lines.append(f'That looks like {dish}. I can see {_listed(seen)}.')
+    else:
+        lines.append(f'I can see {_listed(seen)}.' if seen else 'I could not place anything on that plate.')
+    if new:
+        lines.append(f'{_listed(new).capitalize()} {"is" if len(new) == 1 else "are"} new to you, so I will '
+                     'add them to your inventory with estimated nutrition you can correct later.')
+    if missing:
+        lines.append(f'I could not place {_listed(missing)}.')
+    lines.append('Anything else in it? Add it on the card, check the portions, then save.' if dish
+                 else 'Check the portions, then save.')
+    return ' '.join(lines)
+
+
+def _listed(names):
+    names = [str(name) for name in names]
+    if len(names) <= 1:
+        return ''.join(names)
+    return f'{", ".join(names[:-1])} and {names[-1]}'
+
+
 # --- what it costs -------------------------------------------------------------
 
 @assistant_bp.route('/api/admin/ai-usage')
@@ -523,5 +670,26 @@ def ai_actions_report():
     conn = _get_db()
     try:
         return jsonify(action_log.report(conn, days))
+    finally:
+        conn.close()
+
+
+@assistant_bp.route('/api/admin/pulse-traces')
+@_admin
+def pulse_traces():
+    """One row per Pulse turn, newest first, with median latency, cost per turn,
+    cache hit rate and the model split over the window. Admin only."""
+    def number(name, default, low, high):
+        try:
+            return max(low, min(high, int(request.args.get(name, default))))
+        except (TypeError, ValueError):
+            return default
+
+    conn = _get_db()
+    try:
+        return jsonify(traces.report(
+            conn, days=number('days', 30, 1, 365), page=number('page', 1, 1, 100000),
+            per_page=number('per_page', 25, 1, 100),
+        ))
     finally:
         conn.close()

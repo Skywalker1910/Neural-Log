@@ -104,16 +104,27 @@ query, not a guess.
   snacks, starting at the first with nothing logged. It offers the last few
   combinations you had for that meal ("Recent") and the ones you repeat most
   ("Your usual"), each with its calories, plus "Skip for now" and a box for
-  something else.
+  something else. People eat several things at a meal - black coffee, boiled
+  eggs and oats - so its options are ticks, not one-tap answers: tick what you
+  had and "Log 3 items" sends them as one meal. The server marks the card
+  `multi: true` and gives each option its `items`; no other card is
+  multi-select this way. "Skip for now" (`single: true`) still sends on one tap.
 - **The sleep form** (`present_sleep_card`). Bedtime and wake time prefilled
   with your usual times, and a 1-5 quality rating.
 
-A tap sends a sentence with a `[[...]]` tag on the end, such as
-`Breakfast: Oats 60 g [[meal=breakfast date=2026-12-16 items=12:60]]`. The tag
-carries the food ids and grams, so the model queues the meal without searching
-the catalogue again. The panel never shows the tag. A tapped meal then brings
-up the next meal's picker in the same turn, and because the flow is still going,
-the change gets an Open link instead of pulling the page away.
+A card answer is a sentence with a `[[...]]` tag on the end, such as
+`Breakfast: Oats 60 g, Banana 120 g [[meal=breakfast date=2026-12-16 items=12:60,9:120]]`.
+For the meal picker the client builds it from every ticked option, adding the
+grams when the same food is in two of them. The panel never shows the tag.
+
+When the words say exactly what the tag does, the server queues the meal itself
+(`cards.meal_tap`), with no model turn: there is nothing to decide, so it costs
+nothing and answers at once. Anything typed in "Something else" rides along in
+the same message ("... Banana 120 g and also a black coffee [[meal=...]]"); the
+words then say more than the tag, so the turn goes to the model, which searches
+only the typed foods and adds them to the same meal. Either way the next meal's
+picker follows in the same turn, and because the flow is still going, the change
+gets an Open link instead of pulling the page away.
 
 The panel never depends on the model remembering to show a card. If someone
 asks to log meals or sleep and the model answers in plain text,
@@ -217,19 +228,115 @@ what needs judgement.
   does, because targets judge every day. `user_profile` is keyed by
   `user_id`, so undo restores it by that key (`_KEYS` in actions.py).
 
+## What Pulse remembers
+
+Pulse used to start every conversation from nothing. Tell it on Monday that you
+are vegetarian and on Tuesday it suggests a chicken stir-fry; log oats every
+weekday for a month and it still asks what breakfast was. Being asked to repeat
+yourself is the fastest way to make an assistant not worth opening, so Pulse
+now keeps a short list of things about you, and you can see and edit every one
+of them.
+
+Memory is a table, not a model feature (`migrations/032_ai_memory.sql`,
+`assistant/memory.py`). Each memory is one short sentence with a kind
+(preference, routine, fact, goal context, dislike), where it came from, and a
+status.
+
+### Separate for every person
+
+Every row carries `user_id`, and every function in `assistant/memory.py` takes
+one and filters by it, the same as every other table in the app. There is no
+shared memory, no shared embedding space and nothing on the provider's side:
+requests still go out with `store=False`. The tests in
+`tests/test_assistant_memory.py` check that one account can never read, recall,
+search, edit, pin, dismiss or forget another's memories or journal, through any
+tool, endpoint or edited card.
+
+### How a memory is made
+
+- **You say it.** "Remember I'm vegetarian" calls `remember`. It is your own
+  statement, so it is saved as confirmed when the turn ends, with an Undo chip
+  like every other change Pulse makes (action type `remember`, table
+  `ai_memories` in the action log).
+- **Pulse notices it.** When a conversation ends (you tap New chat, or it goes
+  idle for six hours and your next message starts a new one), a background
+  sweep reads it with one extraction-model call and suggests at most three
+  memories. Each suggestion quotes your own words as evidence, and one whose
+  quote you never said is dropped. Repetition in your logs, such as the same food
+  at breakfast on four of the last seven weekdays or the weekdays you train,
+  is found with plain SQL and no model call.
+- **You type it** on the memory page.
+
+Suggestions are never used until you keep them. A dismissed suggestion is
+remembered as dismissed, so the same one is not offered again.
+
+### How a memory is used
+
+Up to 25 confirmed memories, pinned first and then the most recently used,
+capped at about 400 tokens, go into the first input message of every turn as a
+developer message. They never go into `instructions`. The instructions and the
+tool list are identical for everyone, which is what lets the provider cache
+that 9k-token prefix, and one person's memories in there would make every turn
+a cache miss. A test asserts the instructions are byte-identical for two people.
+
+The prompt tells Pulse to use memories quietly rather than recite them: to
+reach for your usual foods, and to skip a question a memory already answers. `recall` searches older memories when the block does not
+hold what is needed, and marks what it finds as used, which keeps relevant
+memories in the block.
+
+### Searching your own journal
+
+"What did I write about stress in October?" is text search, not SQL arithmetic.
+SQLite's built-in FTS5 handles it with no embeddings and no extra service:
+`journal_fts` indexes `lifestyle_days.journal`, kept in step by triggers on
+insert, update and delete, and `search_journal(query, from, to)` returns dates
+and short excerpts. Words match by stem and prefix, so "stress" finds
+"stressful". Every word in a query is quoted before it reaches `MATCH`, so FTS
+syntax typed into a question is searched for as text. Every search joins back
+to `lifestyle_days` on id and user, so the index is never the scope.
+
+If keyword search turns out to be too literal, embeddings (`sqlite-vec` and a
+small embedding model) are the upgrade. At ten people's worth of text, FTS5 is
+faster and costs nothing.
+
+### The page
+
+Settings links to **What Pulse remembers** (`/settings/memory`). It lists
+memories by kind, with suggestions at the top to keep or dismiss, each
+showing its evidence. Every memory can be edited, pinned or deleted, and
+**Forget everything** clears the lot after a confirmation. The endpoints are
+`GET/POST /api/memories`, `PUT/DELETE /api/memories/<id>` and
+`POST /api/memories/forget-all` (which needs `{"confirm": true}`). Another
+person's id answers 404.
+
+### What it costs
+
+Reading memories costs nothing beyond the roughly 400 tokens they add to a
+turn, most of them cached after the first request. Patterns and journal search
+are SQL. Only extraction calls a model: the extraction model (luna), about
+1,300 input and 150 output tokens for a typical conversation, around $0.0004
+each. It is recorded in `ai_usage` as feature `memory` and refused when the
+person is over budget. Conversations with fewer than two messages from you, or
+under 40 characters, are skipped without a call, and each conversation is read
+once (`ai_memory_scans`), however many workers pass over it.
+
 ## How a turn works
 
 ```
 you                 "bowl of oats and a banana, slept 11:30 to 6:45"
-  -> get_day         what is already recorded today
-  -> search_foods    find oats, and what a serving of it weighs
+  .. route           luna: a plain log, by rule
+  .. get_day         attached to the request up front, no round trip
+  -> search_foods    oats and banana, both in one response
   -> propose_meal    prepared
   -> propose_sleep   prepared
   <- "Adding 80 g of oats and a banana... I took a bowl as 80 g."
   -> applied         both written, Nutrition opens with the rows flashing
 ```
 
-Four requests to the provider, no taps, and Undo beside each change.
+Three requests to the provider, no taps, and Undo beside each change. The
+reply streams into the panel as it is written. See
+[Speed, cost and quality](#speed-cost-and-quality) for the route and the
+attached read.
 
 ### The panel, and what it remembers
 
@@ -241,16 +348,42 @@ The server keeps a free chat going for six hours (`CHAT_RESUME_HOURS`), and a ch
 - **An empty chat offers starters.** Log a meal, last night's sleep, a workout or a study session. Each one puts a sentence opener in the composer ("For breakfast I had …") for you to finish, because free chat saves what it hears and a sample meal sent with one tap would be logged as eaten. Only the question "What have I logged today?" is sent straight away.
 - **The composer** grows to a few lines. Enter sends and Shift+Enter adds a line. Escape closes the panel.
 
+### One continuous thread
+
+Pulse reads like a messaging app: every conversation you have had with it, end
+to end, newest at the bottom. A date chip marks each new day, a thin line marks
+where one conversation gave way to the next ("New chat", or "Check-in for Mon,
+Dec 14" for a guided check-in, which can be about a different day from the one
+it happened on), and every message carries its time.
+
+- **Opening the panel** shows the live conversation and reads one page of
+  earlier messages above it, staying at the bottom.
+- **Scrolling up** reads 30 more at a time from
+  `GET /api/assistant/thread?before=<message id>&limit=30` until "The start of
+  your chats with Pulse". Paging is by message id, so new messages arriving
+  never shift a page, and nothing is read until you scroll to it.
+- **New chat** draws a line rather than clearing the screen. It still closes
+  the conversation, so the next message starts without the old turns.
+
+**It costs nothing per turn.** The thread is display only. The model still
+receives the live conversation (at most `MAX_HISTORY_MESSAGES`) and your
+confirmed memories, never the scrolled-back history. On the server a page is
+one indexed query of about 30 short rows; at about 60 characters a message,
+a year of heavy use by ten people is tens of megabytes on disk. Charts and
+cards are not stored with messages, so older replies show their text.
+
 ### Why it asks about the right things
 
-The first call is always `get_day`, and it returns `still_missing`. Anything
+The first thing the model reads is always `get_day`, and it returns
+`still_missing`. In free chat the server attaches it to the request, so the
+model does not spend a round trip asking for it. Anything
 already logged is not asked about. If you recorded your training this morning,
 the assistant asks about food and sleep instead — because being asked to repeat
 yourself is the fastest way to make a tool like this not worth opening.
 
-### Thirty-nine tools, not sixty
+### Forty-three tools, not sixty
 
-The app has sixty-odd endpoints. The assistant has thirty-nine tools. A model given
+The app has sixty-odd endpoints. The assistant has forty-three tools. A model given
 sixty chooses worse than one given a short list of jobs, and most of those
 endpoints are read paths that collapse into a single "what happened on this
 day" call.
@@ -296,6 +429,14 @@ day" call.
 | `propose_routine` | saves a workout routine from catalogue exercises |
 | `present_targets` | shows the daily targets as a prefilled form |
 | `propose_targets` | changes the targets they named |
+| `remember` | saves something lasting they said about themselves, with Undo |
+| `forget` | removes a memory by id or words, with Undo |
+| `recall` | searches their confirmed memories |
+| `search_journal` | full-text search over their journal entries, optionally by date |
+| `get_trend` | one metric over a range, by day, week or month, with a chart |
+| `compare_periods` | one metric across two ranges, with a chart |
+| `correlate` | whether two metrics moved together, same day or up to 3 days later |
+| `get_records` | personal bests: heaviest sets, longest streaks, best sleep, study and training weeks |
 
 They talk to the database directly rather than to the app's own HTTP endpoints.
 Self-calling would mean carrying a session cookie and working around the CSRF
@@ -308,6 +449,237 @@ answered by tapping. That function's docstring says a day logged there must be
 indistinguishable from one logged by the legacy wizard; a second implementation
 behind a chat window is exactly the drift it warns about, and it would surface
 weeks later as a streak wrong by a day.
+
+## Speed, cost and quality
+
+A faster, cheaper Pulse gets used more, and everything else on the roadmap
+depends on that. Before this work every turn ran on terra, re-sent about 8,500
+tokens of instructions and tool schema, and spent its first round trip asking
+for `get_day`. Four changes, and a way to measure them.
+
+### The router: the cheap model for transcription
+
+Most messages are transcription: "2 eggs for breakfast", a tapped meal card,
+"what did I eat today?". The cheap model does those as well as the expensive
+one at a tenth of the price. Corrections, deletes, plans and advice are
+judgement, and stay on terra.
+
+`assistant/router.py` decides before the first request:
+
+- **Rules first.** Free, instant and explainable. A `[[meal=...]]` tag is a
+  card tap (luna); `[[plan ... details=1]]` is generation (terra); "make that",
+  "delete", "remove" are corrections (terra); "plan", "suggest", "how am I" are
+  judgement (terra); a short log or a plain read is luna. The guided check-in is
+  always terra, because it ranks what to ask next.
+- **Then a one-word luna verdict**, only when the rules cannot tell ("yes",
+  "the usual", "mood was 4"). Any failure there is terra: an outage in the
+  router must not make Pulse dumber.
+- **Escalation only goes up.** A luna turn that hits a tool error or ends with
+  nothing to say finishes on terra. Nothing moves a turn down.
+- **Sol** is reserved and off (`PULSE_SOL_ENABLED`); switched on, it takes only
+  a finished study-plan or goal form.
+
+Every decision carries a reason, such as `rule:simple_log` or
+`classify:complex+escalated:tool_error`, and the reason is in the trace.
+
+### The cached prefix is the same for everyone
+
+The provider bills a repeated prefix at about a tenth of the price, for as long
+as it matches byte for byte. The prefix is the tool schema, then the
+instructions. They used to end with "Today's date is ...", so the cache broke
+every midnight, and anything per-person added there (memories, next) would have
+split it per account.
+
+Now the instructions and schema are fixed text. The date, and later anything
+else per person, is a developer message at the front of the input, built by
+`context_blocks(conn, user_id, today)` in `assistant/context.py`, which is the
+hook memory plugs into. A constant `prompt_cache_key` sends every account's
+requests to the same warm cache. A test asserts the prefix is identical for two
+people on two dates.
+
+### Fewer round trips
+
+- **The obvious first read is attached.** Free chat attaches `get_day` for
+  today, and the check-in attaches `get_checkin_plan`, as a developer message
+  just before the new message, after the history, so it does not break the
+  cached part. It is skipped where it would be wasted (a tapped meal card, a
+  plan being generated, "hi"). The model is told not to fetch it again.
+- **Parallel tool calls.** "Oats and a banana" searches both in one response.
+  The loop runs every call in the response, in order, before asking again.
+
+### The reply streams, the tool calls do not
+
+With `PULSE_STREAM` on (the default), reply text reaches the panel as `text`
+events while it is written, so a two-second answer starts appearing in a few
+hundred milliseconds. Tool-call arguments are never read from partial deltas.
+They are acted on only from the completed response, because a half-parsed call
+is how a wrong row gets written. The `done` event still carries the whole reply,
+and that is what is stored and shown in the end.
+
+### Traces: one row per turn
+
+`ai_traces` (migration 031) records each turn: who, which feature, the route and
+why, every model used, the tools in order with their timings, tokens, cached
+tokens, estimated cost, total latency, time to first text, and how it ended.
+It holds no content: no message, no arguments, no reply.
+
+- **Thumbs up and down** sit under each reply in the panel and are stored on
+  that turn's trace (`POST /api/assistant/traces/<id>/feedback`, your own
+  replies only).
+- **Admin → Pulse traces** lists the turns, newest first, 20 a page, with the
+  median latency, cost per turn, cache hit rate, requests per turn and the
+  split by model and tier.
+
+A trace that cannot be written is skipped. The ledger is for the operator, and
+it is never the reason somebody's breakfast was not logged.
+
+### Measuring it: the eval suite
+
+`tests/pulse_evals/` holds 48 scripted conversations: meals, sleep, lifestyle,
+study, training, corrections, deletes, plans and goals, reads, ambiguous
+messages, an escalation and a check-in. Each one runs through the real loop,
+router and tools against a scripted fake provider, and must produce exactly the
+expected tools, route and queued changes. None of them may change a row of the
+person's data outside the proposal tables.
+
+The same scripts measure the loop before and after (`-k compare -s`). "Before"
+is the router and the prefetch switched off: every turn on terra, and `get_day`
+as its own round trip. Token counts are estimated at four characters a token,
+with the provider's cache simulated.
+
+| Scripted, 48 turns | Before | After |
+|---|---|---|
+| Requests per turn (including the router's) | 2.56 | 2.04 |
+| Input tokens per turn | 22,300 | 16,100 |
+| Turns on luna | 0% | 52% |
+| Estimated cost per turn | $0.0069 | $0.0026 |
+| Shared prefix, chat / check-in | ~8,500 / ~7,300 tokens, rebuilt daily | same size, shared across people and days |
+
+These are offline estimates. The real numbers come from the live run and from
+Admin → Pulse traces.
+
+**Live mode** runs the same scenarios against the real API and prints cost,
+latency and how often the model matched the script:
+
+```bash
+PULSE_EVAL_LIVE=1 python -m pytest tests/pulse_evals -s -k live
+```
+
+It needs a key, costs a few cents, and refuses to run when `CI` is set. The
+owner runs it by hand.
+
+## Numbers, trends and charts
+
+"Am I sleeping better?" used to be answered from whatever `get_day` returned
+for the days the model thought to look at. That is a language model doing
+statistics by eye, and it fails in predictable ways: a week with two logged
+nights reads as a bad week, a missing day reads as zero, and two numbers that
+moved together read as one causing the other.
+
+So the arithmetic moved into code (`assistant/insights.py`). The model picks
+what to ask for and writes a sentence or two; Python computes the numbers; the
+panel draws the chart.
+
+### The four tools
+
+| Tool | Answers |
+|---|---|
+| `get_trend(metric, start, end, bucket)` | "how has my protein been this month", by day, week or month |
+| `compare_periods(metric, a_start, a_end, b_start, b_end)` | "this week against last", "November against October" |
+| `correlate(metric_a, metric_b, lag_days, start, end)` | "does my sleep go with my mood the next day" |
+| `get_records(kind)` | heaviest set per exercise, longest check-in streak, best sleep week, biggest study and training days and weeks, best step and XP days |
+
+All four are read-only, take the person from the tool context (there is no
+user parameter to forge), and cap a range at 366 days.
+
+### Where each metric comes from
+
+| Metric | Source | Days combine by |
+|---|---|---|
+| `sleep_hours` | `sleep_entries.duration_minutes` (Analytics' `sleep_minutes`) / 60 | average |
+| `kcal`, `protein_g` | `food_entries` x `foods` per 100 g (Analytics' queries) | average |
+| `carbs_g`, `fat_g` | the same join, `carbs_per_100g`, `fat_per_100g` | average |
+| `training_volume_kg` | `workout_sessions.total_volume`, kept in kg on write | sum |
+| `workouts` | count of `workout_sessions` | sum |
+| `study_minutes` | `learning_sessions.duration_minutes` | sum |
+| `steps`, `water_ml` | `lifestyle_days` (Analytics' queries, zero counts as unlogged) | average |
+| `mood`, `energy` | `lifestyle_days`, 1-5, null is unanswered | average |
+| `weight_kg` | `body_measurements` where `metric = 'weight'`, pounds converted | average |
+| `xp` | `daily_xp.total_xp` | sum |
+
+Where the Analytics page already defines a metric, the tool reuses its SQL from
+`analytics_api.METRICS`, so Pulse and the page cannot disagree about the same
+number.
+
+### The honesty rules, in code
+
+- **A day with nothing logged is missing, not zero.** The queries return rows
+  only for days with data. Every answer carries `observed_days` and
+  `missing_days`, and a chart bucket with nothing in it is drawn as a gap.
+- **Every number has a range and an n.** Each result has a `summary` sentence
+  written by the server, for example "Sleep averaged 7.2 h across 21 of 30 days
+  logged (Nov 18 to Dec 17 2026). 9 days had nothing logged and are left out,
+  not counted as zero." The model is told to quote the range and count, and the
+  chart card shows the same sentence as its caption.
+- **"Not enough data" is an answer.** A correlation needs at least 14 days with
+  both metrics logged. Below that the tool says so and gives no coefficient.
+  A comparison with an empty period has no difference, and a trend line needs
+  seven logged days.
+- **Nothing is causal.** `correlate` reports Spearman's rank correlation (with
+  Pearson for reference), n, and a plain label: below 0.1 "no clear
+  relationship", then weak, moderate (0.3) and strong (0.5). Its sentence says
+  "tended to go with" and ends "a pattern in the logs, not proof that one
+  causes the other". The tool description and the system prompt say the same.
+- **Totals of unequal periods are not compared as totals.** Study minutes over
+  7 days against 27 are compared per calendar day, and the result says which
+  basis it used.
+
+### How a chart reaches the panel
+
+Each tool builds a chart spec (`type` line or bar, `series`, `unit`, `range`,
+`observed_days`, `missing_days`, `summary`) and puts it on the tool context.
+The agent loop sends `ctx.charts` in the `done` event, next to `card`. The
+model is told a chart was shown and gets the compact numbers, not the series,
+so it never copies 30 points into its reply. Series longer than 40 points are
+summarised for the model but drawn in full. At most three charts a turn.
+
+The panel draws each spec as a small card under the reply (`ChartCard`): the
+app's `TrendChart` for lines (averages) and a new `MiniBarChart` for bars
+(totals, two-period comparisons, correlation thirds, lift records), both in the
+design-system accent the server names. The chart is wrapped as an image whose
+accessible label is the title, the summary and the count of empty buckets. It
+fits a 402px phone. Charts are not kept in conversation history; a reloaded
+chat shows the text.
+
+A correlation is drawn as three bars: the paired days split into thirds by the
+first metric (for example short, middle and long nights), with the average of
+the second metric in each. That is easier to read on a phone than a scatter
+plot, and it shows the size of the difference in the second metric's own units.
+
+## Read-back after saving
+
+The confirmation under a reply used to repeat the proposal: what Pulse *meant*
+to save. What lands can differ. A lifestyle change merges with the steps you
+typed this morning, a night's minutes are worked out from clock times, and a
+bug could write a different number or nothing at all.
+
+So after each action applies, `assistant/readback.py` reads the rows the applier
+says it touched (its `effect`, the same record Undo uses), scoped to the
+person, and returns:
+
+- `stored_summary`, built from the rows ("Breakfast on 2026-12-17: Rolled oats
+  80 g"), which the panel shows in place of the proposal's summary;
+- `warning`, set when a stored value differs from the intended one ("Oats
+  grams: asked for 80, stored 40") or a row is missing. It appears in amber in
+  the confirmation, with "Check it on the page, or ask me to correct it."
+
+Meals, sleep, lifestyle, study, workouts, edits, deletions, goal progress,
+tasks and targets each have a specific check. Other actions are checked for the
+rows they say they created. `store.apply()` attaches both fields to every
+applied action and collects the warnings in `warnings`, which travel in the
+`applied` event and in the proposal apply response. A read-back that itself
+fails is reported as a warning and never undoes or fails the save. It never
+corrects anything: a correction is a new proposal.
 
 ## The guided check-in
 
@@ -553,6 +925,57 @@ extra format is another decoder to trust.
 Request bodies are now capped at 8 MB, which until this feature there was no
 limit on at all.
 
+## Photos of a plate
+
+A label is six numbers printed for you. A plate is not, which is why this is
+built the other way round from the scanner: the model is trusted with the part
+it is good at, recognising food and guessing a portion, and with nothing else.
+
+**Every component, not just the big ones.** A rice bowl read as rice, carrot
+and cucumber was logged at a third of its calories, because the shrimp, the
+edamame and the spicy mayo were dropped. So the instructions ask for every
+visible component, including dressings, herbs, seeds and garnishes. The strict
+`record_plate` schema returns whether it is food, a `dish_name` when the plate
+is one composed thing, and for each item a name, estimated grams, confidence, a
+category and a per-100 g estimate.
+
+**Matching is code, and nothing is dropped.** Each name is matched to the
+person's dishes, then their inventory, then the library, with the same strict
+matcher recipes use, after a small alias table (cilantro to coriander,
+scallion to spring onion, prawns, jalapeño and so on). A matched item takes its
+nutrition from its own food row; the model's estimate is ignored. An item the
+app does not know at all becomes a **new food** from the model's per-100 g
+estimate (checked by the same rules as a food typed by hand), marked "New ·
+estimated" on the card and added to the person's inventory when they save, so
+it can be corrected later and matched next time. Only an item whose estimate is
+unusable is left for the person to pick, with up to four suggestions.
+
+**A dish is logged as a dish.** When there is a `dish_name`, the card (the
+`photo_meal` action, `PhotoMealCard.tsx`, the same card in Pulse and on the
+Nutrition page) offers "One dish" or "Separate items", an editable dish name,
+removable ingredients and "Add an ingredient". As one dish it saves the
+ingredients as a recipe and logs a single line, e.g. "Shrimp rice bowl 348 g".
+That recipe starts archived, out of the recipe book and the food list, because
+one lunch is not a recipe. After saving, Pulse asks "Add Shrimp rice bowl to
+your recipe book?", and yes calls `POST /api/dishes/<id>/keep`.
+
+**It is an ordinary proposal.** It is pending like one Pulse queues in chat (it
+supersedes any other pending one), so nothing is written until Save, the edited
+copy is checked again when applied (food ids must be theirs or the library's,
+portions plausible, a locked day refused), and one Undo takes back the meal, the
+recipe and any new foods together.
+
+**What it costs.** About 1,500 input tokens (the resized image is roughly 765 of
+them) and 300-600 output now that each item carries an estimate, so under a cent a photo at current chat-model
+prices. Every call is budget-checked first and recorded in `ai_usage` as
+`meal_photo`, failures included.
+
+**What leaves the device, and what stays.** The same preparation as labels: the
+photo is resized to 1400 px and re-encoded as JPEG, which strips EXIF and its
+GPS. The server checks magic bytes and the 8 MB cap, holds the image in memory
+for one request, and never writes it to disk or the database; a test looks for
+it in every table. The request is sent with `store: false`.
+
 ## Logging a session
 
 Ask to log a workout and the assistant looks for your saved routines first.
@@ -713,8 +1136,20 @@ wrong.
 OPENAI_API_KEY=                      # absent: the feature hides itself entirely
 OPENAI_CHAT_MODEL=gpt-5.6-terra
 OPENAI_EXTRACTION_MODEL=gpt-5.6-luna
+OPENAI_VISION_MODEL=                 # meal photos; blank uses the chat model
 ASSISTANT_MONTHLY_BUDGET_USD=3.00
 ASSISTANT_DAILY_BUDGET_USD=0.75
+
+# Speed, cost and quality (all optional)
+PULSE_MODEL_LUNA=                    # default: OPENAI_EXTRACTION_MODEL
+PULSE_MODEL_TERRA=                   # default: OPENAI_CHAT_MODEL
+PULSE_MODEL_SOL=gpt-5.6-sol
+PULSE_ROUTER=1                       # 0: every turn on terra, as before
+PULSE_ROUTER_CLASSIFY=1              # 0: unclear messages go to terra without asking luna
+PULSE_SOL_ENABLED=0                  # 1: finished plan and goal forms run on sol
+PULSE_PREFETCH=1                     # 0: the model fetches get_day itself
+PULSE_STREAM=1                       # 0: the reply arrives whole
+PULSE_PROMPT_CACHE_KEY=neural-log-pulse
 ```
 
 With no key, `/api/assistant/state` reports `configured: false` and the SPA
@@ -730,7 +1165,16 @@ app holds and it should not sit on a third party's disk because a default said
 so.
 
 Conversations are stored locally, per account, in `ai_conversations` and
-`ai_messages`. Tool calls are not replayed into later turns — only your text and
+`ai_messages`.
+
+Memories (`ai_memories`) and the journal search index (`journal_fts`) are
+also local and per account. The extraction call sends the provider the text of
+one finished conversation and the list of your existing memories, with
+`store=False`, and nothing else. Every memory can be seen, edited or deleted on
+the memory page, "Forget everything" deletes them all, and deleting an account
+deletes its memories, scan records and journal index rows. The Excel export
+covers check-ins only, not memories (it does not cover meals or sleep either),
+so memories are not in it; the memory page is where they can be read. Tool calls are not replayed into later turns — only your text and
 the assistant's — which halves the token count and avoids feeding a stale
 `get_day` from an hour ago back to the model.
 
@@ -742,7 +1186,8 @@ loop is tested against a scripted fake client, which makes the interesting cases
 — a model that invents a food id, one that loops forever, one that goes down
 mid-turn — ordinary tests rather than things you hope not to see.
 
-Nothing in the suite reaches the network.
+Nothing in the suite reaches the network. The evaluation suite in
+`tests/pulse_evals/` is part of it; only its opt-in live mode calls the API.
 
 ## Related
 
@@ -751,6 +1196,15 @@ Nothing in the suite reaches the network.
   your bedtime
 - [`assistant/store.py`](../assistant/store.py) — `apply()` is the security
   boundary
+- [`assistant/router.py`](../assistant/router.py) — which model a turn runs on,
+  and why
+- [`assistant/context.py`](../assistant/context.py) — what goes in the first
+  input message instead of the instructions, and the prefetch
+- [`assistant/traces.py`](../assistant/traces.py) — one row per turn
+- [`assistant/insights.py`](../assistant/insights.py) — trends, comparisons,
+  correlations and records, computed rather than guessed
+- [`assistant/readback.py`](../assistant/readback.py) — what was actually
+  stored, after each change
 - [`assistant/cardkit.py`](../assistant/cardkit.py) — the card and field shapes
   every flow builds, defined once so the cards cannot drift apart
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how the app is built

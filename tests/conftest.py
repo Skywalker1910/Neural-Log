@@ -62,6 +62,21 @@ def _edit_window(request, monkeypatch):
     monkeypatch.setattr(locks, "editable_from", lambda today=None: "0001-01-01")
 
 
+@pytest.fixture(autouse=True)
+def _router_classifier(request, monkeypatch):
+    """Keep Pulse's luna classification request out of tests not about it.
+
+    The router sends a message its rules cannot place to the cheap model for a
+    verdict. Against a scripted fake that request would consume the turn the
+    test scripted for the conversation itself. Tests of the classifier opt back
+    in with @pytest.mark.router_classify.
+    """
+    if request.node.get_closest_marker("router_classify"):
+        return
+    import assistant.config as assistant_config
+    monkeypatch.setattr(assistant_config, "ROUTER_CLASSIFY", False)
+
+
 @pytest.fixture(scope="session")
 def database_template(tmp_path_factory):
     """One fully migrated, fully seeded database, built once for the whole run.

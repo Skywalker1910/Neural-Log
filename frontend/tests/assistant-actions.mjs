@@ -49,7 +49,10 @@ const turns = [
     { type: 'applied', id: 3, actions: [applied], applied: ['Logged 1 item(s)'], failed: null },
   ]),
   stream([
-    { type: 'done', reply: 'Ready to confirm.', queued: [], budget: {} },
+    // Streamed text: a preview that the done event replaces, not a second bubble.
+    { type: 'text', delta: 'Ready to ', step: 1 },
+    { type: 'text', delta: 'confirm.', step: 1 },
+    { type: 'done', reply: 'Ready to confirm.', queued: [], budget: {}, trace_id: 9 },
     { type: 'proposal', id: 4, actions: [{ type: 'delete', summary: `Delete Oats 80 g from breakfast on ${day}` }] },
   ]),
 ]
@@ -57,6 +60,7 @@ const turns = [
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
 const sent = []
 let undone = false
+const feedback = []
 await context.route('**/api/**', async route => {
   const request = route.request()
   const path = new URL(request.url()).pathname
@@ -71,7 +75,9 @@ await context.route('**/api/**', async route => {
   else if (path === '/api/gamification/summary') body = { level: 3, xp_for_next_level: 100, xp_into_level: 20, current_streak: 0, badges: [] }
   else if (path === '/api/assistant/state') body = { configured: true, pending_proposal: null, budget: {} }
   else if (path === '/api/assistant/conversation') body = { messages: [] }
+  else if (path === '/api/assistant/thread') body = { messages: [], next: null }
   else if (path === '/api/assistant/proposals/4/discard') body = { success: true }
+  else if (path === '/api/assistant/traces/9/feedback') { feedback.push(JSON.parse(request.postData() || '{}').value); body = { success: true } }
   else if (path === '/api/assistant/actions/7/undo') { undone = true; body = { success: true, action: { ...applied, status: 'undone', undoable: false } } }
   else if (path.startsWith('/api/nutrition/')) {
     const entry = {
@@ -127,6 +133,15 @@ try {
   assert.ok(await panel.getByRole('button', { name: 'Delete', exact: true }).isVisible())
   await panel.getByRole('button', { name: 'Keep it' }).click()
 
+  // 3b. The streamed reply lands once, and can be rated against its trace.
+  assert.equal(await panel.getByText('Ready to confirm.', { exact: true }).count(), 1)
+  const rating = panel.getByRole('group', { name: 'Rate this reply' })
+  await rating.getByRole('button', { name: 'Good reply' }).click()
+  await rating.locator('[aria-pressed="true"]').waitFor()
+  await rating.getByRole('button', { name: 'Good reply' }).click()
+  await rating.locator('[aria-pressed="true"]').waitFor({ state: 'detached' })
+  assert.deepEqual(feedback, [1, 0])
+
   // 4. A form card: slider and rating compose one message.
   await panel.getByRole('textbox', { name: 'Message Pulse' }).fill('plan my study')
   await panel.getByRole('button', { name: 'Send', exact: true }).click()
@@ -140,7 +155,7 @@ try {
   assert.equal(sent.at(-1), 'Hours a week: 6 h; Confidence: 4 out of 5')
 
   assert.deepEqual(errors, [])
-  console.log('Assistant cards, apply-and-follow, row highlight, undo, held deletion and form card checks passed.')
+  console.log('Assistant cards, apply-and-follow, row highlight, undo, held deletion, streamed reply, reply rating and form card checks passed.')
 } finally {
   await browser.close()
 }

@@ -15,6 +15,8 @@ import assistant.agent as agent
 import assistant.cards as cards
 import assistant.config as config
 import assistant.usage as usage
+import pytest
+
 from conftest import register
 
 
@@ -606,15 +608,20 @@ def test_spend_is_broken_down_by_feature(client, app_module):
 
 def test_the_panel_can_show_what_the_assistant_remembers(client, monkeypatch):
     register(client)
-    assert client.get('/api/assistant/conversation').get_json() == {'messages': []}
+    assert client.get('/api/assistant/conversation').get_json() == {'messages': [], 'conversation_id': None}
     use_fake(monkeypatch, turn(text='Morning! What did you have?'))
     sse(client.post('/api/assistant/chat', json={'message': 'hello'}))
 
-    messages = client.get('/api/assistant/conversation').get_json()['messages']
-    assert messages == [{'role': 'user', 'text': 'hello'},
-                        {'role': 'assistant', 'text': 'Morning! What did you have?'}]
+    body = client.get('/api/assistant/conversation').get_json()
+    messages = body['messages']
+    assert [(m['role'], m['text']) for m in messages] == [('user', 'hello'),
+                                                         ('assistant', 'Morning! What did you have?')]
+    # Each turn carries its id, its time (UTC, marked as such) and its conversation.
+    assert all(m['at'].endswith('Z') and 'T' in m['at'] for m in messages)
+    assert {m['conversation_id'] for m in messages} == {body['conversation_id']}
+    assert messages[0]['id'] < messages[1]['id']
     # A check-in is its own conversation, by date.
-    assert client.get('/api/assistant/conversation?kind=today&date=2026-12-15').get_json() == {'messages': []}
+    assert client.get('/api/assistant/conversation?kind=today&date=2026-12-15').get_json()['messages'] == []
 
 
 def test_looking_does_not_open_a_conversation(client, app_module):
@@ -634,7 +641,7 @@ def test_new_chat_starts_without_the_previous_turns(client, app_module, monkeypa
     sse(client.post('/api/assistant/chat', json={'message': 'I had oats'}))
 
     assert client.post('/api/assistant/conversation/reset', json={'kind': 'general'}).get_json() == {'success': True}
-    assert client.get('/api/assistant/conversation').get_json() == {'messages': []}
+    assert client.get('/api/assistant/conversation').get_json()['messages'] == []
 
     fake = use_fake(monkeypatch, turn(text='Fresh start.'))
     sse(client.post('/api/assistant/chat', json={'message': 'hi again'}))
@@ -653,3 +660,54 @@ def test_new_chat_starts_without_the_previous_turns(client, app_module, monkeypa
 def test_conversation_endpoints_need_login_and_csrf(client, raw_client):
     assert client.get('/api/assistant/conversation').status_code == 302
     assert raw_client.post('/api/assistant/conversation/reset', json={}).status_code in (302, 403)
+
+
+# --- the whole thread, for scrolling back --------------------------------------
+
+def _say(app_module, user_id, conversation_kind, texts, subject_date=None):
+    from assistant import store
+    conn = app_module.get_db_connection()
+    conversation_id = conn.execute(
+        'INSERT INTO ai_conversations (user_id, kind, subject_date, status) VALUES (?, ?, ?, ?)',
+        (user_id, conversation_kind, subject_date, 'closed')).lastrowid
+    conn.commit()
+    for role, text in texts:
+        store.add_message(conn, conversation_id, role, text)
+    conn.close()
+    return conversation_id
+
+
+def test_the_thread_pages_back_through_every_conversation(client, app_module):
+    register(client)
+    first = _say(app_module, 1, 'general', [('user', f'old {i}') for i in range(25)])
+    checkin = _say(app_module, 1, 'today', [('user', 'slept 7h'), ('assistant', 'Logged.')], '2026-12-16')
+    latest = _say(app_module, 1, 'general', [('user', f'new {i}') for i in range(20)])
+
+    page = client.get('/api/assistant/thread?limit=30').get_json()
+    assert [m['text'] for m in page['messages'][:2]] == ['new 19', 'new 18']
+    assert page['next'] is not None and len(page['messages']) == 30
+    seen = [m['text'] for m in page['messages']]
+    while page['next']:
+        page = client.get(f"/api/assistant/thread?limit=30&before={page['next']}").get_json()
+        seen += [m['text'] for m in page['messages']]
+    # Everything once, newest first, check-ins included and labelled.
+    assert len(seen) == len(set(seen)) == 47 and seen[-1] == 'old 0'
+    all_rows = client.get('/api/assistant/thread?limit=50').get_json()['messages']
+    labelled = next(m for m in all_rows if m['text'] == 'slept 7h')
+    assert labelled['kind'] == 'today' and labelled['subject_date'] == '2026-12-16'
+    assert {m['conversation_id'] for m in all_rows} <= {first, checkin, latest}
+
+
+def test_the_thread_skips_tool_rows_and_is_only_yours(client, app_module):
+    register(client)
+    _say(app_module, 1, 'general', [('user', 'mine'), ('assistant', {'type': 'function_call', 'name': 'get_day'}),
+                                    ('tool', 'not shown')])
+    _say(app_module, 2, 'general', [('user', 'someone else')])
+    texts = [m['text'] for m in client.get('/api/assistant/thread').get_json()['messages']]
+    assert texts == ['mine']
+
+
+@pytest.mark.parametrize('query', ['limit=x', 'before=abc', 'before=-1', 'limit=1.5'])
+def test_the_thread_refuses_malformed_paging(client, query):
+    register(client)
+    assert client.get(f'/api/assistant/thread?{query}').status_code == 400

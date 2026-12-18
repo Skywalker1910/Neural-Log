@@ -1,4 +1,4 @@
-import { ApiError } from './client'
+import { ApiError, api } from './client'
 
 /**
  * Talking to the assistant, which is the one endpoint that streams.
@@ -11,9 +11,25 @@ import { ApiError } from './client'
 
 export type AssistantEvent =
   | { type: 'status'; tool: string | null; writes: boolean; note?: string }
-  | { type: 'done'; reply: string; queued: ProposedAction[]; budget: Budget; card?: AssistantInputCard | null }
+  /**
+   * A piece of the reply as it is written. `step` is which model response it
+   * belongs to: text from an earlier step (before a tool ran) is superseded, so
+   * a new step starts a new draft. Only a preview - `done.reply` is the reply.
+   */
+  | { type: 'text'; delta: string; step: number }
+  | {
+      type: 'done'; reply: string; queued: ProposedAction[]; budget: Budget; card?: AssistantInputCard | null
+      /** The turn's trace, which thumbs up/down are stored against. */
+      trace_id?: number | null
+      /** Drawn under the reply. Absent from servers that predate the analytics tools. */
+      charts?: ChartSpec[]
+    }
   | { type: 'proposal'; id: number; actions: ProposedAction[] }
-  | { type: 'applied'; id: number; actions: AppliedAction[]; applied: string[]; failed: string | null }
+  | {
+      type: 'applied'; id: number; actions: AppliedAction[]; applied: string[]; failed: string | null
+      /** Stored values that differ from what was proposed, one sentence each. */
+      warnings?: string[]
+    }
   | { type: 'input_card'; card: AssistantInputCard }
   | { type: 'error'; kind: string; message: string }
   | { type: 'end' }
@@ -49,6 +65,17 @@ export interface ProposedAction {
  * `target` is the page it can be seen on, with the changed rows named in a
  * `highlight` parameter so that page can point at them.
  */
+/** One line of a meal read from a photo (assistant/meal_photo.py). */
+export interface PhotoMealItem {
+  /** Null for a food the app does not know yet; saving creates it. */
+  food_id: number | null
+  name: string
+  grams: number
+  origin?: 'inventory' | 'dish' | 'library' | 'new' | 'added'
+  confidence?: 'high' | 'medium' | 'low'
+  new_food?: Record<string, unknown> | null
+}
+
 export interface AppliedAction {
   id: number
   type: string
@@ -58,6 +85,36 @@ export interface AppliedAction {
   undoable: boolean
   target: { path: string; label: string } | null
   entities: { table: string; id: number }[]
+  /** What was read back from the rows after saving, shown instead of `summary`. */
+  stored_summary?: string | null
+  /** Set when what was stored differs from what was asked for. Never hidden. */
+  warning?: string | null
+  /** Something to ask once saved: keep a dish logged from a photo in the recipe book. */
+  offer?: { kind: 'recipe_book'; recipe_id: number; name: string } | null
+}
+
+/**
+ * A chart the analytics tools drew (assistant/insights.py), sent in `done`.
+ *
+ * The server computes everything, including the sentence in `summary` that
+ * states the range and how many days were logged; the panel only draws it.
+ * A point's `value` of null is a bucket with nothing logged, which is drawn as
+ * a gap, never as zero.
+ */
+export interface ChartSpec {
+  id: string
+  type: 'line' | 'bar'
+  title: string
+  metric: string
+  unit: string
+  accent: string
+  domain?: [number, number] | null
+  bucket?: 'day' | 'week' | 'month' | null
+  range: { from: string; to: string; days: number }
+  observed_days: number
+  missing_days: number
+  summary: string
+  series: { key: string; label: string; points: { x: string; label: string; value: number | null }[] }[]
 }
 
 export interface AssistantInputField {
@@ -128,8 +185,20 @@ export interface AssistantInputCard {
   allow_other?: boolean
   fields?: AssistantInputField[]
   choices?: { label: string; message: string }[]
-  /** `group` heads a run of options, e.g. "Recent" and "Your usual". */
-  options?: { label: string; value: string; detail?: string | null; group?: string | null }[]
+  /**
+   * `group` heads a run of options, e.g. "Recent" and "Your usual". On a
+   * `multi` card, `items` are what an option adds to the combined meal, and
+   * `single` marks one that still sends on its own tap ("Skip for now").
+   */
+  options?: AssistantCardOption[]
+  /**
+   * The meal picker: options toggle and one button logs them all as a single
+   * meal, built from `meal`, `date` and each option's `items`. Set by the
+   * server, never guessed from the card's shape.
+   */
+  multi?: boolean
+  meal?: string
+  date?: string
   rows?: WorkoutRow[]
   weight_unit?: 'kg' | 'lb'
   allow_add?: boolean
@@ -146,6 +215,46 @@ export interface AssistantInputCard {
   questions?: QuizQuestion[]
   /** Read-only lists under the prompt: a recipe's ingredients and method. */
   sections?: { heading: string; items: string[]; ordered?: boolean }[]
+}
+
+export interface AssistantCardOption {
+  label: string
+  value: string
+  detail?: string | null
+  group?: string | null
+  items?: { food_id: number; name: string; grams: number }[]
+  single?: boolean
+}
+
+/**
+ * What a meal picker sends for the options ticked: every item in one
+ * `[[meal=...]]` tag, the same food twice added into one amount, and any typed
+ * extra in the words so the assistant adds it to the same meal.
+ *
+ * "Breakfast: Oats 60 g, Banana 120 g and also a black coffee [[meal=breakfast
+ * date=2026-12-16 items=5:60,9:120]]". With nothing typed, the words match
+ * what the server would write for those ids, which lets it log the meal
+ * without a model turn.
+ */
+export function combinedMealMessage(
+  meal: string, date: string, picked: AssistantCardOption[], extra = '',
+): string {
+  const items = new Map<number, { name: string; grams: number }>()
+  for (const option of picked) {
+    for (const item of option.items ?? []) {
+      const seen = items.get(item.food_id)
+      items.set(item.food_id, {
+        name: item.name,
+        grams: Math.round(((seen?.grams ?? 0) + item.grams) * 10) / 10,
+      })
+    }
+  }
+  const title = meal.charAt(0).toUpperCase() + meal.slice(1)
+  const shown = [...items.values()].map((item) => `${item.name} ${item.grams} g`).join(', ')
+  const tag = [...items.entries()].map(([id, item]) => `${id}:${item.grams}`).join(',')
+  const typed = extra.trim()
+  const words = typed ? `${title}: ${shown} and also ${typed}` : `${title}: ${shown}`
+  return `${words} [[meal=${meal} date=${date} items=${tag}]]`
 }
 
 /**
@@ -178,6 +287,8 @@ export interface AssistantState {
   model: string
   budget: Budget
   pending_proposal: { id: number; actions: ProposedAction[]; created_at: string } | null
+  /** Unread Pulse notes, for the dot on the launcher. */
+  pulse_unread?: number
 }
 
 function csrfToken(): string {
@@ -317,3 +428,77 @@ export async function scanLabel(image: Blob): Promise<ScannedFood> {
   }
   return payload as ScannedFood
 }
+
+/**
+ * Thumbs on one of Pulse's replies. 0 takes the vote back.
+ *
+ * Stored on the turn's trace, next to the model and route it ran on, so a
+ * thumbs-down can be read against what actually happened.
+ */
+export async function rateReply(traceId: number, value: 1 | -1 | 0): Promise<void> {
+  await api.post(`/api/assistant/traces/${traceId}/feedback`, { value })
+}
+
+/** One thing the photo reader saw on the plate, and what it was matched to. */
+export interface PlateItem {
+  name: string
+  estimated_grams: number
+  confidence: 'high' | 'medium' | 'low'
+  /** The food it was matched to in code, or null when nothing matched. */
+  food: { id: number; name: string; origin: 'inventory' | 'dish' | 'library' } | null
+  /** For an unmatched item: a few foods to tap instead of searching. */
+  suggestions: { food_id: number; name: string; origin: 'inventory' | 'dish' | 'library' }[]
+  /** Not known to the app: saving adds it to the inventory with estimated nutrition. */
+  new?: boolean
+}
+
+export interface MealPhotoResult {
+  /** A pending proposal holding one meal action - the card Pulse shows. */
+  proposal: { id: number; actions: ProposedAction[] }
+  items: PlateItem[]
+  unmatched: PlateItem[]
+  /** The dish the plate looks like, when it is one composed thing. */
+  dish_name?: string | null
+  meal: string
+  date: string
+  /** What Pulse says about the photo; saved to the chat when sent from Pulse. */
+  reply?: string
+}
+
+/**
+ * Send a photo of a plate and get back a meal to check.
+ *
+ * The server names nothing it could not match and never takes calories from
+ * the model; the result is a proposal, so nothing is logged until Save.
+ */
+export async function readMealPhoto(
+  image: Blob,
+  options: { meal?: string; date?: string; fromChat?: boolean; kind?: 'general' | 'today' } = {},
+): Promise<MealPhotoResult> {
+  const body = new FormData()
+  body.append('image', image, 'plate.jpg')
+  if (options.meal) body.append('meal', options.meal)
+  if (options.date) body.append('date', options.date)
+  // From Pulse, the photo and the reply join the conversation (the image does not).
+  if (options.fromChat) body.append('from_chat', '1')
+  if (options.kind) body.append('kind', options.kind)
+
+  let response: Response
+  try {
+    response = await fetch('/api/assistant/meal-photo', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-CSRF-Token': csrfToken() },
+      body,
+    })
+  } catch {
+    throw new ApiError(0, 'Could not reach the server.')
+  }
+
+  const payload = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new ApiError(response.status, payload?.error ?? 'That photo did not work.')
+  }
+  return payload as MealPhotoResult
+}
+

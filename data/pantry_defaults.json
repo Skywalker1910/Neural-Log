@@ -1,0 +1,44 @@
+{
+  "_comment": [
+    "The staples every account's inventory starts with. Read by pantry.py, both when an account is created and on startup for accounts that predate this list.",
+    "Each entry is a library slug from data/foods.json. A slug that is not in the library is skipped rather than failing the boot, and tests/test_pantry.py checks that none are.",
+    "Raise `version` whenever this list changes. Accounts seeded at an older version get the new staples on the next start; anything a person already hid stays hidden.",
+    "Grouped by category for reading; the grouping here is not stored. Each food keeps the category the library gives it."
+  ],
+  "version": 1,
+  "staples": {
+    "vegetable": [
+      "onion", "tomato", "cabbage", "lettuce", "bell-pepper", "carrot", "potato-boiled",
+      "spinach-raw", "cucumber", "garlic", "ginger-fresh", "green-chilli", "coriander-leaves",
+      "cauliflower", "broccoli-cooked", "mushrooms"
+    ],
+    "fruit": [
+      "apple", "orange", "banana", "grapes", "mango", "strawberries", "lemon", "pear"
+    ],
+    "dairy": [
+      "milk-whole", "milk-semi-skimmed", "milk-low-fat", "milk-skimmed", "cheddar",
+      "mozzarella", "paneer", "yogurt-natural", "greek-yogurt-0", "curd-dahi"
+    ],
+    "grain": [
+      "white-rice-cooked", "basmati-rice-cooked", "rolled-oats", "bread-wholewheat",
+      "bread-white", "pasta-cooked", "chapati"
+    ],
+    "legume": [
+      "lentils-red-cooked", "toor-dal-cooked", "moong-dal-cooked", "chickpeas-cooked",
+      "kidney-beans-cooked", "tofu-firm"
+    ],
+    "protein": [
+      "egg-boiled", "chicken-breast-cooked", "tuna-canned-water", "salmon-cooked"
+    ],
+    "fat": [
+      "olive-oil", "sunflower-oil", "butter", "ghee"
+    ],
+    "spices-and-condiments": [
+      "salt", "black-pepper", "turmeric", "cumin-seeds", "chilli-powder", "garam-masala",
+      "soy-sauce"
+    ],
+    "other": [
+      "sugar", "honey", "almonds", "peanut-butter"
+    ]
+  }
+}

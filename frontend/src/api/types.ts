@@ -145,6 +145,51 @@ export interface AiUsageReport {
   by_day: { day: string; calls: number; estimated_cost_usd: number }[]
 }
 
+/** One Pulse turn, as the Admin traces view lists it. Holds no content. */
+export interface PulseTrace {
+  id: number
+  created_at: string
+  username: string | null
+  feature: string
+  tier: string | null
+  models: string[]
+  route_reason: string | null
+  prefetched: string | null
+  tools: { name: string; ms: number; ok: boolean; writes: boolean }[]
+  calls: number
+  input_tokens: number
+  output_tokens: number
+  cached_input_tokens: number
+  estimated_cost_usd: number
+  latency_ms: number
+  first_text_ms: number | null
+  outcome: string
+  feedback: 1 | -1 | null
+}
+
+export interface PulseTracesReport {
+  days: number
+  estimated: boolean
+  summary: {
+    turns: number
+    median_latency_ms: number
+    median_first_text_ms: number
+    cost_per_turn_usd: number
+    calls_per_turn: number
+    cache_hit_pct: number
+    thumbs_up: number
+    thumbs_down: number
+    by_model: { model: string; calls: number; cost: number }[]
+    by_tier: { tier: string; turns: number }[]
+    by_reason: { reason: string; turns: number }[]
+  }
+  page: number
+  pages: number
+  per_page: number
+  total: number
+  traces: PulseTrace[]
+}
+
 export type AchievementCategory =
   | 'consistency' | 'training' | 'nutrition' | 'lifestyle' | 'learning' | 'mastery'
 
@@ -489,6 +534,42 @@ export interface Food {
   /** Counted rather than weighed - eggs, fruit. serving_grams is one piece. */
   is_countable: boolean
   is_custom: boolean
+  /**
+   * Where the food sits for this person, when the server says: in their
+   * inventory, a dish they made, one of their own foods, or the catalogue.
+   * The picker lists and labels results by it, inventory first.
+   */
+  origin?: FoodOrigin
+}
+
+export type FoodOrigin = 'inventory' | 'dish' | 'custom' | 'library'
+
+/** One thing in the person's inventory: a pointer to a food, plus their tags. */
+export interface InventoryItem {
+  id: number
+  food_id: number
+  /** A starter staple. It can be hidden and restored, never removed. */
+  is_default: boolean
+  hidden: boolean
+  cuisine: string | null
+  note: string | null
+  added_at: string | null
+  food: Food
+}
+
+export interface InventoryResponse {
+  items: InventoryItem[]
+  categories: { category: FoodCategory; count: number }[]
+  hidden_count: number
+}
+
+/** Macros for an amount, as the server computed them. */
+export interface NutritionFigures {
+  kcal: number
+  protein_g: number
+  carbs_g: number
+  fat_g: number
+  fibre_g: number
 }
 
 export interface Macros {
@@ -552,6 +633,8 @@ export interface RecipeIngredient {
   carbs_per_100g?: number
   fat_per_100g?: number
   fibre_per_100g?: number
+  /** Whether the ingredient is in the person's inventory right now. */
+  in_inventory?: boolean
 }
 
 export interface Recipe {
@@ -566,6 +649,16 @@ export interface Recipe {
   instructions: string[]
   ingredients: RecipeIngredient[]
   food: Food | null
+  cuisine?: string | null
+  per_100g?: NutritionFigures | null
+  per_serving?: (NutritionFigures & { grams: number }) | null
+}
+
+/** A dish is a recipe: the same rows, served at /api/dishes. */
+export type Dish = Recipe
+
+export interface DishesResponse {
+  dishes: Dish[]
 }
 
 export interface WeeklyFeedDay {

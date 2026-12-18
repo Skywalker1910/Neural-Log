@@ -9,6 +9,7 @@ import './index.css'
 import './engagement.css'
 import { loadDomAnimation } from './lib/motionFeatures'
 import App from './App.tsx'
+import { registerServiceWorker } from './lib/push'
 
 // Flask serves the SPA at the site root (see index() in app.py).
 const BASENAME = '/'
@@ -24,6 +25,9 @@ const queryClient = new QueryClient({
     },
   },
 })
+
+// Push and notification taps only; it caches nothing (see public/sw.js).
+registerServiceWorker()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

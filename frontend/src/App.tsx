@@ -46,6 +46,7 @@ const Achievements = page(() => import('./pages/Achievements'), 'Achievements')
 const Analytics = page(() => import('./pages/Analytics'), 'Analytics')
 const Profile = page(() => import('./pages/Profile'), 'Profile')
 const Settings = page(() => import('./pages/Settings'), 'Settings')
+const PulseMemory = page(() => import('./pages/PulseMemory'), 'PulseMemory')
 const Welcome = page(() => import('./pages/Welcome'), 'Welcome')
 const DesignSystem = page(() => import('./pages/DesignSystem'), 'DesignSystem')
 const Admin = page(() => import('./pages/Admin'), 'Admin')
@@ -101,6 +102,7 @@ export default function App() {
         <Route path="/history/:kind" element={<Lazy><History /></Lazy>} />
         <Route path="/profile" element={<Lazy><Profile /></Lazy>} />
         <Route path={SETTINGS_SECTION.path} element={<Lazy><Settings /></Lazy>} />
+        <Route path="/settings/memory" element={<Lazy><PulseMemory /></Lazy>} />
         <Route path={DESIGN_SECTION.path} element={<Lazy><DesignSystem /></Lazy>} />
         <Route path="*" element={<NotFound />} />
       </Route>
