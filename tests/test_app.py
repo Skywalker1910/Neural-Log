@@ -4,6 +4,8 @@ These don't aim for full coverage - they exist to catch regressions in the
 paths that matter most (a broken login or a broken checklist save ruins the
 app for everyone using it). Fixtures (app_module, client) come from conftest.py.
 """
+import pathlib
+
 from conftest import core_survey, register, login
 
 
@@ -46,22 +48,25 @@ def test_current_user_reports_the_account_after_registration(client):
     assert data["selected_path"] == "Daily survey"
 
 
-def test_a_logged_day_is_appended_to_the_audit_trail(client, app_module):
-    """Every check-in is also appended to the per-user JSONL file - an
-    append-only audit trail of submissions, corrections included. daily_log
-    holds the current truth; this keeps the history."""
+def test_a_day_saves_where_the_app_cannot_create_folders(client, app_module):
+    """In production /app is not writable by the app user. Saving once also
+    appended to artifacts/checklists/<user>.jsonl, which worked only while the
+    image happened to ship an artifacts/ folder; when that folder went, every
+    check-in failed with a 500 after its activity row was already committed.
+    A file named `artifacts` makes creating that folder fail here the same way."""
     register(client)
+    pathlib.Path("artifacts").write_text("", encoding="utf-8")
 
     resp = client.put(
         "/api/days/2026-01-01",
         json={"responses": {"Did you work out today?": "Yes"}, "notes": ""},
     )
-    assert resp.status_code == 200
+    assert resp.status_code == 200, resp.get_data(as_text=True)
 
-    checklist_file = app_module.get_checklist_file_path("alice")
-    assert checklist_file.exists()
-    saved_line = checklist_file.read_text(encoding="utf-8").strip().splitlines()[-1]
-    assert '"Did you work out today?": "Yes"' in saved_line
+    conn = app_module.get_db_connection()
+    row = conn.execute("SELECT COUNT(*) AS n FROM daily_log WHERE date = '2026-01-01'").fetchone()
+    conn.close()
+    assert row["n"] == 1, "the day was not scored"
 
 
 def test_the_retired_classic_address_redirects_home(client):
@@ -137,7 +142,9 @@ def test_deleting_a_user_removes_all_their_data(client, app_module):
     scoring.recompute_scores(conn, victim)
     conn.commit()
 
+    # A Path file left over from an older install is removed with the account.
     paths_file = app_module.get_user_paths_file_path("victim")
+    paths_file.parent.mkdir(parents=True)
     paths_file.write_text("{}", encoding="utf-8")
     conn.close()
 
@@ -155,6 +162,7 @@ def test_deleting_a_user_removes_all_their_data(client, app_module):
     conn.close()
 
     assert not paths_file.exists(), "the deleted user's Path file is still on disk"
+    assert not pathlib.Path("artifacts", "checklists").exists(), "deletion created a folder"
 
 
 def test_admin_can_suspend_and_resume_an_account(client):

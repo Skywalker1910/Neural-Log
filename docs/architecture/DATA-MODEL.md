@@ -258,9 +258,9 @@ See [ASSISTANT.md](../pulse/ASSISTANT.md) and [PULSE_NOTES.md](../pulse/PULSE_NO
 
 ### Outside the database
 
-One filesystem store remains: `artifacts/checklists/<username>.jsonl`, an
-append-only audit trail of check-in submissions. The checklist templates that
-used to live in `artifacts/paths/` moved into SQL in R6 (migration 011). See
+Nothing. The checklist templates that used to live in `artifacts/paths/` moved
+into SQL in R6 (migration 011), and the per-user JSONL copy of each check-in in
+`artifacts/checklists/` stopped being written in v2.3.2. See
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## How the planned entities landed
@@ -328,7 +328,7 @@ Foreign keys are declared but not enforced: connections never turn on
 `PRAGMA foreign_keys`, so `ON DELETE CASCADE` and `SET NULL` clauses do not
 fire. Deleting an account (`/api/admin/users/<id>` in `app.py`) therefore
 removes the user's rows table by table, including conversations, memories,
-`journal_fts` rows, Pulse notes and push devices, and deletes their JSONL file.
+`journal_fts` rows, Pulse notes and push devices, and deletes any leftover per-user files from older installs.
 Two operational ledgers stay because they hold no content: `ai_usage` keeps its
 rows for the admin cost report, and `ai_traces` keeps its rows with `user_id`
 set to NULL.

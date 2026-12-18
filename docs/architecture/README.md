@@ -51,7 +51,6 @@ flowchart LR
     subgraph disk["Host volume ./data"]
         db[("SQLite, WAL<br/>[neural_log.db]")]
     end
-    audit["Check-in audit trail<br/>[artifacts/checklists/*.jsonl]"]
 
     subgraph ext["Third parties"]
         openai["OpenAI Responses API"]
@@ -78,7 +77,6 @@ flowchart LR
     pulseapi --> db
     weekly --> db
     notes --> db
-    flask --> audit
 ```
 
 Two containers, defined in `docker-compose.yml`. Caddy is the only thing with

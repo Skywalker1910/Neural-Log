@@ -77,18 +77,20 @@ ICON_KEYS = {
 }
 
 def get_checklist_file_path(username):
-    """Get per-user checklist JSONL file path"""
+    """Where older installs kept a per-user JSONL copy of every check-in.
+
+    Nothing writes it any more (see record_checklist_day); account deletion
+    still removes a leftover one. Only builds the path: creating the folder
+    here is what broke saving once the image stopped shipping artifacts/,
+    since /app is not writable by the app user.
+    """
     safe_username = ''.join(c if c.isalnum() or c in ['-', '_'] else '_' for c in username)
-    checklist_dir = Path('artifacts') / 'checklists'
-    checklist_dir.mkdir(parents=True, exist_ok=True)
-    return checklist_dir / f'{safe_username}.jsonl'
+    return Path('artifacts') / 'checklists' / f'{safe_username}.jsonl'
 
 def get_user_paths_file_path(username):
     """Get per-user path-system JSON file path"""
     safe_username = ''.join(c if c.isalnum() or c in ['-', '_'] else '_' for c in username)
-    path_dir = Path('artifacts') / 'paths'
-    path_dir.mkdir(parents=True, exist_ok=True)
-    return path_dir / f'{safe_username}.json'
+    return Path('artifacts') / 'paths' / f'{safe_username}.json'
 
 def _resolve_user_id(conn, username):
     row = conn.execute('SELECT id FROM users WHERE username = ?', (username,)).fetchone()
@@ -142,20 +144,6 @@ def get_selected_path(paths_payload):
         if path['id'] == paths_payload.get('selected_path_id'):
             return path
     return paths_payload.get('paths', [None])[0]
-
-def save_checklist_to_file(user_id, username, activity_id, payload):
-    """Append a daily checklist entry to user's JSONL file"""
-    file_path = get_checklist_file_path(username)
-    entry = {
-        'user_id': user_id,
-        'username': username,
-        'activity_id': activity_id,
-        'saved_at': datetime.now().isoformat(),
-        'checklist': payload
-    }
-
-    with file_path.open('a', encoding='utf-8') as file:
-        file.write(json.dumps(entry, ensure_ascii=False) + '\n')
 
 def get_db_connection():
     """Create a database connection.
@@ -1629,10 +1617,6 @@ def record_checklist_day(conn, user_id, username, date, responses, *,
         activity_id = cursor.lastrowid
     conn.commit()
 
-    # The JSONL file stays an append-only audit trail of every submission,
-    # including corrections - daily_log holds the current truth.
-    save_checklist_to_file(user_id, username, activity_id, checklist_payload)
-
     badges, completion_percent = score_checklist_day(
         conn, user_id, date, checklist_payload, activity_id
     )
@@ -1968,9 +1952,9 @@ def delete_user(user_id):
     conn.commit()
     conn.close()
 
-    # Their Path templates and daily submissions live on disk, not in SQL.
-    # Deleting an account has to remove those too, or "delete this user" leaves
-    # their personal log content sitting in artifacts/.
+    # Older installs kept Path templates and a copy of each check-in on disk.
+    # Nothing writes them now, but a leftover file is personal log content, so
+    # deleting the account removes it too.
     for artifact in (get_user_paths_file_path(user_row['username']),
                      get_checklist_file_path(user_row['username'])):
         try:
