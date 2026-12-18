@@ -5,7 +5,7 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
-## Unreleased
+## v2.3.1 - A calmer inventory, Analytics in quadrants, and docs by area
 
 A round of interface work, starting with the two pages that had grown the most
 crowded, and a documentation pass to match the app as it now stands.
@@ -29,6 +29,10 @@ crowded, and a documentation pass to match the app as it now stands.
   each with a README describing its part of the system and Mermaid diagrams of
   the architecture. The local setup guide was removed from the main README,
   which keeps the high-level overview and system diagram.
+- **Text sizes that exist.** The Analytics numbers and the plate-photo card's
+  dish-name field used a size class with no token behind it, so they fell back
+  to the inherited size. Both now use the 17 px size, which also keeps iOS from
+  zooming into the dish-name field.
 
 ## v2.3.0 - Pulse remembers, speaks first, and reads your plate
 

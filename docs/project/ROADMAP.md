@@ -35,7 +35,8 @@ release by release; [CHANGELOG.md](CHANGELOG.md) has the detail of each.
 | v2.1.0 | Study plans, Learning redesign, goals/tasks/habits/routines with Pulse | Shipped 2026-12-16 |
 | v2.2.0 | Security review, classic dashboard retired, phone fixes | Shipped 2026-12-17 |
 | v2.3.0 | Pulse memory, notes, trend answers, inventory, dishes, plate photos | Shipped 2026-12-18 |
-| Next | **UI improvements** - inventory tiles, Analytics quadrants, docs restructure | In progress |
+| v2.3.1 | Inventory category tiles, Analytics quadrants, docs grouped by area | Shipped 2026-12-18 |
+| Next | **UI improvements** - more pages with fewer boxes | In progress |
 | Next | **MCP server** - use Neural Log from Claude Desktop and ChatGPT | Planned |
 
 Shipping is last. It used to carry a re-platform with it - Next.js 16 on Amplify
@@ -416,7 +417,7 @@ and published as a GitHub release. In short:
 
 With Pulse's feature set settled for now, the next stretch is about the
 interface: pages that grew one feature at a time have become crowded. Done so
-far, and listed under *Unreleased* in the changelog:
+far, released as v2.3.1:
 
 - **Inventory as category tiles.** One short tile per category, one open at a
   time, tiles that never move, and each item's rarer actions behind a More menu.

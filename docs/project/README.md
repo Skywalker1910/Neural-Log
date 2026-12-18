@@ -80,8 +80,9 @@ timeline
                    : v2.1.0 : Study plans and a new Learning page : Goals, tasks, habits and routines with Pulse
         2026-12-17 : v2.2.0 : Security review and penetration test : Classic dashboard retired : Phone fixes
         2026-12-18 : v2.3.0 : Pulse memory and notes : Trend answers with charts : Inventory, dishes and plate photos
+                   : v2.3.1 : Inventory tiles : Analytics quadrants : Docs by area
     section Next
-        In progress : UI improvements : Inventory tiles, Analytics quadrants, docs restructure
+        In progress : UI improvements : More pages, fewer boxes
         Planned : MCP server : Neural Log from Claude Desktop and ChatGPT
 ```
 
