@@ -39,7 +39,7 @@ def weekly_strength_volume(training_days_per_week, config=DEFAULT_CONFIG):
     The denominator being partly self-declared is not a departure from doctrine.
     The engine already works this way - your Path decides which attributes have a
     denominator at all, and you choose your Path (see the opportunity denominator
-    in docs/SCORING.md). Declaring how often you train is the same kind of act.
+    in docs/progression/SCORING.md). Declaring how often you train is the same kind of act.
 
     Clamped at both ends anyway. The lower bound is what stops "I train once a
     week" collapsing the denominator into a free 100; the upper bound stops a

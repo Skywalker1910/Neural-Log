@@ -1,7 +1,7 @@
 """Tests for persisting scored days and the derived attribute time series.
 
 The behaviour that matters most here is that history is *materialised* rather
-than recomputed from live Path templates - see docs/SCORING.md.
+than recomputed from live Path templates - see docs/progression/SCORING.md.
 """
 from datetime import date, timedelta
 

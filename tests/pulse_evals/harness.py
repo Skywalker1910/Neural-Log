@@ -14,7 +14,7 @@ every turn means "call get_day first". When the agent has attached that read
 up front (the prefetch), a real model does not ask for it again, and neither
 does the fake: a step that only re-reads something the request already carries
 is skipped. That is what lets the same script measure both the old loop and the
-new one, and is how the before/after numbers in docs/ASSISTANT.md were made.
+new one, and is how the before/after numbers in docs/pulse/ASSISTANT.md were made.
 
 ## Why the token counts are estimates
 

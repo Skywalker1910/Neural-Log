@@ -74,7 +74,7 @@ interface SessionLoggerProps {
  *
  * Start and end times are recorded alongside the duration because they are what
  * let two sessions fifteen minutes apart count as one interrupted block rather
- * than two short ones - see docs/LEARNING.md.
+ * than two short ones - see docs/workspaces/LEARNING.md.
  */
 export function SessionLogger({ open, onClose, topics, topicId }: SessionLoggerProps) {
   const log = useLogSession()

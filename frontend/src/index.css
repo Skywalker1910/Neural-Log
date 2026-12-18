@@ -5,7 +5,7 @@
 
    Everything visual should come from here rather than being hand-picked per
    component - that's what keeps ten separate workspaces feeling like one app.
-   See docs/DESIGN-SYSTEM.md for the rationale behind each group.
+   See docs/architecture/DESIGN-SYSTEM.md for the rationale behind each group.
 
    R8 retunes these to Apple's design language. That language is not a colour
    scheme - it is four habits, and they are what these tokens encode:

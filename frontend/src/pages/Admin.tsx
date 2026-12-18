@@ -737,7 +737,7 @@ export function Admin() {
                         <HardDriveDownload size={14} className="mt-0.5 shrink-0" aria-hidden />
                         <span>
                           Snapshots are being written next to the database, so losing the instance
-                          loses both. See <code>docs/BACKUPS.md</code> to send them to S3.
+                          loses both. See <code>docs/operations/BACKUPS.md</code> to send them to S3.
                         </span>
                       </p>
                     )}

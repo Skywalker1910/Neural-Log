@@ -1,5 +1,5 @@
 """Tests for the Phase 2 gamification system: XP scoring, levels, the streak
-multiplier, badges, and the two leaderboards. See docs/GAMIFICATION.md for the
+multiplier, badges, and the two leaderboards. See docs/progression/GAMIFICATION.md for the
 spec these implement.
 """
 from datetime import datetime, timedelta

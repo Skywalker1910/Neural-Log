@@ -3,7 +3,7 @@
 Each `steps` list is what a model does under the current prompt, including the
 `get_day` it is told to read first. `tools` is what actually runs once the
 agent has attached that read up front. See harness.py for how one becomes the
-other, and docs/ASSISTANT.md for the before/after numbers they produce.
+other, and docs/pulse/ASSISTANT.md for the before/after numbers they produce.
 
 Grouped by what the person is doing, because that is how a regression is
 reported: "corrections got worse", not "scenario 23 failed".

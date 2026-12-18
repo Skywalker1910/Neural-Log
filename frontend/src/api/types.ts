@@ -261,7 +261,7 @@ export interface ChecklistItem {
 /* --- R2: attributes, days, home ------------------------------------------ */
 
 /**
- * An attribute never silently becomes a number. See docs/SCORING.md:
+ * An attribute never silently becomes a number. See docs/progression/SCORING.md:
  *   locked      - no data source exists yet; `unlocks_in` names the phase
  *   unobserved  - nothing in your Path feeds it
  *   calibrating - observed, but on too little history; `needs_days` remains

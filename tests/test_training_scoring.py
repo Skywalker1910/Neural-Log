@@ -140,7 +140,7 @@ def test_cardio_feeds_stamina_and_mobility_feeds_agility():
 def test_measured_training_produces_a_real_signal(db):
     """A logged session must actually reach the attribute, not just sit in a
     table. Whether it should also out-SCORE a ticked box is a separate product
-    decision - see docs/SCORING.md, "Self-report vs measurement".
+    decision - see docs/progression/SCORING.md, "Self-report vs measurement".
     """
     conn, lifter_id, app_module = db
     items = _items(app_module)

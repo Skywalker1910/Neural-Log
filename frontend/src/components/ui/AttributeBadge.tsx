@@ -14,7 +14,7 @@ interface AttributeBadgeProps {
   /**
    * Why there is no score. An attribute is never silently rendered as 0 - that
    * would make "no data" look identical to "did nothing", which is the exact
-   * dishonesty the scoring engine exists to avoid. See docs/SCORING.md.
+   * dishonesty the scoring engine exists to avoid. See docs/progression/SCORING.md.
    */
   status?: AttributeStatus
   /** Short explanation shown in place of the score: "R3", "2 more days". */

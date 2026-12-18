@@ -1,6 +1,6 @@
 """Query counts and timings for the hot read endpoints, on a throwaway database.
 
-The load benchmark (scripts/benchmark.py, docs/BENCHMARKING.md) answers "how many
+The load benchmark (scripts/benchmark.py, docs/operations/BENCHMARKING.md) answers "how many
 people does one instance hold". This answers a narrower question, fast and
 in-process: how many SQL statements does each hot endpoint run, and how long does
 it take, at a given number of accounts. Use it before and after touching a query.
