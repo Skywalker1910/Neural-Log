@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import {
-  ArrowUp, ArrowUpRight, BedDouble, CalendarCheck, CheckCircle2, ChefHat, Dumbbell, GraduationCap, Loader2, Pencil,
+  ArrowUp, ArrowUpRight, BedDouble, Camera, CalendarCheck, CheckCircle2, ChefHat, Dumbbell, GraduationCap, Loader2, Pencil,
   Sparkles, SquarePen, Target, Undo2, UtensilsCrossed, X, type LucideIcon,
 } from 'lucide-react'
 import { m } from 'motion/react'
@@ -10,13 +10,14 @@ import { m } from 'motion/react'
 import { api } from '../../api/client'
 import { type OpenAssistantRequest } from '../../lib/assistantBus'
 import {
-  streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type ProposedAction,
+  readMealPhoto, streamChat, type AppliedAction, type AssistantInputCard, type AssistantState, type ProposedAction,
   type WorkoutSubmission,
   visibleText,
 } from '../../api/assistant'
 import { Button } from '../ui/Button'
 import { cn } from '../../lib/cn'
 import { todayISO, weekdayMonthDay } from '../../lib/date'
+import { prepareImage } from '../../lib/imageCapture'
 import { usePrefersReducedMotion } from '../../lib/usePrefersReducedMotion'
 import { accentText, type Accent } from '../../navigation'
 import './assistant.css'
@@ -164,6 +165,35 @@ export function AssistantPanel({
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const photoRef = useRef<HTMLInputElement>(null)
+
+  /**
+   * A photo of a plate, straight onto the usual Save card. The server matches
+   * what it sees to their foods; anything it could not match is said here so
+   * they can add it by name.
+   */
+  async function sendPhoto(file: File | undefined) {
+    if (!file || busy) return
+    setBusy(true)
+    setError(null)
+    setStatus('Looking at your plate')
+    try {
+      const prepared = await prepareImage(file)
+      URL.revokeObjectURL(prepared.previewUrl)
+      const result = await readMealPhoto(prepared.blob, { date: subjectDate })
+      setProposal(result.proposal)
+      const missing = result.unmatched.map((item) => item.name)
+      setTurns((current) => [...current, { role: 'assistant', text: missing.length
+        ? `Here is what I could match from your photo. I could not place ${missing.join(', ')}; tell me what it was, or pick it on the Nutrition page.`
+        : 'Here is what I see on your plate. Check the portions, then save.' }])
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'That photo did not work.')
+    } finally {
+      setBusy(false)
+      setStatus(null)
+      if (photoRef.current) photoRef.current.value = ''
+    }
+  }
 
   // A proposal left over from a previous visit. Somebody who closed the tab
   // mid-conversation should find their Save button where they left it.
@@ -561,7 +591,19 @@ export function AssistantPanel({
           void send()
         }}
       >
-        <div className="assistant-composer flex items-end gap-2 rounded-2xl border border-line bg-surface-card py-1.5 pl-3.5 pr-1.5">
+        <div className="assistant-composer flex items-end gap-2 rounded-2xl border border-line bg-surface-card py-1.5 pl-1.5 pr-1.5">
+          <input ref={photoRef} type="file" accept="image/*" capture="environment" className="sr-only"
+                 aria-hidden tabIndex={-1} onChange={(event) => void sendPhoto(event.target.files?.[0])} />
+          <button
+            type="button"
+            aria-label="Photo of my plate"
+            title="Photo of my plate"
+            disabled={busy}
+            onClick={() => photoRef.current?.click()}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full text-ink-subtle transition-colors duration-200 ease-apple hover:bg-surface-overlay hover:text-ink disabled:opacity-50"
+          >
+            <Camera size={17} aria-hidden />
+          </button>
           <textarea
             ref={inputRef}
             rows={1}

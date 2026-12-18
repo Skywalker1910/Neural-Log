@@ -31,7 +31,13 @@ interface ProposalCardProps {
   error?: string | null
   onSave: (actions: ProposedAction[]) => void
   onDiscard: () => void
+  /** Told about every edit, for a caller that adds to the card from outside. */
+  onChange?: (actions: ProposedAction[]) => void
+  /** Open with the numbers already editable - a photo's portions are guesses. */
+  startEditing?: boolean
 }
+
+const MEALS = ['breakfast', 'lunch', 'dinner', 'snack']
 
 /** Which values a person is allowed to correct, per action type. */
 const EDITABLE: Record<string, { key: string; label: string; suffix?: string }[]> = {
@@ -77,39 +83,47 @@ function Value({
   )
 }
 
-export function ProposalCard({ actions, saving, error, onSave, onDiscard }: ProposalCardProps) {
+export function ProposalCard({
+  actions, saving, error, onSave, onDiscard, onChange, startEditing = false,
+}: ProposalCardProps) {
   const [draft, setDraft] = useState<ProposedAction[]>(() =>
     actions.map((action) => ({ ...action, items: action.items?.map((item) => ({ ...item })) })),
   )
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(startEditing)
   // Deletions are the one change the assistant does not apply by itself, so
   // the card reads as a confirmation rather than a save.
   const deleting = actions.every((action) => action.type === 'delete')
   const editable = actions.some((action) => action.items || EDITABLE[action.type])
+  // A meal with every item taken out would save nothing.
+  const empty = draft.every((action) => action.type === 'meal' && !action.items?.length)
 
-  const update = (index: number, key: string, raw: string) => {
-    setDraft((current) =>
-      current.map((action, position) =>
-        position === index
-          ? { ...action, [key]: raw === '' ? null : /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw }
-          : action,
-      ),
-    )
+  const change = (next: ProposedAction[]) => {
+    setDraft(next)
+    onChange?.(next)
   }
 
-  const updateItem = (index: number, itemIndex: number, grams: string) => {
-    setDraft((current) =>
-      current.map((action, position) =>
-        position === index
-          ? {
-              ...action,
-              items: action.items?.map((item, spot) =>
+  const update = (index: number, key: string, raw: string) => {
+    change(draft.map((action, position) =>
+      position === index
+        ? { ...action, [key]: raw === '' ? null : /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw }
+        : action,
+    ))
+  }
+
+  const updateItem = (index: number, itemIndex: number, grams: string | null) => {
+    change(draft.map((action, position) =>
+      position === index
+        ? {
+            ...action,
+            // null removes the item: a photo can see a garnish nobody ate.
+            items: grams === null
+              ? action.items?.filter((_, spot) => spot !== itemIndex)
+              : action.items?.map((item, spot) =>
                 spot === itemIndex ? { ...item, grams: Number(grams) || 0 } : item,
               ),
-            }
-          : action,
-      ),
-    )
+          }
+        : action,
+    ))
   }
 
   return (
@@ -124,16 +138,47 @@ export function ProposalCard({ actions, saving, error, onSave, onDiscard }: Prop
           <li key={index} className="min-w-0 rounded-md border border-line bg-surface-card p-3">
             <p className="text-label text-ink">{action.summary}</p>
 
+            {editing && action.type === 'meal' && (
+              <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Which meal">
+                {MEALS.map((meal) => (
+                  <button
+                    key={meal}
+                    type="button"
+                    aria-pressed={action.meal === meal}
+                    onClick={() => update(index, 'meal', meal)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-meta capitalize transition-colors',
+                      action.meal === meal
+                        ? 'border-lifestyle bg-lifestyle/15 text-lifestyle'
+                        : 'border-line text-ink-muted hover:border-line-strong hover:text-ink',
+                    )}
+                  >
+                    {meal}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {editing && action.items && (
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {action.items.map((item, itemIndex) => (
-                  <Value
-                    key={itemIndex}
-                    label={item.name}
-                    suffix="g"
-                    value={String(item.grams ?? '')}
-                    onChange={(next) => updateItem(index, itemIndex, next)}
-                  />
+                  <div key={`${item.food_id}-${itemIndex}`} className="flex min-w-0 items-end gap-1.5">
+                    <span className="min-w-0 flex-1">
+                      <Value
+                        label={item.name}
+                        suffix="g"
+                        value={String(item.grams ?? '')}
+                        onChange={(next) => updateItem(index, itemIndex, next)}
+                      />
+                    </span>
+                    {action.type === 'meal' && (
+                      <Button
+                        variant="ghost" size="sm" icon={Trash2}
+                        aria-label={`Remove ${item.name}`} title="Remove"
+                        onClick={() => updateItem(index, itemIndex, null)}
+                      />
+                    )}
+                  </div>
                 ))}
               </div>
             )}
@@ -158,7 +203,7 @@ export function ProposalCard({ actions, saving, error, onSave, onDiscard }: Prop
       {error && <p className="mt-3 text-label text-danger">{error}</p>}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button variant={deleting ? 'danger' : 'primary'} size="sm" icon={deleting ? Trash2 : Check} loading={saving} onClick={() => onSave(draft)}>
+        <Button variant={deleting ? 'danger' : 'primary'} size="sm" icon={deleting ? Trash2 : Check} loading={saving} disabled={empty && !deleting} onClick={() => onSave(draft)}>
           {deleting ? 'Delete' : 'Save'}
         </Button>
         {editable && (

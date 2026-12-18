@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 
 import { ChefHat, Minus, Plus, Search, UtensilsCrossed } from 'lucide-react'
 
-import type { Food, FoodCategory, Meal } from '../../api/types'
+import type { Food, FoodCategory, FoodOrigin, Meal } from '../../api/types'
 import { useFoods } from '../../api/queries'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -34,15 +34,40 @@ const CATEGORIES: { value: '' | FoodCategory; label: string }[] = [
 
 const MEALS: Meal[] = ['breakfast', 'lunch', 'dinner', 'snack']
 
+/** Where a result came from, as the list labels it. The server orders by it. */
+const ORIGIN_LABEL: Record<FoodOrigin, { label: string; tone: 'success' | 'info' | 'neutral' }> = {
+  inventory: { label: 'Inventory', tone: 'success' },
+  dish: { label: 'Dish', tone: 'info' },
+  custom: { label: 'Yours', tone: 'neutral' },
+  library: { label: 'Library', tone: 'neutral' },
+}
+
+function originOf(food: Food): FoodOrigin {
+  if (food.origin) return food.origin
+  if (food.source === 'recipe') return 'dish'
+  return food.is_custom ? 'custom' : 'library'
+}
+
 interface FoodPickerProps {
   open: boolean
   onClose: () => void
-  onPick: (food: Food, grams: number, meal: Meal) => void
+  onPick?: (food: Food, grams: number, meal: Meal) => void
   /** Which meal the picker defaults to. */
   meal?: Meal
   busy?: boolean
   onCreateFood?: () => void
   onCreateRecipe?: () => void
+  /** Open straight on the portion step for this food - "Log" on an inventory row. */
+  initialFood?: Food | null
+  /** Heading for the search step; ingredients are picked with the same list. */
+  title?: string
+  /**
+   * Pick a food without a portion - adding it to the inventory, or naming
+   * what an unrecognised item on a photographed plate was. Replaces onPick.
+   */
+  onSelect?: (food: Food) => void
+  /** Only these origins, e.g. the library when adding to the inventory. */
+  hideOrigins?: FoodOrigin[]
 }
 
 /**
@@ -54,13 +79,17 @@ interface FoodPickerProps {
  * a phone.
  */
 export function FoodPicker({
-  open, onClose, onPick, meal = 'snack', busy, onCreateFood, onCreateRecipe,
+  open, onClose, onPick, meal = 'snack', busy, onCreateFood, onCreateRecipe, initialFood = null,
+  title = 'Add food', onSelect, hideOrigins,
 }: FoodPickerProps) {
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<'' | FoodCategory>('')
-  const [selected, setSelected] = useState<Food | null>(null)
-  const [amount, setAmount] = useState('100')
-  const [measureKey, setMeasureKey] = useState<MeasureKey>('g')
+  const [selected, setSelected] = useState<Food | null>(initialFood)
+  const initialMeasure = measuresFor(initialFood)[0]
+  const [amount, setAmount] = useState(
+    initialMeasure && initialMeasure.key !== 'g' && initialMeasure.key !== 'ml' ? String(initialMeasure.step) : '100',
+  )
+  const [measureKey, setMeasureKey] = useState<MeasureKey>(initialMeasure?.key ?? 'g')
   const [chosenMeal, setChosenMeal] = useState<Meal>(meal)
 
   // Which units this particular food can be entered in. Cups appear only where
@@ -94,6 +123,10 @@ export function FoodPicker({
    * eggs, a serving for a dish you cooked, otherwise grams or millilitres.
    */
   function choose(food: Food) {
+    if (onSelect) {
+      onSelect(food)
+      return
+    }
     const options = measuresFor(food)
     const best = options[0]
     setSelected(food)
@@ -114,7 +147,7 @@ export function FoodPicker({
     // Whatever unit it was entered in, the server is told grams.
     const inGrams = Number(grams)
     if (!selected || !inGrams || inGrams <= 0) return
-    onPick(selected, inGrams, chosenMeal)
+    onPick?.(selected, inGrams, chosenMeal)
     reset()
   }
 
@@ -227,7 +260,7 @@ export function FoodPicker({
           )}
 
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setSelected(null)}>Back</Button>
+            <Button variant="ghost" onClick={() => (initialFood ? onClose() : setSelected(null))}>Back</Button>
             <Button variant="primary" onClick={confirm} loading={busy}>Add</Button>
           </div>
         </div>
@@ -239,7 +272,7 @@ export function FoodPicker({
     <Modal
       open={open}
       onClose={() => { reset(); onClose() }}
-      title="Add food"
+      title={title}
       size="lg"
     >
       <div className="mb-4 flex flex-col gap-3">
@@ -252,7 +285,7 @@ export function FoodPicker({
           <input
             type="search" value={search} autoFocus
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search foods and recipes"
+            placeholder="Search your inventory, dishes and the library"
             aria-label="Search foods"
             className="w-full rounded-md border border-line bg-surface-base py-2 pl-9 pr-3 text-label text-ink outline-none transition-colors focus:border-brand"
           />
@@ -296,7 +329,7 @@ export function FoodPicker({
         <QueryBoundary
           query={query}
           loading={<SkeletonGrid />}
-          isEmpty={(data) => data.foods.length === 0}
+          isEmpty={(data) => data.foods.every((food) => hideOrigins?.includes(originOf(food)))}
           empty={
             <EmptyState
               icon={UtensilsCrossed}
@@ -307,7 +340,7 @@ export function FoodPicker({
         >
           {(data) => (
             <div className="flex flex-col gap-1.5">
-              {data.foods.map((food) => (
+              {data.foods.filter((food) => !hideOrigins?.includes(originOf(food))).map((food) => (
                 <button
                   key={food.id}
                   type="button"
@@ -324,8 +357,9 @@ export function FoodPicker({
                       <span className="text-ink-subtle"> per 100g</span>
                     </span>
                   </span>
-                  {food.source === 'recipe' && <Badge tone="info">dish</Badge>}
-                  {food.source === 'custom' && <Badge tone="neutral">custom</Badge>}
+                  <Badge tone={ORIGIN_LABEL[originOf(food)].tone} className="shrink-0">
+                    {ORIGIN_LABEL[originOf(food)].label}
+                  </Badge>
                 </button>
               ))}
             </div>

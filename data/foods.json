@@ -442,6 +442,30 @@
       "serving_grams": 3
     },
     {
+      "slug": "cumin-seeds",
+      "name": "Cumin Seeds",
+      "category": "condiment",
+      "kcal": 375,
+      "protein": 17.8,
+      "carbs": 44,
+      "fat": 22,
+      "fibre": 10.5,
+      "serving_name": "1 tsp",
+      "serving_grams": 2
+    },
+    {
+      "slug": "chilli-powder",
+      "name": "Chilli Powder",
+      "category": "condiment",
+      "kcal": 282,
+      "protein": 13.5,
+      "carbs": 50,
+      "fat": 14,
+      "fibre": 35,
+      "serving_name": "1 tsp",
+      "serving_grams": 3
+    },
+    {
       "slug": "cheddar",
       "name": "Cheddar Cheese",
       "category": "dairy",
@@ -630,6 +654,20 @@
       "fibre": 0,
       "serving_name": "1 tbsp grated",
       "serving_grams": 10
+    },
+    {
+      "slug": "milk-low-fat",
+      "name": "Milk, low-fat (1%)",
+      "category": "dairy",
+      "kcal": 42,
+      "protein": 3.4,
+      "carbs": 5,
+      "fat": 1,
+      "fibre": 0,
+      "serving_name": "1 glass",
+      "serving_grams": 250,
+      "unit": "ml",
+      "grams_per_cup": 240
     },
     {
       "slug": "butter",

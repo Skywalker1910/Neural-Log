@@ -11,6 +11,7 @@ import {
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { cn } from '../../lib/cn'
+import { CATEGORY_LABELS, CATEGORY_ORDER, CUISINES } from './pantryOptions'
 
 /**
  * Photograph a nutrition panel, check it, keep it.
@@ -95,6 +96,7 @@ export function LabelScanner({ open, onClose, onSaved }: LabelScannerProps) {
   const [cameraOpen, setCameraOpen] = useState(false)
   const [detecting, setDetecting] = useState(false)
   const [hint, setHint] = useState('Centre the nutrition table')
+  const [cuisine, setCuisine] = useState('')
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop())
@@ -111,6 +113,7 @@ export function LabelScanner({ open, onClose, onSaved }: LabelScannerProps) {
     if (preview) URL.revokeObjectURL(preview)
     setPreview(null)
     setFood(null)
+    setCuisine('')
     setError(null)
     setStage('capture')
   }
@@ -248,10 +251,13 @@ export function LabelScanner({ open, onClose, onSaved }: LabelScannerProps) {
         // What makes the picker offer "2 scoops" rather than making somebody do
         // the 30 g multiplication in their head before typing it.
         is_countable: food.is_countable,
+        // A scanned pack goes into the inventory, tagged if it is for cooking.
+        cuisine: cuisine.trim() || null,
       })
       // The catalogue is cached and the recipe builder reads it, so a new food
       // has to invalidate before the person goes looking for it.
       await queryClient.invalidateQueries({ queryKey: ['foods'] })
+      await queryClient.invalidateQueries({ queryKey: ['inventory'] })
       onSaved?.(saved)
       reset()
       onClose()
@@ -370,6 +376,30 @@ export function LabelScanner({ open, onClose, onSaved }: LabelScannerProps) {
             </label>
           </div>
 
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex min-w-0 flex-col gap-1">
+              <span className="text-caption uppercase tracking-wide text-ink-subtle">Category</span>
+              <select
+                value={food.category}
+                onChange={(event) => setFood((current) => (current ? { ...current, category: event.target.value } : current))}
+                className="w-full min-w-0 rounded-md border border-line bg-surface-base px-2 py-1.5 text-label text-ink outline-none focus:border-brand"
+              >
+                {CATEGORY_ORDER.map((category) => <option key={category} value={category}>{CATEGORY_LABELS[category]}</option>)}
+              </select>
+            </label>
+            <label className="flex min-w-0 flex-col gap-1">
+              <span className="text-caption uppercase tracking-wide text-ink-subtle">Cuisine</span>
+              <input
+                value={cuisine} onChange={(event) => setCuisine(event.target.value)}
+                list="scanner-cuisines" maxLength={30} placeholder="Optional"
+                className="w-full min-w-0 rounded-md border border-line bg-surface-base px-2 py-1.5 text-label text-ink outline-none focus:border-brand"
+              />
+              <datalist id="scanner-cuisines">
+                {CUISINES.map((option) => <option key={option} value={option} />)}
+              </datalist>
+            </label>
+          </div>
+
           {food.unreadable.length > 0 && (
             <p className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-meta text-ink">
               <AlertTriangle size={15} className="mt-0.5 shrink-0 text-warning" aria-hidden />
@@ -415,7 +445,7 @@ export function LabelScanner({ open, onClose, onSaved }: LabelScannerProps) {
 
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" icon={Check} loading={saving} onClick={() => void save()}>
-              Save to my foods
+              Save to my inventory
             </Button>
             <Button variant="secondary" icon={RefreshCw} onClick={reset} disabled={saving}>
               Retake

@@ -31,6 +31,7 @@ from datetime import date as _date
 from flask import Blueprint, Response, jsonify, request, session, stream_with_context
 
 from assistant import actions as action_log, agent, cards, config, label, planning, recipes, store, study, tools, traces, usage
+from assistant import meal_photo
 from api_support import deferred
 import memory_api
 
@@ -523,6 +524,48 @@ def read_label():
         conn.close()
 
     return jsonify(food)
+
+
+def _uploaded_image():
+    """`(bytes, media_type)` from the request, or `(None, error response)`."""
+    upload = request.files.get('image')
+    if upload is None:
+        return None, (jsonify({'error': 'No image was sent.'}), 400)
+    data = upload.read()
+    if not data:
+        return None, (jsonify({'error': 'That image was empty.'}), 400)
+    media_type = _sniff_image(data)
+    if media_type is None:
+        return None, (jsonify({'error': 'That file is not a JPEG, PNG or WebP image.'}), 400)
+    return data, media_type
+
+
+@assistant_bp.route('/api/assistant/meal-photo', methods=['POST'])
+@_auth
+def read_meal_photo():
+    """A photo of a plate, as a meal to check: one vision call, matched in code.
+
+    Returns a pending proposal (the same card Pulse shows, every portion
+    editable) plus each recognised item with its match, and suggestions for
+    the ones that matched nothing. Writes nothing to the food log until the
+    proposal is applied. The image is held in memory for this request only,
+    with the same type and size limits as the label scanner.
+    """
+    data, media_type = _uploaded_image()
+    if data is None:
+        return media_type
+
+    conn = _get_db()
+    try:
+        result = meal_photo.read_plate(
+            conn, session.get('user_id'), data, media_type,
+            meal=request.form.get('meal'), date=request.form.get('date'), today=_today(),
+        )
+    except meal_photo.MealPhotoError as error:
+        return jsonify({'error': str(error)}), 422
+    finally:
+        conn.close()
+    return jsonify(result)
 
 
 # --- what it costs -------------------------------------------------------------

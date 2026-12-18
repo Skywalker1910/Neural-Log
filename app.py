@@ -23,6 +23,7 @@ import xp
 import xp_config
 import achievements
 import locks
+import pantry
 
 load_dotenv()
 
@@ -273,6 +274,18 @@ def init_db():
             )
     except sqlite3.Error:
         app.logger.exception('Could not sync the food library')
+
+    # Every account's inventory starts with the staples in
+    # data/pantry_defaults.json. After the food sync, because a staple can be
+    # new to the library in the same release; only accounts seeded at an older
+    # version of the list are touched, so this is one indexed read on most boots.
+    try:
+        seeded = pantry.seed_defaults(conn)
+        conn.commit()
+        if seeded:
+            app.logger.info('Pantry staples seeded: %d rows', seeded)
+    except (sqlite3.Error, OSError, ValueError):
+        app.logger.exception('Could not seed the pantry staples')
 
     conn.close()
 
@@ -906,6 +919,11 @@ def register():
             conn.rollback()
             conn.close()
             return jsonify({'success': False, 'message': 'That invite code is not valid.'}), 403
+        # A new account opens on a stocked kitchen rather than an empty list.
+        try:
+            pantry.seed_defaults(conn, user_id)
+        except (sqlite3.Error, OSError, ValueError):
+            app.logger.exception('Could not seed pantry staples for a new account')
         conn.commit()
         conn.close()
 
@@ -1916,7 +1934,7 @@ def delete_user(user_id):
         'lifestyle_days', 'user_profile', 'learning_sessions', 'study_plan_items',
         'study_plans', 'learning_topics', 'learning_areas', 'goal_milestones',
         'tasks', 'goals', 'habit_completions', 'habit_imports', 'habits',
-        'habit_groups', 'recipes', 'foods', 'exercises', 'ai_actions',
+        'habit_groups', 'recipes', 'pantry_items', 'pantry_seeded', 'foods', 'exercises', 'ai_actions',
         'ai_proposals', 'ai_suggestions', 'ai_conversations', 'weekly_posts',
         'ai_memories', 'ai_memory_scans',
     ):

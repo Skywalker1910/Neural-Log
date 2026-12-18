@@ -12,6 +12,7 @@ from datetime import date as _date
 from flask import Blueprint, jsonify, request, session
 
 import locks
+import pantry
 from assistant import actions as action_log
 import scoring
 from scoring import nutrition as nut
@@ -101,13 +102,32 @@ def _profile_and_targets(conn, user_id, on_date):
 
 # --- foods ------------------------------------------------------------------
 
+def _origin(row, in_inventory):
+    """Where a food sits for this person: their inventory, a dish, or the catalogue.
+
+    The picker labels and orders results by this, inventory first. A food that is
+    in the inventory but hidden reads as the library again, which is what hiding
+    it was for.
+    """
+    if row['source'] == 'recipe':
+        return 'dish'
+    if row['id'] in in_inventory:
+        return 'inventory'
+    return 'library' if row['user_id'] is None else 'custom'
+
+
+_ORIGIN_RANK = {'inventory': 0, 'dish': 1, 'custom': 2, 'library': 3}
+
+
 @nutrition_bp.route('/api/foods')
 @_auth
 def list_foods():
     """The library plus this user's own foods and recipes.
 
     Filtering happens here rather than in the client so a search is one indexed
-    query instead of shipping 233 rows and refiltering them on every keystroke.
+    query instead of shipping 250 rows and refiltering them on every keystroke.
+    Results come back inventory first, then dishes, then everything else, each
+    marked with its `origin`, so the picker can say where a result came from.
     """
     user_id = session.get('user_id')
     conn = _get_db()
@@ -130,55 +150,47 @@ def list_foods():
         clauses.append('name LIKE ?')
         params.append(f'%{search}%')
 
-    params.append(min(int(request.args.get('limit', 300)), 500))
+    limit = min(int(request.args.get('limit', 300)), 500)
     rows = conn.execute(
-        f"SELECT * FROM foods WHERE {' AND '.join(clauses)} "
-        'ORDER BY (user_id IS NULL), name LIMIT ?',
+        f"SELECT * FROM foods WHERE {' AND '.join(clauses)} ORDER BY (user_id IS NULL), name",
         params,
     ).fetchall()
+    in_inventory = pantry.inventory_food_ids(conn, user_id)
     conn.close()
-    return jsonify({'foods': [_food_row(row) for row in rows]})
+
+    foods = []
+    for row in rows:
+        food = _food_row(row)
+        food['origin'] = _origin(row, in_inventory)
+        foods.append(food)
+    # Stable, so each group keeps the alphabetical order the query gave it.
+    foods.sort(key=lambda food: _ORIGIN_RANK[food['origin']])
+    return jsonify({'foods': foods[:limit]})
 
 
 @nutrition_bp.route('/api/foods', methods=['POST'])
 @_auth
 def create_food():
-    """A custom food - something the shipped library does not carry."""
+    """A custom food - something the shipped library does not carry.
+
+    It joins the person's inventory as it is created: typing in or scanning a
+    pack of noodles is how somebody says they have it.
+    """
     user_id = session.get('user_id')
     data = request.json or {}
-    name = (data.get('name') or '').strip()
-    if not name or data.get('kcal_per_100g') is None:
-        return jsonify({'error': 'name and kcal_per_100g are required'}), 400
-
     conn = _get_db()
-    slug = _slugify(name, 'custom-')
-    # A user may legitimately want two foods with similar names; disambiguate
-    # rather than refuse.
-    existing = {r['slug'] for r in conn.execute(
-        'SELECT slug FROM foods WHERE user_id = ?', (user_id,))}
-    candidate, suffix = slug, 2
-    while candidate in existing:
-        candidate, suffix = f'{slug}-{suffix}', suffix + 1
-
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO foods (user_id, slug, source, name, category, kcal_per_100g, "
-        'protein_per_100g, carbs_per_100g, fat_per_100g, fibre_per_100g, '
-        'serving_name, serving_grams, unit, is_countable) '
-        "VALUES (?, ?, 'custom', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (user_id, candidate, name, data.get('category', 'prepared'),
-         float(data['kcal_per_100g']), float(data.get('protein_per_100g') or 0),
-         float(data.get('carbs_per_100g') or 0), float(data.get('fat_per_100g') or 0),
-         float(data.get('fibre_per_100g') or 0), data.get('serving_name'),
-         data.get('serving_grams'),
-         # A scanned drink has to read in millilitres or every portion the person
-         # enters is off by whatever they mentally converted.
-         'ml' if data.get('unit') == 'ml' else 'g',
-         1 if data.get('is_countable') else 0),
-    )
+    try:
+        food_id = pantry.create_custom_food(conn, user_id, data)
+        pantry_id, _, _ = pantry.add_item(conn, user_id, food_id, data.get('cuisine'), data.get('note'))
+    except pantry.PantryError as error:
+        conn.rollback()
+        conn.close()
+        return jsonify({'error': str(error)}), 400
     conn.commit()
-    row = conn.execute('SELECT * FROM foods WHERE id = ?', (cursor.lastrowid,)).fetchone()
+    row = conn.execute('SELECT * FROM foods WHERE id = ?', (food_id,)).fetchone()
     payload = _food_row(row)
+    payload['origin'] = 'inventory'
+    payload['inventory_id'] = pantry_id
     conn.close()
     return jsonify(payload), 201
 
@@ -198,6 +210,7 @@ def _recipe_payload(conn, row):
         (row['id'],),
     ).fetchall()
     food = conn.execute('SELECT * FROM foods WHERE id = ?', (row['food_id'],)).fetchone()
+    in_inventory = pantry.inventory_food_ids(conn, row['user_id'])
 
     return {
         'id': row['id'],
@@ -206,10 +219,35 @@ def _recipe_payload(conn, row):
         'servings': row['servings'],
         'total_grams': row['total_grams'],
         'notes': row['notes'],
+        'cuisine': row['cuisine'] if 'cuisine' in row.keys() else None,
         'instructions': json.loads(row['instructions'] or '[]'),
-        'ingredients': [dict(i) for i in ingredients],
+        'ingredients': [{**dict(i), 'in_inventory': i['food_id'] in in_inventory} for i in ingredients],
         'food': _food_row(food) if food else None,
+        **dish_nutrition(food),
     }
+
+
+def dish_nutrition(food):
+    """Per 100 g and per serving, from the food row the dish produces.
+
+    Read off the stored row rather than re-summed from the ingredients, so the
+    numbers shown are exactly the ones a logged portion will be charged.
+    """
+    if food is None:
+        return {'per_100g': None, 'per_serving': None}
+    per_100g = {
+        'kcal': round(food['kcal_per_100g'] or 0, 1),
+        'protein_g': round(food['protein_per_100g'] or 0, 1),
+        'carbs_g': round(food['carbs_per_100g'] or 0, 1),
+        'fat_g': round(food['fat_per_100g'] or 0, 1),
+        'fibre_g': round(food['fibre_per_100g'] or 0, 1),
+    }
+    grams = food['serving_grams']
+    per_serving = None
+    if grams:
+        per_serving = {key: round(value * grams / 100, 1) for key, value in per_100g.items()}
+        per_serving['grams'] = grams
+    return {'per_100g': per_100g, 'per_serving': per_serving}
 
 
 def _write_recipe_food(conn, food_id, name, ingredients, total_grams, servings=1):
@@ -288,7 +326,8 @@ def _recipe_instructions(value):
     return steps
 
 
-def create_recipe(conn, user_id, name, ingredients, total_grams, servings, notes, instructions):
+def create_recipe(conn, user_id, name, ingredients, total_grams, servings, notes, instructions,
+                  cuisine=None):
     """Write a recipe and the food it produces. Returns the recipe id; no commit.
 
     Shared by the recipe page and the assistant, so a recipe added from chat is
@@ -312,9 +351,9 @@ def create_recipe(conn, user_id, name, ingredients, total_grams, servings, notes
     _write_recipe_food(conn, food_id, name, ingredients, total_grams, servings)
 
     cursor.execute(
-        'INSERT INTO recipes (user_id, food_id, name, servings, total_grams, notes, instructions) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?)',
-        (user_id, food_id, name, servings, total_grams, notes, json.dumps(instructions)),
+        'INSERT INTO recipes (user_id, food_id, name, servings, total_grams, notes, instructions, cuisine) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        (user_id, food_id, name, servings, total_grams, notes, json.dumps(instructions), cuisine),
     )
     recipe_id = cursor.lastrowid
     for position, ingredient in enumerate(ingredients):
@@ -326,9 +365,30 @@ def create_recipe(conn, user_id, name, ingredients, total_grams, servings, notes
     return recipe_id
 
 
+def _cuisine(value):
+    """A dish's cuisine tag: short free text, or None."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value.strip()) > pantry.MAX_CUISINE:
+        raise ValueError(f'cuisine must be text of {pantry.MAX_CUISINE} characters or fewer')
+    return value.strip() or None
+
+
+def _list_key():
+    # /api/dishes and /api/recipes are one store: a dish is a recipe. The newer
+    # name gets the newer key; the old one keeps answering the way it always did.
+    return 'dishes' if request.path.startswith('/api/dishes') else 'recipes'
+
+
 @nutrition_bp.route('/api/recipes', methods=['GET', 'POST'])
+@nutrition_bp.route('/api/dishes', methods=['GET', 'POST'])
 @_auth
 def recipes():
+    """Dishes: something made from inventory items, logged like any food.
+
+    Stored as they always were - a recipe row plus the food row it produces - so
+    logging a dish is the same food_entries insert as logging an apple.
+    """
     user_id = session.get('user_id')
     conn = _get_db()
 
@@ -341,6 +401,8 @@ def recipes():
 
         try:
             instructions = _recipe_instructions(data.get('instructions'))
+            cuisine = _cuisine(data.get('cuisine'))
+            servings = _servings(data.get('servings'))
         except ValueError as error:
             conn.close()
             return jsonify({'error': str(error)}), 400
@@ -351,7 +413,7 @@ def recipes():
             return jsonify({'error': 'a recipe needs at least one ingredient'}), 400
 
         recipe_id = create_recipe(conn, user_id, name, ingredients, data.get('total_grams'),
-                                  float(data.get('servings') or 1), data.get('notes'), instructions)
+                                  servings, data.get('notes'), instructions, cuisine)
         conn.commit()
 
         row = conn.execute('SELECT * FROM recipes WHERE id = ?', (recipe_id,)).fetchone()
@@ -365,10 +427,21 @@ def recipes():
     ).fetchall()
     payload = [_recipe_payload(conn, row) for row in rows]
     conn.close()
-    return jsonify({'recipes': payload})
+    return jsonify({_list_key(): payload})
+
+
+def _servings(value):
+    try:
+        servings = float(value or 1)
+    except (TypeError, ValueError) as error:
+        raise ValueError('servings must be a number') from error
+    if not 0 < servings <= 100:
+        raise ValueError('servings must be between 1 and 100')
+    return servings
 
 
 @nutrition_bp.route('/api/recipes/<int:recipe_id>', methods=['GET', 'PUT', 'DELETE'])
+@nutrition_bp.route('/api/dishes/<int:recipe_id>', methods=['GET', 'PUT', 'DELETE'])
 @_auth
 def recipe_detail(recipe_id):
     user_id = session.get('user_id')
@@ -399,6 +472,8 @@ def recipe_detail(recipe_id):
             instructions = _recipe_instructions(
                 data['instructions'] if 'instructions' in data else json.loads(row['instructions'] or '[]')
             )
+            cuisine = _cuisine(data['cuisine']) if 'cuisine' in data else row['cuisine']
+            servings = _servings(data.get('servings') or row['servings'])
         except ValueError as error:
             conn.close()
             return jsonify({'error': str(error)}), 400
@@ -423,13 +498,12 @@ def recipe_detail(recipe_id):
                     'ORDER BY position', (recipe_id,))
             ], user_id)
 
-        servings = float(data.get('servings') or row['servings'] or 1)
         _write_recipe_food(conn, row['food_id'], name, ingredients, total_grams, servings)
         conn.execute(
-            'UPDATE recipes SET name = ?, servings = ?, total_grams = ?, notes = ?, instructions = ? '
-            'WHERE id = ?',
+            'UPDATE recipes SET name = ?, servings = ?, total_grams = ?, notes = ?, instructions = ?, '
+            'cuisine = ? WHERE id = ?',
             (name, servings, total_grams, data.get('notes', row['notes']),
-             json.dumps(instructions), recipe_id),
+             json.dumps(instructions), cuisine, recipe_id),
         )
         conn.commit()
 
@@ -445,6 +519,103 @@ def recipe_detail(recipe_id):
     payload = _recipe_payload(conn, row)
     conn.close()
     return jsonify(payload)
+
+
+# --- the inventory ---------------------------------------------------------
+#
+# What a person keeps at home. See pantry.py for the rules (staples are hidden,
+# never removed) and migrations/034_pantry.sql for why it is its own table.
+
+MEALS = ('breakfast', 'lunch', 'dinner', 'snack')
+
+
+@nutrition_bp.route('/api/inventory', methods=['GET', 'POST'])
+@_auth
+def inventory():
+    """GET: the inventory, by category, searchable. POST: add a food to it.
+
+    POST takes `food_id` (a library food or your own) or `food` (a new food of
+    your own, typed in or read off a label), plus an optional cuisine and note.
+    Adding something already there un-hides it rather than duplicating it.
+    """
+    user_id = session.get('user_id')
+    conn = _get_db()
+
+    if request.method == 'GET':
+        query = (request.args.get('q') or '').strip() or None
+        category = request.args.get('category') or None
+        include_hidden = request.args.get('include_hidden') in ('1', 'true')
+        items = pantry.list_items(conn, user_id, query=query, category=category,
+                                  include_hidden=include_hidden)
+        counts = {}
+        for item in items:
+            if not item['hidden']:
+                counts[item['food']['category']] = counts.get(item['food']['category'], 0) + 1
+        hidden = conn.execute('SELECT COUNT(*) AS n FROM pantry_items WHERE user_id = ? AND hidden = 1',
+                              (user_id,)).fetchone()['n']
+        conn.close()
+        return jsonify({
+            'items': items,
+            'categories': [{'category': name, 'count': counts[name]}
+                           for name in pantry.CATEGORY_ORDER if counts.get(name)],
+            'hidden_count': hidden,
+        })
+
+    data = request.json or {}
+    try:
+        if isinstance(data.get('food'), dict):
+            food_id = pantry.create_custom_food(conn, user_id, data['food'])
+        else:
+            food_id = data.get('food_id')
+            if not isinstance(food_id, int):
+                raise pantry.PantryError('food_id or food is required')
+        pantry_id, created, _ = pantry.add_item(conn, user_id, food_id, data.get('cuisine'), data.get('note'))
+    except pantry.PantryError as error:
+        conn.rollback()
+        conn.close()
+        return jsonify({'error': str(error)}), 404 if str(error) == 'No such food.' else 400
+    conn.commit()
+    item = pantry.get_item(conn, user_id, pantry_id)
+    conn.close()
+    return jsonify(item), 201 if created else 200
+
+
+@nutrition_bp.route('/api/inventory/<int:pantry_id>', methods=['GET', 'PUT', 'PATCH', 'DELETE'])
+@_auth
+def inventory_item(pantry_id):
+    """Hide or restore, retag, or remove one item.
+
+    A starter item cannot be removed, only hidden (and restored with
+    `hidden: false`), so DELETE on one is refused with a 400 that says so.
+    """
+    user_id = session.get('user_id')
+    conn = _get_db()
+    try:
+        if request.method in ('PUT', 'PATCH'):
+            data = request.json or {}
+            before = pantry.update_item(conn, user_id, pantry_id,
+                                        {key: data[key] for key in ('hidden', 'cuisine', 'note') if key in data})
+            if before is None:
+                return jsonify({'error': 'not found'}), 404
+            action_log.note_change(conn, user_id, 'pantry_items', pantry_id)
+            conn.commit()
+        elif request.method == 'DELETE':
+            removed = pantry.remove_item(conn, user_id, pantry_id)
+            if removed is None:
+                return jsonify({'error': 'not found'}), 404
+            action_log.note_change(conn, user_id, 'pantry_items', pantry_id)
+            conn.commit()
+            return jsonify({'success': True})
+
+        item = pantry.get_item(conn, user_id, pantry_id)
+        if item is None:
+            return jsonify({'error': 'not found'}), 404
+        return jsonify(item)
+    except pantry.PantryError as error:
+        conn.rollback()
+        return jsonify({'error': str(error)}), 400
+    finally:
+        conn.close()
 
 
 # --- the daily food log -----------------------------------------------------
@@ -510,24 +681,42 @@ def nutrition_day(date):
 @nutrition_bp.route('/api/nutrition/<date>/entries', methods=['POST'])
 @_auth
 def add_entry(date):
+    """Log a food, an inventory item or a dish to one meal.
+
+    The amount is `grams`, or `servings` of the food's own serving: "1 apple",
+    "1 pack", "2 servings" of a dish cooked for four. Either way grams are what
+    is stored, so totals never depend on how the portion was described.
+    """
     user_id = session.get('user_id')
     data = request.json or {}
     food_id = data.get('food_id')
     grams = data.get('grams')
-    if not food_id or not grams:
-        return jsonify({'error': 'food_id and grams are required'}), 400
+    servings = data.get('servings')
+    if not food_id or not (grams or servings):
+        return jsonify({'error': 'food_id and grams (or servings) are required'}), 400
+    if data.get('meal', 'snack') not in MEALS:
+        return jsonify({'error': f'meal must be one of {", ".join(MEALS)}'}), 400
     locked = locks.locked_response(date)
     if locked:
         return locked
 
     conn = _get_db()
     food = conn.execute(
-        'SELECT id FROM foods WHERE id = ? AND (user_id IS NULL OR user_id = ?)',
+        'SELECT id, serving_grams FROM foods WHERE id = ? AND (user_id IS NULL OR user_id = ?)',
         (food_id, user_id),
     ).fetchone()
     if food is None:
         conn.close()
         return jsonify({'error': 'unknown food'}), 404
+    if not grams:
+        try:
+            count = float(servings)
+        except (TypeError, ValueError):
+            count = 0
+        if not food['serving_grams'] or not 0 < count <= 50:
+            conn.close()
+            return jsonify({'error': 'that food has no serving size; give grams instead'}), 400
+        grams = round(count * food['serving_grams'], 1)
 
     position = conn.execute(
         'SELECT COALESCE(MAX(position), -1) + 1 AS p FROM food_entries '

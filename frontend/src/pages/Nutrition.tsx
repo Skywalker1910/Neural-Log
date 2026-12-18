@@ -2,23 +2,25 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { m } from 'motion/react'
 import {
-  ChefHat, ChevronLeft, ChevronRight, Flame, Info, Pencil, Plus, ScanLine, Trash2,
-  UtensilsCrossed,
+  Camera, ChefHat, ChevronLeft, ChevronRight, Flame, Info, Package, Plus, ScanLine, Trash2,
+  UtensilsCrossed, type LucideIcon,
 } from 'lucide-react'
 
-import type { Food, FoodEntry, Meal, NutritionDay, Recipe, Targets } from '../api/types'
+import type { Dish, Food, FoodEntry, Meal, NutritionDay, Targets } from '../api/types'
 import {
-  useAssistantState, useCreateFood, useDeleteFoodEntry, useDeleteRecipe,
-  useLogFood, useNutritionDay, useRecipes,
+  useAssistantState, useDeleteFoodEntry, useLogFood, useNutritionDay,
 } from '../api/queries'
 import { FoodPicker } from '../components/nutrition/FoodPicker'
+import { FoodForm } from '../components/nutrition/FoodForm'
 import { RecipeBuilder } from '../components/nutrition/RecipeBuilder'
 import { LabelScanner } from '../components/nutrition/LabelScanner'
+import { InventoryPanel } from '../components/nutrition/InventoryPanel'
+import { DishesPanel } from '../components/nutrition/DishesPanel'
+import { MealPhoto } from '../components/nutrition/MealPhoto'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
-import { EmptyState } from '../components/ui/EmptyState'
 import { Modal } from '../components/ui/Modal'
 import { QueryBoundary } from '../components/ui/QueryBoundary'
 import { BookWorkspace } from '../components/ui/BookPreview'
@@ -79,77 +81,6 @@ function MacroBar({
         />
       </div>
     </div>
-  )
-}
-
-function CustomFoodForm({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const create = useCreateFood()
-  const [form, setForm] = useState({
-    name: '', kcal_per_100g: '', protein_per_100g: '',
-    carbs_per_100g: '', fat_per_100g: '', fibre_per_100g: '',
-  })
-
-  const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) =>
-    setForm((current) => ({ ...current, [key]: event.target.value }))
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault()
-    if (!form.name.trim() || form.kcal_per_100g === '') return
-    create.mutate(
-      {
-        name: form.name.trim(),
-        kcal_per_100g: Number(form.kcal_per_100g),
-        protein_per_100g: Number(form.protein_per_100g) || 0,
-        carbs_per_100g: Number(form.carbs_per_100g) || 0,
-        fat_per_100g: Number(form.fat_per_100g) || 0,
-        fibre_per_100g: Number(form.fibre_per_100g) || 0,
-      },
-      { onSuccess: onClose },
-    )
-  }
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Custom food"
-      description="For something the library does not carry. Values are per 100g — that is how packaging states them, and it is what lets a dish be built from it."
-    >
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1">
-          <span className="text-meta text-ink-muted">Name</span>
-          <input
-            value={form.name} required autoFocus onChange={set('name')}
-            className="rounded-md border border-line bg-surface-base px-3 py-2 text-label text-ink outline-none focus:border-brand"
-          />
-        </label>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {([
-            ['kcal_per_100g', 'Calories'],
-            ['protein_per_100g', 'Protein (g)'],
-            ['carbs_per_100g', 'Carbs (g)'],
-            ['fat_per_100g', 'Fat (g)'],
-            ['fibre_per_100g', 'Fibre (g)'],
-          ] as const).map(([key, label]) => (
-            <label key={key} className="flex flex-col gap-1">
-              <span className="text-meta text-ink-muted">{label}</span>
-              <input
-                type="number" min="0" step="0.1" inputMode="decimal"
-                value={form[key]} onChange={set(key)}
-                required={key === 'kcal_per_100g'}
-                className="rounded-md border border-line bg-surface-base px-3 py-2 text-label tabular text-ink outline-none focus:border-brand"
-              />
-            </label>
-          ))}
-        </div>
-
-        <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={create.isPending}>Save</Button>
-        </div>
-      </form>
-    </Modal>
   )
 }
 
@@ -253,25 +184,73 @@ function EnergyBalance({ totals, targets }: { totals: NutritionDay['totals']; ta
   )
 }
 
+type View = 'meals' | 'inventory' | 'dishes'
+
+const VIEWS: { key: View; label: string; icon: LucideIcon }[] = [
+  { key: 'meals', label: "Today's meals", icon: UtensilsCrossed },
+  { key: 'inventory', label: 'Inventory', icon: Package },
+  { key: 'dishes', label: 'Dishes', icon: ChefHat },
+]
+
+/** The meal you are probably logging, from the clock. Only ever a default. */
+function mealNow(): Meal {
+  const hour = new Date().getHours()
+  if (hour < 11) return 'breakfast'
+  if (hour < 16) return 'lunch'
+  if (hour < 21) return 'dinner'
+  return 'snack'
+}
+
+/** Shown in place of a camera feature when the server has no AI configured. */
+function Unavailable({ open, onClose, title, onManual }: {
+  open: boolean; onClose: () => void; title: string; onManual?: () => void
+}) {
+  const assistant = useAssistantState()
+  return (
+    <Modal open={open} onClose={onClose} title={title} size="sm">
+      <p role="status" className="text-label leading-6 text-ink-muted">
+        {assistant.isFetching ? 'Checking label scanner availability…'
+          : assistant.isError ? 'Could not check label scanner availability. Please retry, or enter the food manually.'
+            : 'This needs the AI service enabled on this server. Ask your administrator to configure it, or enter the food manually.'}
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button loading={assistant.isFetching} onClick={() => void assistant.refetch()}>Retry</Button>
+        {onManual && <Button onClick={onManual}>Enter food manually</Button>}
+      </div>
+    </Modal>
+  )
+}
+
 export function Nutrition() {
   const assistant = useAssistantState()
+  const configured = assistant.data?.configured === true
   const [scanning, setScanning] = useState(false)
-  // The day lives in the URL so History can link straight to it.
+  const [photo, setPhoto] = useState(false)
+  // The day and the area live in the URL, so History and Pulse can link straight to them.
   const [params, setParams] = useSearchParams()
   const requested = params.get('date')
   const date = requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested <= todayISO() ? requested : todayISO()
-  const setDate = (next: string) => setParams(next === todayISO() ? {} : { date: next }, { replace: true })
+  const view: View = (VIEWS.find((option) => option.key === params.get('view'))?.key) ?? 'meals'
+  const navigate = (next: { date?: string; view?: View }) => {
+    const nextDate = next.date ?? date
+    const nextView = next.view ?? view
+    const search: Record<string, string> = {}
+    if (nextDate !== todayISO()) search.date = nextDate
+    if (nextView !== 'meals') search.view = nextView
+    setParams(search, { replace: true })
+  }
+  const setDate = (next: string) => navigate({ date: next })
   const locked = isLocked(date, todayISO())
   const query = useNutritionDay(date)
-  const recipes = useRecipes()
   const logFood = useLogFood(date)
   const removeEntry = useDeleteFoodEntry(date)
-  const removeRecipe = useDeleteRecipe()
 
   const [picking, setPicking] = useState<Meal | null>(null)
+  /** A food to log straight from the inventory or a dish, skipping the search. */
+  const [logging, setLogging] = useState<Food | null>(null)
   const [customOpen, setCustomOpen] = useState(false)
-  /** undefined = closed, null = new dish, a recipe = editing it. */
-  const [editingRecipe, setEditingRecipe] = useState<Recipe | null | undefined>(undefined)
+  /** undefined = closed, null = new dish, a dish = editing it. */
+  const [editingDish, setEditingDish] = useState<Dish | null | undefined>(undefined)
 
   const isToday = date === todayISO()
 
@@ -282,7 +261,9 @@ export function Nutrition() {
   }, [query.data])
 
   function handlePick(food: Food, grams: number, meal: Meal) {
-    logFood.mutate({ food_id: food.id, grams, meal }, { onSuccess: () => setPicking(null) })
+    logFood.mutate({ food_id: food.id, grams, meal }, {
+      onSuccess: () => { setPicking(null); setLogging(null) },
+    })
   }
 
   return (
@@ -293,21 +274,22 @@ export function Nutrition() {
         accent="lifestyle"
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" icon={Camera}
+                    onClick={() => setPhoto(true)} disabled={locked}>
+              Photo of my plate
+            </Button>
             <Button size="sm" variant="secondary" icon={ScanLine}
                     onClick={() => setScanning(true)}>
               Scan a label
             </Button>
-            <Button size="sm" icon={ChefHat} onClick={() => setEditingRecipe(null)}>
-              Build a dish
-            </Button>
-            <Button size="sm" variant="primary" icon={Plus} onClick={() => setPicking('snack')} disabled={locked}>
+            <Button size="sm" variant="primary" icon={Plus} onClick={() => setPicking(mealNow())} disabled={locked}>
               Add food
             </Button>
           </div>
         }
       />
 
-      <div className="mb-4 flex items-center gap-2">
+      <div className="mb-3 flex items-center gap-2">
         <Button size="sm" variant="ghost" icon={ChevronLeft}
                 aria-label="Previous day" onClick={() => setDate(shiftISO(date, -1))} />
         <span className="tabular text-label text-ink">
@@ -319,171 +301,156 @@ export function Nutrition() {
         <span className="ml-auto"><SeeAllLink kind="meals" label="History" /></span>
       </div>
 
-      <LabelScanner open={scanning && assistant.data?.configured === true} onClose={() => setScanning(false)} />
-      <Modal open={scanning && assistant.data?.configured !== true} onClose={() => setScanning(false)} title="Scan a nutrition label" size="sm">
-        <p role="status" className="text-label leading-6 text-ink-muted">
-          {assistant.isFetching ? 'Checking label scanner availability…'
-            : assistant.isError ? 'Could not check label scanner availability. Please retry, or enter the food manually.'
-              : 'Label scanning needs the AI service enabled on this server. Ask your administrator to configure it, or enter the food manually.'}
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button loading={assistant.isFetching} onClick={() => void assistant.refetch()}>Retry</Button>
-          <Button onClick={() => { setScanning(false); setCustomOpen(true) }}>Enter food manually</Button>
-        </div>
-      </Modal>
+      {/*
+        Three areas, one at a time. What you ate, what you keep, and what you
+        make are different questions, and a single long page made the second
+        and third look like footnotes to the first.
+      */}
+      <div role="tablist" aria-label="Nutrition" className="mb-4 flex w-full rounded-full border border-line p-0.5">
+        {VIEWS.map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            id={`nutrition-tab-${key}`}
+            type="button"
+            role="tab"
+            aria-selected={view === key}
+            aria-controls={`nutrition-panel-${key}`}
+            onClick={() => navigate({ view: key })}
+            className={cn(
+              'inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-meta transition-colors',
+              view === key ? 'bg-surface-raised text-ink' : 'text-ink-subtle hover:text-ink',
+            )}
+          >
+            <Icon size={14} aria-hidden className="shrink-0" />
+            <span className="truncate">{label}</span>
+          </button>
+        ))}
+      </div>
 
-      <QueryBoundary query={query} loading={<SkeletonGrid />}>
-        {(day) => (
-          <RevealGroup className="flex flex-col gap-4">
-            <BookWorkspace kind="recipe" badge={locked ? <LockBadge /> : undefined}>
-            <Reveal>
-              <section className="nutrition-totals" aria-labelledby="nutrition-totals-title">
-                <header className="nutrition-totals-heading"><Flame size={22} aria-hidden /><h2 id="nutrition-totals-title">Today's totals</h2></header>
-                <div className="flex flex-col gap-4">
-                  <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-                    <div>
-                      <p className="nutrition-calories tabular text-ink">
-                        {Math.round(day.totals.calories)}
-                      </p>
-                      <p className="text-label text-ink-muted">calories</p>
-                    </div>
-                    {remaining != null && (
-                      <div>
-                        <p className={cn('tabular text-section',
-                          remaining < 0 ? 'text-warning' : 'text-ink')}>
-                          {remaining < 0 ? `${Math.abs(remaining)} over` : remaining}
-                        </p>
-                        <p className="text-label text-ink-muted">
-                          {remaining < 0 ? 'target' : 'remaining'}
-                        </p>
-                      </div>
-                    )}
-                    {day.targets.sources.calories === 'estimated' && (
-                      <Badge tone="info">target estimated</Badge>
-                    )}
-                    {day.targets.sources.calories === 'unknown' && (
-                      <Badge tone="neutral">no target set</Badge>
-                    )}
-                  </div>
+      <LabelScanner open={scanning && configured} onClose={() => setScanning(false)} />
+      <Unavailable
+        open={scanning && !configured} onClose={() => setScanning(false)} title="Scan a nutrition label"
+        onManual={() => { setScanning(false); setCustomOpen(true) }}
+      />
+      {photo && configured && (
+        <MealPhoto open date={date} meal={mealNow()} onClose={() => setPhoto(false)} />
+      )}
+      <Unavailable open={photo && !configured} onClose={() => setPhoto(false)} title="Photo of my plate" />
 
-                  <div className="nutrition-macros">
-                    <MacroBar
-                      label="Protein" value={day.totals.protein_g}
-                      target={day.targets.protein_g} accent="bg-fitness"
-                      estimated={day.targets.sources.protein === 'estimated'}
-                    />
-                    <MacroBar
-                      label="Carbs" value={day.totals.carbs_g}
-                      target={day.targets.carbs_g} accent="bg-discipline"
-                      estimated={day.targets.sources.carbs === 'estimated'}
-                    />
-                    <MacroBar
-                      label="Fat" value={day.totals.fat_g}
-                      target={day.targets.fat_g} accent="bg-goals"
-                      estimated={day.targets.sources.fat === 'estimated'}
-                    />
-                    <MacroBar
-                      label="Fibre" value={day.totals.fibre_g}
-                      target={day.targets.fibre_g} accent="bg-lifestyle"
-                    />
-                  </div>
-
-                  {Object.values(day.targets.sources).includes('estimated') && (
-                    <p className="text-caption text-ink-subtle">
-                      * estimated from your profile rather than set by you
-                    </p>
-                  )}
-                </div>
-              </section>
-            </Reveal>
-
-            </BookWorkspace>
-
-            <Reveal className="grid gap-4 lg:grid-cols-2">
-              {MEALS.map((meal) => (
-                <MealSection
-                  key={meal}
-                  meal={meal}
-                  entries={day.by_meal[meal] ?? []}
-                  onAdd={setPicking}
-                  onRemove={(id) => removeEntry.mutate(id)}
-                  locked={locked}
-                />
-              ))}
-            </Reveal>
-
-            <Reveal>
-              <Card title="Energy balance" icon={Flame} accent="recovery">
-                <EnergyBalance totals={day.totals} targets={day.targets} />
-              </Card>
-            </Reveal>
-
-            <Reveal>
-              <Card
-                title="Your dishes"
-                subtitle="Cooked meals you can log in one tap"
-                icon={ChefHat}
-                accent="lifestyle"
-                action={
-                  <Button size="sm" variant="ghost" icon={Plus}
-                          onClick={() => setEditingRecipe(null)}>
-                    New
-                  </Button>
-                }
-              >
-                {(recipes.data?.recipes.length ?? 0) === 0 ? (
-                  <EmptyState
-                    icon={ChefHat}
-                    title="No dishes yet"
-                    description="Describe something you cook, pick the ingredients that went in, and it becomes one entry in the food picker."
-                    action={
-                      <Button variant="primary" icon={Plus}
-                              onClick={() => setEditingRecipe(null)}>
-                        Build a dish
-                      </Button>
-                    }
-                  />
-                ) : (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {recipes.data?.recipes.map((recipe) => (
-                      <div
-                        key={recipe.id}
-                        className="flex items-center gap-2 rounded-md border border-line bg-surface-base px-3 py-2"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-label text-ink">
-                            {recipe.name}
-                          </span>
-                          <span className="block truncate text-meta text-ink-subtle">
-                            {recipe.ingredients.length} ingredient
-                            {recipe.ingredients.length === 1 ? '' : 's'}
-                            {recipe.food &&
-                              ` · ${Math.round(recipe.food.kcal_per_100g)} kcal/100g`}
-                          </span>
-                        </span>
-                        <Button
-                          size="sm" variant="ghost" icon={Pencil}
-                          aria-label={`Edit ${recipe.name}`} title="Edit"
-                          onClick={() => setEditingRecipe(recipe)}
-                        />
-                        <Button
-                          size="sm" variant="ghost" icon={Trash2}
-                          aria-label={`Delete ${recipe.name}`} title="Delete"
-                          onClick={() => removeRecipe.mutate(recipe.id)}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
-            </Reveal>
-          </RevealGroup>
+      <div role="tabpanel" id={`nutrition-panel-${view}`} aria-labelledby={`nutrition-tab-${view}`}>
+        {view === 'inventory' && (
+          <InventoryPanel
+            locked={locked}
+            onLog={setLogging}
+            onScan={() => setScanning(true)}
+            onAddManually={() => setCustomOpen(true)}
+          />
         )}
-      </QueryBoundary>
+
+        {view === 'dishes' && (
+          <DishesPanel
+            locked={locked}
+            onBuild={() => setEditingDish(null)}
+            onEdit={setEditingDish}
+            onLog={setLogging}
+          />
+        )}
+
+        {view === 'meals' && (
+          <QueryBoundary query={query} loading={<SkeletonGrid />}>
+            {(day) => (
+              <RevealGroup className="flex flex-col gap-4">
+                <BookWorkspace kind="recipe" badge={locked ? <LockBadge /> : undefined}>
+                <Reveal>
+                  <section className="nutrition-totals" aria-labelledby="nutrition-totals-title">
+                    <header className="nutrition-totals-heading"><Flame size={22} aria-hidden /><h2 id="nutrition-totals-title">Today's totals</h2></header>
+                    <div className="flex flex-col gap-4">
+                      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+                        <div>
+                          <p className="nutrition-calories tabular text-ink">
+                            {Math.round(day.totals.calories)}
+                          </p>
+                          <p className="text-label text-ink-muted">calories</p>
+                        </div>
+                        {remaining != null && (
+                          <div>
+                            <p className={cn('tabular text-section',
+                              remaining < 0 ? 'text-warning' : 'text-ink')}>
+                              {remaining < 0 ? `${Math.abs(remaining)} over` : remaining}
+                            </p>
+                            <p className="text-label text-ink-muted">
+                              {remaining < 0 ? 'target' : 'remaining'}
+                            </p>
+                          </div>
+                        )}
+                        {day.targets.sources.calories === 'estimated' && (
+                          <Badge tone="info">target estimated</Badge>
+                        )}
+                        {day.targets.sources.calories === 'unknown' && (
+                          <Badge tone="neutral">no target set</Badge>
+                        )}
+                      </div>
+
+                      <div className="nutrition-macros">
+                        <MacroBar
+                          label="Protein" value={day.totals.protein_g}
+                          target={day.targets.protein_g} accent="bg-fitness"
+                          estimated={day.targets.sources.protein === 'estimated'}
+                        />
+                        <MacroBar
+                          label="Carbs" value={day.totals.carbs_g}
+                          target={day.targets.carbs_g} accent="bg-discipline"
+                          estimated={day.targets.sources.carbs === 'estimated'}
+                        />
+                        <MacroBar
+                          label="Fat" value={day.totals.fat_g}
+                          target={day.targets.fat_g} accent="bg-goals"
+                          estimated={day.targets.sources.fat === 'estimated'}
+                        />
+                        <MacroBar
+                          label="Fibre" value={day.totals.fibre_g}
+                          target={day.targets.fibre_g} accent="bg-lifestyle"
+                        />
+                      </div>
+
+                      {Object.values(day.targets.sources).includes('estimated') && (
+                        <p className="text-caption text-ink-subtle">
+                          * estimated from your profile rather than set by you
+                        </p>
+                      )}
+                    </div>
+                  </section>
+                </Reveal>
+
+                </BookWorkspace>
+
+                <Reveal className="grid gap-4 lg:grid-cols-2">
+                  {MEALS.map((meal) => (
+                    <MealSection
+                      key={meal}
+                      meal={meal}
+                      entries={day.by_meal[meal] ?? []}
+                      onAdd={setPicking}
+                      onRemove={(id) => removeEntry.mutate(id)}
+                      locked={locked}
+                    />
+                  ))}
+                </Reveal>
+
+                <Reveal>
+                  <Card title="Energy balance" icon={Flame} accent="recovery">
+                    <EnergyBalance totals={day.totals} targets={day.targets} />
+                  </Card>
+                </Reveal>
+              </RevealGroup>
+            )}
+          </QueryBoundary>
+        )}
+      </div>
 
       {/*
         Mounted only while open, and keyed on the meal, for the same reason the
-        recipe builder below is: FoodPicker seeds its own state from props, so a
+        dish builder below is: FoodPicker seeds its own state from props, so a
         single long-lived instance kept whichever meal it was first opened with.
         Every food logged from Breakfast or Lunch was landing under Snack.
       */}
@@ -496,21 +463,33 @@ export function Nutrition() {
         onPick={handlePick}
         busy={logFood.isPending}
         onCreateFood={() => { setPicking(null); setCustomOpen(true) }}
-        onCreateRecipe={() => { setPicking(null); setEditingRecipe(null) }}
+        onCreateRecipe={() => { setPicking(null); setEditingDish(null) }}
       />
       )}
 
-      <CustomFoodForm open={customOpen} onClose={() => setCustomOpen(false)} />
+      {logging !== null && (
+        <FoodPicker
+          key={`log-${logging.id}`}
+          open
+          meal={mealNow()}
+          initialFood={logging}
+          onClose={() => setLogging(null)}
+          onPick={handlePick}
+          busy={logFood.isPending}
+        />
+      )}
+
+      <FoodForm open={customOpen} onClose={() => setCustomOpen(false)} />
 
       {/* Keyed and conditionally mounted so the builder seeds from whichever
           dish you opened - a single long-lived instance would keep the first
           dish's ingredients when you opened the second. */}
-      {editingRecipe !== undefined && (
+      {editingDish !== undefined && (
         <RecipeBuilder
-          key={editingRecipe?.id ?? 'new'}
+          key={editingDish?.id ?? 'new'}
           open
-          recipe={editingRecipe}
-          onClose={() => setEditingRecipe(undefined)}
+          recipe={editingDish}
+          onClose={() => setEditingDish(undefined)}
         />
       )}
     </>

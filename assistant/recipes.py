@@ -123,7 +123,7 @@ def _words(text):
 _PREP = frozenset(_stem(word) for word in PREP)
 
 
-def match_food(conn, user_id, name):
+def match_food(conn, user_id, name, prefer=None):
     """The catalogue food an ingredient name means, or None when unsure.
 
     A recipe saved to the book needs real food ids for its macros. Asking the
@@ -133,6 +133,9 @@ def match_food(conn, user_id, name):
     comma) has to agree, and every word that is not preparation has to appear.
     An ingredient that matches nothing is shown as not counted, never swapped
     for something close.
+
+    `prefer` is a set of food ids to choose first among equally good matches -
+    the person's inventory, so "milk" is the milk they keep.
     """
     wanted = [word for word in _words(name or '') if word not in _PREP]
     if not wanted:
@@ -158,7 +161,8 @@ def match_food(conn, user_id, name):
         # Same qualifier as asked ("cooked", "dry") wins; otherwise the plainest.
         asked = set(_words(name or '')) & _PREP
         qualifier_words = set(_words(qualifier))
-        score = (extra, 0 if asked & qualifier_words else 1, len(row['name']))
+        score = (0 if prefer and row['id'] in prefer else 1, extra,
+                 0 if asked & qualifier_words else 1, len(row['name']))
         if best_score is None or score < best_score:
             best, best_score = row, score
     return best
