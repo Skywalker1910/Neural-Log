@@ -254,7 +254,8 @@ def get_day(ctx, date=None):
 @tool(
     name='search_foods',
     description=(
-        'Find foods in the catalogue by name. Returns the id needed to log a '
+        'Find foods by name. Their inventory and saved dishes come first, then '
+        'the catalogue; `origin` says which. Returns the id needed to log a '
         'meal, plus how the food is measured - grams, millilitres, whether it '
         'has a cup weight, and whether it is countable like an egg.'
     ),
@@ -268,14 +269,20 @@ def search_foods(ctx, query):
     if len(needle) < 2:
         raise ToolError('Give at least two characters to search for.')
 
+    # What they keep and what they cook rank above the catalogue: "rice" for
+    # someone with basmati in the cupboard means basmati, not rice cakes.
     rows = ctx.conn.execute(
-        'SELECT id, name, unit, kcal_per_100g, protein_per_100g, serving_name, '
-        '       serving_grams, grams_per_cup, is_countable, source '
-        'FROM foods WHERE name LIKE ? AND (user_id IS NULL OR user_id = ?) '
+        'SELECT foods.id, name, unit, kcal_per_100g, protein_per_100g, serving_name, '
+        '       serving_grams, grams_per_cup, is_countable, source, '
+        '       pantry_items.id IS NOT NULL AS in_inventory '
+        'FROM foods LEFT JOIN pantry_items ON pantry_items.food_id = foods.id '
+        '  AND pantry_items.user_id = ? AND pantry_items.hidden = 0 '
+        'WHERE name LIKE ? AND (foods.user_id IS NULL OR foods.user_id = ?) '
         '  AND COALESCE(archived, 0) = 0 '
-        'ORDER BY CASE WHEN name LIKE ? THEN 0 ELSE 1 END, LENGTH(name) '
+        "ORDER BY CASE WHEN source = 'recipe' OR pantry_items.id IS NOT NULL THEN 0 ELSE 1 END, "
+        '  CASE WHEN name LIKE ? THEN 0 ELSE 1 END, LENGTH(name) '
         'LIMIT 12',
-        (f'%{needle}%', ctx.user_id, f'{needle}%'),
+        (ctx.user_id, f'%{needle}%', ctx.user_id, f'{needle}%'),
     ).fetchall()
 
     return {
@@ -283,6 +290,8 @@ def search_foods(ctx, query):
         'foods': [
             {
                 'id': row['id'], 'name': row['name'],
+                'origin': 'dish' if row['source'] == 'recipe'
+                          else 'inventory' if row['in_inventory'] else 'library',
                 'unit': row['unit'] or 'g',
                 'kcal_per_100': row['kcal_per_100g'],
                 'protein_per_100': row['protein_per_100g'],
@@ -2397,3 +2406,6 @@ _APPLIERS['tasks'] = _apply_tasks_add
 _APPLIERS['habit'] = _apply_habit
 _APPLIERS['routine'] = _apply_routine
 _APPLIERS['targets'] = _apply_targets
+
+# Inventory and dishes register their own tools - see assistant/pantry_tools.py.
+from . import pantry_tools  # noqa: E402,F401
