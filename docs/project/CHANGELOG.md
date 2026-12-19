@@ -5,7 +5,7 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
-## Unreleased
+## v2.4.0 - Neural Log in Claude and ChatGPT
 
 - **Neural Log in Claude and ChatGPT.** Add `https://<site>/mcp` as a connector,
   sign in to Neural Log, and press Allow; the app can then read your log and,

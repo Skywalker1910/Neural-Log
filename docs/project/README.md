@@ -81,9 +81,10 @@ timeline
         2026-12-17 : v2.2.0 : Security review and penetration test : Classic dashboard retired : Phone fixes
         2026-12-18 : v2.3.0 : Pulse memory and notes : Trend answers with charts : Inventory, dishes and plate photos
                    : v2.3.1 : Inventory tiles : Analytics quadrants : Docs by area
+                   : v2.3.2 : Check-ins save again
+                   : v2.4.0 : Neural Log in Claude and ChatGPT over MCP
     section Next
         In progress : UI improvements : More pages, fewer boxes
-        Built : MCP server : Neural Log from Claude and ChatGPT
 ```
 
 Dates are the dates of the release tags. The full story of each is in the

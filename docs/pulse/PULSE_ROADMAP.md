@@ -14,7 +14,7 @@ agent framework (see [Why not LangGraph](#why-not-langgraph)).
 
 **Status:** workstreams E, A, B, C and D shipped in **v2.3.0**, together with
 the continuous chat thread, the multi-select meal picker and plate photos that
-become dishes. **F, an MCP server**, is built and described in [MCP.md](MCP.md). How the shipped parts
+become dishes. **F, an MCP server**, shipped in v2.4.0 and is described in [MCP.md](MCP.md). How the shipped parts
 are built is in [README.md](README.md); how they behave is in
 [ASSISTANT.md](ASSISTANT.md) and [PULSE_NOTES.md](PULSE_NOTES.md).
 
@@ -30,7 +30,7 @@ are built is in [README.md](README.md); how they behave is in
 | - | One continuous chat thread | none | Shipped in v2.3.0 |
 | - | Multi-select meal picker, no-model meal taps | none | Shipped in v2.3.0 |
 | - | Plate photo to dish, with the recipe book offer | none | Shipped in v2.3.0 |
-| F | MCP server for Claude and ChatGPT | `mcp-server` | **Built, not yet released** |
+| F | MCP server for Claude and ChatGPT | v2.4.0 | **Shipped** |
 
 Each workstream was built on its own branch, merged into `pulse-next` in the
 order E, A, D, C, B, and released together as v2.3.0.
