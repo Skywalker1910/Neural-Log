@@ -37,7 +37,7 @@ release by release; [CHANGELOG.md](CHANGELOG.md) has the detail of each.
 | v2.3.0 | Pulse memory, notes, trend answers, inventory, dishes, plate photos | Shipped 2026-12-18 |
 | v2.3.1 | Inventory category tiles, Analytics quadrants, docs grouped by area | Shipped 2026-12-18 |
 | Next | **UI improvements** - more pages with fewer boxes | In progress |
-| Next | **MCP server** - use Neural Log from Claude Desktop and ChatGPT | Planned |
+| Next | **MCP server** - use Neural Log from Claude and ChatGPT | Built, not yet released |
 
 Shipping is last. It used to carry a re-platform with it - Next.js 16 on Amplify
 SSR with DynamoDB - and as of 2026-09-17 it does not. The app deploys as it is,
@@ -430,11 +430,12 @@ More pages will follow the same pattern: fewer boxes, the detail one tap away.
 
 ### An MCP server
 
-After the UI work, an MCP (Model Context Protocol) server so Neural Log can be
-used from Claude Desktop and ChatGPT as well as from Pulse inside the app. The
-tools already exist and already enforce ownership, the 7-day lock and
-re-validation (see [ASSISTANT.md](../pulse/ASSISTANT.md)), so the work is
-mostly authentication and exposing them safely, not new logic.
+Built on the `mcp-server` branch. Neural Log can be used from Claude and ChatGPT
+as well as from Pulse inside the app. Pulse's tools already enforced ownership,
+the 7-day lock and re-validation (see [ASSISTANT.md](../pulse/ASSISTANT.md)), so
+the work was authentication: Neural Log is its own OAuth server, and an app acts
+for an account only after its owner signs in and presses Allow. See
+[MCP.md](../pulse/MCP.md).
 
 ### Operations still open
 

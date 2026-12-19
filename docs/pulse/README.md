@@ -8,7 +8,9 @@ what you tell it about yourself, and leaves short notes when a word would help.
 This page is the map: the parts, how one turn moves through them, and why the
 seams are where they are. The behaviour of each feature, and the reasoning
 behind it, is in [ASSISTANT.md](ASSISTANT.md). The notes scheduler has its own
-page, [PULSE_NOTES.md](PULSE_NOTES.md), and what shipped when is in
+page, [PULSE_NOTES.md](PULSE_NOTES.md). The same tools reach Claude and
+ChatGPT over MCP, behind Neural Log's own sign-in: [MCP.md](MCP.md). What
+shipped when is in
 [PULSE_ROADMAP.md](PULSE_ROADMAP.md). For the app around Pulse, see
 [ARCHITECTURE.md](../architecture/ARCHITECTURE.md).
 

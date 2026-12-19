@@ -5,6 +5,19 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## Unreleased
+
+- **Neural Log in Claude and ChatGPT.** Add `https://<site>/mcp` as a connector,
+  sign in to Neural Log, and press Allow; the app can then read your log and,
+  if you allowed it, log meals, sleep, workouts, study, the check-in and the rest
+  of what Pulse can do, with every change undoable. Neural Log is its own OAuth
+  2.1 server for this: apps register themselves, codes go only to Claude's and
+  OpenAI's domains or your own computer, PKCE is required, tokens are stored
+  hashed and rotate, and changing your password disconnects every app. Nothing
+  here calls OpenAI. **Settings → Connected apps** shows the address, what is
+  connected, what it changed lately with Undo, and Disconnect. See
+  [MCP.md](../pulse/MCP.md).
+
 ## v2.3.2 - Check-ins save again
 
 - **Saving a check-in failed with "Could not save this day."** Each save also

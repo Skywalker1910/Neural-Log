@@ -768,6 +768,19 @@ def admin_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
+def safe_next(raw):
+    """Where to go after signing in, if it is somewhere worth going back to.
+
+    Only the connect-an-app page: that is the one flow that sends someone here
+    mid-way and needs them back. Anything else would make /login an open
+    redirect - a link that signs you in and then lands you on someone's page.
+    """
+    raw = raw if isinstance(raw, str) else ''
+    if raw.startswith('/oauth/authorize?') and '\\' not in raw and len(raw) < 4000:
+        return raw
+    return None
+
+
 def render_login_page():
     """The sign-in page, told how accounts are created here.
 
@@ -778,6 +791,7 @@ def render_login_page():
     return render_template(
         'login.html',
         registration_mode=security.registration_mode(),
+        next_url=safe_next(request.args.get('next')),
     )
 
 
@@ -1157,7 +1171,7 @@ border-radius:6px}a{color:#2997ff}</style></head><body>
 # GET /api/typo would hand back the SPA shell with a 200, and a fetch() would
 # fail somewhere far away trying to parse HTML as JSON.
 SERVER_PREFIXES = ('api/', 'static/', 'assets/', 'login', 'logout', 'register',
-                   'admin', 'healthz')
+                   'admin', 'healthz', 'mcp', 'oauth/', '.well-known/')
 
 
 @app.route('/healthz')
@@ -1927,6 +1941,8 @@ def delete_user(user_id):
     )
 
     pulse_api.delete_account(conn, user_id)
+    # Connected apps: their grants, tokens and any unused codes.
+    mcp_auth.delete_account(conn, user_id)
 
     for table in (
         'activities', 'milestones', 'daily_xp', 'user_badges', 'daily_log',
@@ -2021,6 +2037,10 @@ def toggle_user_active(user_id):
             return jsonify({'success': False, 'message': 'Cannot suspend the last active admin'}), 400
 
     conn.execute('UPDATE users SET is_active = ? WHERE id = ?', (new_active_status, user_id))
+    if not new_active_status:
+        # Suspension ends every connected app for good. Refusing tokens while
+        # suspended is not enough: reactivating would quietly bring them back.
+        mcp_auth.revoke_all(conn, user_id)
     conn.commit()
     conn.close()
 
@@ -2252,6 +2272,8 @@ from feed_api import init_feed  # noqa: E402
 from history_api import init_history  # noqa: E402
 from memory_api import init_memory  # noqa: E402
 import pulse_api  # noqa: E402
+import mcp_auth  # noqa: E402
+import mcp_server  # noqa: E402
 
 init_training(app, get_db_connection, login_required, recompute_after_change)
 
@@ -2288,6 +2310,13 @@ init_memory(app, get_db_connection, login_required)
 # Pulse notes: the inbox, its settings and push devices (assistant/proactive.py
 # writes the notes).
 pulse_api.init_pulse(app, get_db_connection, login_required)
+
+# Connected apps: Claude and ChatGPT over MCP. mcp_auth is the OAuth server that
+# signs an app in as one person; mcp_server runs Pulse's tools for it, writing
+# through the same recompute and check-in code as everything else.
+mcp_auth.init_mcp_auth(app, get_db_connection, login_required)
+mcp_server.init_mcp(app, get_db_connection, recompute_after_change, record_checklist_day,
+                    version=__version__)
 
 # Applied at import time so migrations run under gunicorn too, not only when
 # this module is executed directly. init_db() is idempotent.

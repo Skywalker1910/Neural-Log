@@ -14,6 +14,7 @@ import {
 } from '../api/queries'
 import { PageHeader } from '../components/layout/PageHeader'
 import { PulseNotesSettings } from '../components/settings/PulseNotesSettings'
+import { ConnectedApps } from '../components/settings/ConnectedApps'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -343,7 +344,7 @@ export function Settings() {
     <>
       <PageHeader
         title="Settings"
-        description="Targets, account, privacy, and exporting your data."
+        description="Targets, account, privacy, connected apps, and exporting your data."
         icon={SettingsIcon}
         accent="brand"
       />
@@ -354,6 +355,7 @@ export function Settings() {
         <Reveal><PasswordSettings /></Reveal>
         <Reveal><PrivacySettings /></Reveal>
         <Reveal><PulseNotesSettings /></Reveal>
+        <Reveal><ConnectedApps /></Reveal>
 
         <Reveal>
           <Card title="Your data" subtitle="Take a copy of everything you have logged">

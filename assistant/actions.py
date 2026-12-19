@@ -255,6 +255,8 @@ def describe(row):
         'target': link,
         'entities': [{'table': table, 'id': entity_id} for table, entity_id in _entities(effect or {})],
         'created_at': row['created_at'],
+        # Which connected app made it (migration 035); None for Pulse itself.
+        'via': row['via'] if 'via' in row.keys() else None,
     }
 
 

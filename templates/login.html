@@ -310,12 +310,12 @@
         }
     </style>
 </head>
-<body>
+<body data-next="{{ next_url or '' }}">
     <main class="shell">
         <img class="mark" src="/logo-192.png" width="64" height="64" alt="" aria-hidden="true" />
 
         <h1>Neural Log</h1>
-        <p class="tagline">Track what you actually did.</p>
+        <p class="tagline">{% if next_url %}Sign in to connect an app to your log.{% else %}Track what you actually did.{% endif %}</p>
 
         <div class="segmented" id="segmented" data-tab="login" role="tablist" aria-label="Sign in or create an account">
             <span class="segmented-thumb" aria-hidden="true"></span>
@@ -396,6 +396,9 @@
 
     <script src="{{ url_for('static', filename='js/csrf.js') }}"></script>
     <script>
+        // Set only when an app sent you here to connect: back to its consent page.
+        const AFTER_SIGN_IN = document.body.dataset.next || '/';
+
         function switchTab(tab) {
             const segmented = document.getElementById('segmented');
             segmented.dataset.tab = tab;
@@ -452,7 +455,7 @@
 
                 if (data.success) {
                     showLoading('Welcome back', 'Preparing your dashboard…');
-                    setTimeout(() => { window.location.href = '/'; }, 750);
+                    setTimeout(() => { window.location.href = AFTER_SIGN_IN; }, 750);
                 } else {
                     showError(data.message || 'Invalid username or password');
                 }
@@ -494,7 +497,7 @@
 
                 if (data.success) {
                     showLoading('Your log is ready', 'Setting up your first day…');
-                    setTimeout(() => { window.location.href = '/'; }, 750);
+                    setTimeout(() => { window.location.href = AFTER_SIGN_IN; }, 750);
                 } else {
                     showError(data.message || 'Registration failed');
                 }

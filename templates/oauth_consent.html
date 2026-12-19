@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="referrer" content="no-referrer">
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <title>Neural Log - Connect an app</title>
+    <!--
+      The page that decides whether Claude or ChatGPT may act for this account.
+      Self-contained like the sign-in page, with the same tokens, and no script:
+      approving is a plain form post, so nothing on this page can be scripted
+      into clicking Allow. See mcp_auth.authorize.
+    -->
+    <style>
+        :root {
+            --base: #000000; --card: #1d1d1f; --raised: #2c2c2e; --line: #2a2a2c;
+            --ink: #f5f5f7; --ink-muted: #a1a1a6; --ink-subtle: #6e6e73;
+            --brand: #e5484d; --brand-hover: #f0595e; --danger: #ff6369; --success: #3dbe72;
+            --ease: cubic-bezier(0.28, 0.11, 0.32, 1);
+            color-scheme: dark;
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+            padding: 2rem 1.25rem; background: var(--base); color: var(--ink);
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+                'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        body::before {
+            content: ''; position: fixed; inset: 0; pointer-events: none;
+            background: radial-gradient(60rem 40rem at 50% -10%, rgb(229 72 77 / 0.16), transparent 70%);
+        }
+        .shell { position: relative; width: 100%; max-width: 27rem; }
+        .mark { display: block; width: 3.5rem; height: 3.5rem; margin: 0 auto 1.25rem; }
+        h1 { margin: 0; text-align: center; font-size: 1.625rem; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; }
+        .lede { margin: 0.5rem 0 1.5rem; text-align: center; font-size: 0.9375rem; color: var(--ink-muted); }
+        .card { background: var(--card); border: 1px solid var(--line); border-radius: 1.125rem; padding: 1.25rem; }
+        .who { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.8125rem; color: var(--ink-subtle); }
+        .who strong { color: var(--ink); font-weight: 600; }
+        .who a { color: var(--ink-muted); }
+        ul { margin: 1rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.75rem; }
+        li { display: flex; gap: 0.75rem; align-items: flex-start; font-size: 0.875rem; line-height: 1.45; color: var(--ink-muted); }
+        li b { display: block; color: var(--ink); font-weight: 600; }
+        .tick { flex: none; margin-top: 0.15rem; width: 1rem; height: 1rem; border-radius: 50%; background: rgb(61 190 114 / 0.18); color: var(--success); font-size: 0.7rem; display: grid; place-items: center; }
+        label.choice { display: flex; gap: 0.75rem; align-items: flex-start; cursor: pointer; }
+        label.choice input { margin: 0.2rem 0 0; width: 1rem; height: 1rem; accent-color: var(--brand); flex: none; }
+        .note { margin: 1rem 0 0; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 0.75rem; line-height: 1.5; color: var(--ink-subtle); }
+        .actions { display: flex; gap: 0.75rem; margin-top: 1.25rem; }
+        button {
+            flex: 1; height: 2.875rem; border-radius: 980px; font: inherit; font-size: 0.9375rem; font-weight: 550;
+            cursor: pointer; transition: background 0.2s var(--ease), transform 0.15s var(--ease);
+        }
+        button:active { transform: scale(0.97); }
+        .allow { border: 0; background: var(--brand); color: #fff; }
+        .allow:hover { background: var(--brand-hover); }
+        .deny { border: 1px solid var(--line); background: transparent; color: var(--ink); }
+        .deny:hover { background: var(--raised); }
+        .error { color: var(--danger); }
+        .foot { margin: 1.5rem 0 0; text-align: center; font-size: 0.75rem; color: var(--ink-subtle); }
+        .foot a { color: var(--ink-muted); }
+    </style>
+</head>
+<body>
+    <main class="shell">
+        <img class="mark" src="/logo-192.png" width="56" height="56" alt="" aria-hidden="true" />
+
+        {% if error %}
+            <h1>Could not connect</h1>
+            <p class="lede error" role="alert">{{ error }}</p>
+            <p class="foot"><a href="/">Back to Neural Log</a></p>
+        {% else %}
+            <h1>Connect {{ app_label }}?</h1>
+            <p class="lede">{{ app_label }} is asking to use your Neural Log.</p>
+
+            <form class="card" method="post" action="/oauth/authorize">
+                <div class="who">
+                    <span>Signed in as <strong>{{ username }}</strong></span>
+                    <a href="/logout">Not you?</a>
+                </div>
+
+                <ul>
+                    <li>
+                        <span class="tick" aria-hidden="true">&#10003;</span>
+                        <span><b>Read your log</b>
+                        Your days, meals, sleep, workouts, study, goals, tasks, trends and what Pulse remembers about you.</span>
+                    </li>
+                    {% if asks_write %}
+                    <li>
+                        <label class="choice">
+                            <input type="checkbox" name="allow_write" checked>
+                            <span><b>Log and edit for you</b>
+                            Add meals, sleep, workouts and check-ins, tick off tasks, and correct or delete entries.
+                            Every change can be undone, and days older than a week stay locked.</span>
+                        </label>
+                    </li>
+                    {% endif %}
+                </ul>
+
+                <p class="note">
+                    {{ app_label }} will be sent back to <strong>{{ app_host }}</strong>.
+                    It never sees your password. You can disconnect it at any time in
+                    Settings &rarr; Connected apps, and changing your password disconnects every app.
+                </p>
+
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="account" value="{{ user_id }}">
+                {% for key, value in params.items() %}
+                <input type="hidden" name="{{ key }}" value="{{ value }}">
+                {% endfor %}
+
+                <div class="actions">
+                    <button class="deny" type="submit" name="decision" value="deny">Cancel</button>
+                    <button class="allow" type="submit" name="decision" value="allow">Allow</button>
+                </div>
+            </form>
+
+            <p class="foot">Only connect apps you started connecting yourself.</p>
+        {% endif %}
+    </main>
+</body>
+</html>

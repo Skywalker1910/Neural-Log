@@ -307,6 +307,14 @@ def _submitted_csrf_token():
     return request.form.get(CSRF_FORM_FIELD)
 
 
+#: Endpoints that never read the session cookie, so there is nothing for a
+#: forged cross-site request to borrow: Claude and ChatGPT call them from their
+#: own servers with a bearer token or client credentials (see mcp_auth.py).
+#: They are exempt from the CSRF check and never set cookies. Anything added here
+#: must not look at `session`.
+COOKIELESS_PATHS = frozenset({'/mcp', '/oauth/token', '/oauth/register', '/oauth/revoke'})
+
+
 def init_csrf(app):
     """Double-submit CSRF: the token rides in a cookie and must come back in a header.
 
@@ -329,7 +337,7 @@ def init_csrf(app):
 
     @app.before_request
     def _verify_csrf():
-        if request.method in SAFE_METHODS:
+        if request.method in SAFE_METHODS or request.path in COOKIELESS_PATHS:
             return None
 
         cookie = request.cookies.get(CSRF_COOKIE)
@@ -346,6 +354,8 @@ def init_csrf(app):
 
     @app.after_request
     def _set_csrf_cookie(response):
+        if request.path in COOKIELESS_PATHS:
+            return response
         token = _issue_csrf_token()
         if request.cookies.get(CSRF_COOKIE) != token:
             response.set_cookie(
@@ -545,7 +555,8 @@ def init_security(app):
 
     @app.before_request
     def _keep_session_alive():
-        session.permanent = True
+        if request.path not in COOKIELESS_PATHS:
+            session.permanent = True
 
     return app
 

@@ -14,7 +14,7 @@ agent framework (see [Why not LangGraph](#why-not-langgraph)).
 
 **Status:** workstreams E, A, B, C and D shipped in **v2.3.0**, together with
 the continuous chat thread, the multi-select meal picker and plate photos that
-become dishes. The next piece is **F, an MCP server**. How the shipped parts
+become dishes. **F, an MCP server**, is built and described in [MCP.md](MCP.md). How the shipped parts
 are built is in [README.md](README.md); how they behave is in
 [ASSISTANT.md](ASSISTANT.md) and [PULSE_NOTES.md](PULSE_NOTES.md).
 
@@ -30,7 +30,7 @@ are built is in [README.md](README.md); how they behave is in
 | - | One continuous chat thread | none | Shipped in v2.3.0 |
 | - | Multi-select meal picker, no-model meal taps | none | Shipped in v2.3.0 |
 | - | Plate photo to dish, with the recipe book offer | none | Shipped in v2.3.0 |
-| F | MCP server for Claude Desktop and ChatGPT | - | **Next** |
+| F | MCP server for Claude and ChatGPT | `mcp-server` | **Built, not yet released** |
 
 Each workstream was built on its own branch, merged into `pulse-next` in the
 order E, A, D, C, B, and released together as v2.3.0.
@@ -223,13 +223,17 @@ That fits inside the $3 per person monthly cap, and most people send far fewer
 than ten messages a day. Admin, Pulse traces and Assistant spend replace these
 estimates with measured numbers.
 
-## F. Next: an MCP server
+## F. An MCP server
 
-Expose the same tool registry over MCP, behind a per-user token, so Neural Log
-can be used from Claude Desktop or ChatGPT. The registry already carries the
-user id explicitly in `ToolContext`, and the safety layer (ownership checks, the
-date lock, the action log and Undo) sits below the tools, so the proposal-and-Undo
-rule carries over unchanged. Planned separately; not started.
+The same tool registry over MCP, so Neural Log can be used from Claude or
+ChatGPT. As planned, the safety layer below the tools (ownership checks, the date
+lock, the action log and Undo) carried over unchanged, and the work was the
+sign-in. Neither Claude nor ChatGPT accepts a pasted API key for an account like
+this, so Neural Log became its own OAuth 2.1 server. An app only gets a token
+after the account's owner signs in with their password and presses Allow, and
+loses it on disconnect or a password change. One change from the plan: writes
+over MCP apply at once rather than waiting for a Save, because the calling app
+already asks before each one. How it works: [MCP.md](MCP.md).
 
 ## Why not LangGraph
 

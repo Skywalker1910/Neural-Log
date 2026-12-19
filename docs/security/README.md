@@ -239,8 +239,24 @@ rows from every table explicitly, because SQLite foreign keys are not enforced
 on these connections and their `ON DELETE CASCADE` clauses never fire. That
 includes the assistant's records (conversations, messages, proposals, actions,
 suggestions, weekly letters, memories), Pulse notes, preferences and push
-subscriptions (`pulse_api.delete_account`), the journal search index, and the
+subscriptions (`pulse_api.delete_account`), connected apps' grants, tokens and
+codes (`mcp_auth.delete_account`), the journal search index, and any leftover
 per-user files under `artifacts/`.
+
+### Connected apps
+
+Claude and ChatGPT reach the app through `/mcp` with OAuth bearer tokens rather
+than the session cookie. Neural Log is the authorization server
+(`mcp_auth.py`). A token is issued only after the account's owner signs in
+through the normal sign-in, with its lockout, and presses Allow on a consent
+page that needs the CSRF token and can't be framed. Codes go only to Claude's
+and OpenAI's domains or a loopback address. PKCE S256 is required. Codes,
+tokens and secrets are stored hashed, and refresh tokens rotate with reuse
+detection. Every call re-checks that the account is active and its
+`session_version`, so a password change disconnects every app. The token
+endpoints and `/mcp` never read the session, so they are exempt from CSRF
+(`security.COOKIELESS_PATHS`). The full list is in
+[MCP.md](../pulse/MCP.md#the-safety-model).
 
 Two ledgers stay, with nothing personal in them. `ai_usage` is the spend
 ledger. `ai_traces`, the per-turn timings, token counts and cost, is unlinked

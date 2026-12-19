@@ -83,7 +83,7 @@ timeline
                    : v2.3.1 : Inventory tiles : Analytics quadrants : Docs by area
     section Next
         In progress : UI improvements : More pages, fewer boxes
-        Planned : MCP server : Neural Log from Claude Desktop and ChatGPT
+        Built : MCP server : Neural Log from Claude and ChatGPT
 ```
 
 Dates are the dates of the release tags. The full story of each is in the

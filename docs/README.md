@@ -7,7 +7,7 @@ Start with the [main README](../README.md) for what Neural Log is and the high-l
 | Folder | Start here | Documents |
 |---|---|---|
 | Architecture | [architecture/README.md](architecture/README.md) | [Architecture](architecture/ARCHITECTURE.md), [Data model](architecture/DATA-MODEL.md), [Design system](architecture/DESIGN-SYSTEM.md) |
-| Pulse | [pulse/README.md](pulse/README.md) | [Assistant](pulse/ASSISTANT.md), [Notes](pulse/PULSE_NOTES.md), [Roadmap](pulse/PULSE_ROADMAP.md) |
+| Pulse | [pulse/README.md](pulse/README.md) | [Assistant](pulse/ASSISTANT.md), [Notes](pulse/PULSE_NOTES.md), [Connected apps (MCP)](pulse/MCP.md), [Roadmap](pulse/PULSE_ROADMAP.md) |
 | Workspaces | [workspaces/README.md](workspaces/README.md) | [Training](workspaces/TRAINING.md), [Nutrition](workspaces/NUTRITION.md), [Learning](workspaces/LEARNING.md), [Habits and goals](workspaces/HABITS.md), [Analytics](workspaces/ANALYTICS.md), [History and locks](workspaces/HISTORY-AND-LOCKS.md), [Books and feed](workspaces/BOOKS-AND-FEED.md), [Onboarding](workspaces/ONBOARDING.md) |
 | Progression | [progression/README.md](progression/README.md) | [Scoring](progression/SCORING.md), [XP](progression/XP.md), [Gamification](progression/GAMIFICATION.md) |
 | Operations | [operations/README.md](operations/README.md) | [Deployment](operations/DEPLOYMENT.md), [AWS Lightsail](operations/AWS-LIGHTSAIL.md), [CI](operations/CI.md), [Backups](operations/BACKUPS.md), [Benchmarking](operations/BENCHMARKING.md) |

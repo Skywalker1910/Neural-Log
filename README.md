@@ -15,6 +15,7 @@ The scoring system follows that goal. Logged sets, study time, sleep and complet
 ## What it does
 
 - **Pulse, the AI assistant.** Logs meals, sleep, workouts and study from a sentence, a few taps or a photo of your plate. It remembers what you tell it, leaves short notes when something needs attention, answers questions about your trends with charts, and plans study, goals and habits. Every change is a proposal you confirm, lands on its page, and can be undone.
+- **Connected apps.** The same tools work from Claude and ChatGPT over MCP. An app connects only after you sign in to Neural Log and press Allow, can be limited to reading, and every change it makes can be undone.
 - **Daily tracking.** A shared check-in, personal questions, schedules, completion history and streaks.
 - **Training.** Exercise library, routines, set logging, records and volume trends.
 - **Nutrition.** Today's meals, an inventory of what you keep at home (starter staples plus your own items, grouped in category tiles), dishes built from it, a label scanner, a recipe book, and plate photos logged as one dish.
