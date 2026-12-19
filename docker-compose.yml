@@ -22,6 +22,10 @@ services:
       DATABASE: /data/neural_log.db
       PORT: "8000"
       FLASK_DEBUG: "0"
+      # The site's own address, pinned. Connected apps' sign-in (mcp_auth.py)
+      # puts it in metadata and checks requests against it, so it must not
+      # depend on a Host header.
+      PUBLIC_URL: https://${NEURAL_LOG_DOMAIN:?set NEURAL_LOG_DOMAIN in .env}
     volumes:
       # The only stateful thing in the stack. Everything else can be destroyed
       # and recreated from the registry; this directory is the app.

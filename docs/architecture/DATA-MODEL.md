@@ -253,8 +253,14 @@ See [BOOKS-AND-FEED.md](../workspaces/BOOKS-AND-FEED.md).
 | `pulse_notes` [033] | Notes Pulse leaves unasked; one per kind per person per local day |
 | `pulse_preferences` [033] | Per-person note settings, times, quiet hours and time zone. No row means the defaults |
 | `push_subscriptions` [033] | Web Push endpoints, one per browser or installed app |
+| `oauth_clients` [035] | Apps (Claude, ChatGPT) that registered themselves to connect over MCP. Secrets hashed |
+| `oauth_codes` [035] | One-use authorization codes from the consent page, hashed, with their PKCE challenge |
+| `oauth_grants` [035] | Connections a person approved: app, scope, the `session_version` they were made under, last used, revoked |
+| `oauth_tokens` [035] | Access and refresh tokens, hashed, under a grant |
 
-See [ASSISTANT.md](../pulse/ASSISTANT.md) and [PULSE_NOTES.md](../pulse/PULSE_NOTES.md).
+`ai_actions.via` [035] names the connected app that made a change; NULL is Pulse.
+See [ASSISTANT.md](../pulse/ASSISTANT.md), [PULSE_NOTES.md](../pulse/PULSE_NOTES.md)
+and [MCP.md](../pulse/MCP.md).
 
 ### Outside the database
 
