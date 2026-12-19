@@ -5,6 +5,19 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## v2.3.2 - Check-ins save again
+
+- **Saving a check-in failed with "Could not save this day."** Each save also
+  appended a copy of the answers to `artifacts/checklists/<user>.jsonl`. That only
+  ever worked because the image happened to ship an `artifacts/` folder of old
+  icons; v2.2.0 removed the icons, the folder went with them, and the app user
+  cannot create folders inside `/app`. The save then failed after the day's row
+  was committed but before it was scored, so streaks, XP and attributes did not
+  move. Nothing read the file, and a redeploy discarded it anyway, so the write
+  is gone; the database is the record. Saving the day again scores it.
+- **Deleting an account hit the same wall.** The cleanup tried to create those
+  folders before removing a leftover file. It now only removes what exists.
+
 ## v2.3.1 - A calmer inventory, Analytics in quadrants, and docs by area
 
 A round of interface work, starting with the two pages that had grown the most

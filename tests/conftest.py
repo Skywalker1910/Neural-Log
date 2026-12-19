@@ -118,8 +118,8 @@ def app_module(tmp_path, monkeypatch, database_template):
     monkeypatch.setenv("SECRET_KEY", "test-secret-key")
     monkeypatch.setenv("FLASK_DEBUG", "0")
 
-    # app.py writes artifacts/{paths,checklists}/*.json(l) relative to the cwd -
-    # run inside tmp_path so tests never touch the real artifacts/ directory.
+    # Account deletion removes leftover artifacts/ files relative to the cwd -
+    # run inside tmp_path so tests never touch a real artifacts/ directory.
     monkeypatch.chdir(tmp_path)
 
     # The module still re-imports per test, because DATABASE is read at import

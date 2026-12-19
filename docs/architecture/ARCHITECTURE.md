@@ -41,8 +41,6 @@ Caddy (TLS)  -->  Gunicorn, 2 gthread workers  -->  Flask (app.py + blueprints)
   |                                       XP, workouts, food, inventory, study,
   |                                       goals, Pulse conversations, memories,
   |                                       notes)
-  |-- append-only ------> artifacts/checklists/<username>.jsonl
-  |                       (audit trail of every check-in submission)
   '-- HTTPS ------------> OpenAI Responses API (Pulse), browser push services
 ```
 
@@ -108,10 +106,10 @@ syncs them on every start, idempotently, so a wording fix is a JSON edit rather
 than a new migration.
 
 The daily checklist used to live in per-user JSON files under `artifacts/`. It
-moved into SQL in R6. What remains on disk is `artifacts/checklists/`, an
-append-only JSONL audit trail of every check-in submission, corrections included;
-`daily_log` holds the current truth. Deleting an account removes the user's file
-along with their rows.
+moved into SQL in R6, and since v2.3.2 nothing is written to disk at all: the
+app user cannot write inside `/app`, so a per-user JSONL copy of each check-in
+(which a redeploy discarded anyway) became a failed save once the image stopped
+shipping an `artifacts/` folder. `daily_log` and `activities` hold the record.
 
 ## Request flow
 
@@ -183,10 +181,10 @@ for the full list and what, if anything, replaced each piece.
 
 ## Known rough edges
 
-- `artifacts/paths/` and `artifacts/checklist_items/` may still exist on older
-  installs: per-user files from before R6 that nothing reads. They are untracked,
-  and account deletion removes a user's `paths` file; a manual cleanup pass would
-  remove the rest.
+- `artifacts/paths/`, `artifacts/checklists/` and `artifacts/checklist_items/`
+  may still exist on older installs: per-user files that nothing reads or
+  writes. They are untracked, and account deletion removes a user's `paths` and
+  `checklists` files; a manual cleanup pass would remove the rest.
 - A few tables are kept as history and no longer written: `milestones` (the
   classic dashboard's snapshots) and `habit_imports` (the one-time Paths import).
 - Account recovery, MFA, and an administrative audit log are not built yet.
