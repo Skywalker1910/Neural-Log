@@ -2269,6 +2269,8 @@ import mcp_auth  # noqa: E402
 import mcp_server  # noqa: E402
 import account_api  # noqa: E402
 import account_data  # noqa: E402
+from tutorial_api import init_tutorial  # noqa: E402
+from privacy_page import init_privacy  # noqa: E402
 
 init_training(app, get_db_connection, login_required, recompute_after_change)
 
@@ -2328,6 +2330,12 @@ mcp_server.init_mcp(app, get_db_connection, recompute_after_change, record_check
 # runs purge_account, the same function as the admin's delete.
 account_api.init_account(app, get_db_connection, login_required, admin_required,
                          purge_account, account_streaks)
+
+# The first-run walkthrough's progress. evaluate_badges is injected so finishing
+# the tour (or its Pulse step) unlocks what it earns straight away.
+init_tutorial(app, get_db_connection, login_required, evaluate_badges)
+# The privacy policy at /privacy: public, server-rendered, no session needed.
+init_privacy(app)
 
 # Applied at import time so migrations run under gunicorn too, not only when
 # this module is executed directly. init_db() is idempotent.

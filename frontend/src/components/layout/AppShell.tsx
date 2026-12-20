@@ -4,6 +4,7 @@ import { AnimatePresence, m } from 'motion/react'
 
 import { AssistantLauncher } from '../assistant/AssistantLauncher'
 import { LevelUpCelebration } from '../gamification/LevelUpCelebration'
+import { TourHost } from '../tour/TourHost'
 import { pageTransition, reducedVariants } from '../../lib/motion'
 import { usePrefersReducedMotion } from '../../lib/usePrefersReducedMotion'
 import { useEntityHighlight } from '../../lib/useEntityHighlight'
@@ -64,6 +65,10 @@ export function AppShell() {
           is to log something without leaving the page you were reading. It
           renders nothing at all when the instance has no API key. */}
       <AssistantLauncher />
+
+      {/* The first-run walkthrough: starts itself once on Home after
+          onboarding, and again from Help. Renders nothing otherwise. */}
+      <TourHost />
     </div>
   )
 }

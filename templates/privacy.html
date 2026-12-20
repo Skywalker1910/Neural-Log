@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="description" content="How Neural Log handles your data: what it keeps, who processes it on its behalf, and how you control it.">
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Neural Log - Privacy policy</title>
+    <!--
+      Public, server-rendered and script-free (privacy_page.py). Self-contained
+      like the sign-in page, with the same tokens as frontend/src/index.css, so
+      the policy reads the same whether or not the app's bundle loads.
+
+      Every factual claim here is checked against the code. If a change alters
+      what is collected, who processes it or how long it is kept, change this
+      page and EFFECTIVE_DATE in privacy_page.py in the same pull request.
+    -->
+    <style>
+        :root {
+            --base: #000000;
+            --card: #1d1d1f;
+            --raised: #2c2c2e;
+            --line: #2a2a2c;
+            --line-strong: #48484a;
+            --ink: #f5f5f7;
+            --ink-muted: #a1a1a6;
+            --ink-subtle: #6e6e73;
+            --brand: #e5484d;
+            --brand-hover: #f0595e;
+            --success: #3dbe72;
+            --learning: #5b7cfa;
+            --goals: #a96bf0;
+            --discipline: #e0a93b;
+            --ease: cubic-bezier(0.28, 0.11, 0.32, 1);
+            color-scheme: dark;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; }
+
+        html { scroll-behavior: smooth; scroll-padding-top: 1.5rem; }
+        @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+        body {
+            margin: 0;
+            background: var(--base);
+            color: var(--ink);
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+                'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            line-height: 1.6;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(60rem 40rem at 50% -10%, rgb(229 72 77 / 0.14), transparent 70%);
+        }
+
+        a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+        a:hover { text-decoration-color: var(--brand); }
+        a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+
+        .page { position: relative; max-width: 68rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+
+        .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 3rem; }
+        .brand { display: inline-flex; align-items: center; gap: 0.625rem; color: var(--ink); text-decoration: none; font-weight: 600; letter-spacing: -0.01em; }
+        .brand img { width: 2rem; height: 2rem; }
+        .back {
+            display: inline-flex; align-items: center; height: 2.25rem; padding: 0 1rem;
+            border: 1px solid var(--line); border-radius: 980px; font-size: 0.8125rem; font-weight: 550;
+            color: var(--ink); text-decoration: none; transition: background 0.2s var(--ease);
+        }
+        .back:hover { background: var(--raised); }
+
+        .hero { max-width: 44rem; margin-bottom: 2.5rem; }
+        .eyebrow { margin: 0 0 0.5rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brand); }
+        h1 { margin: 0; font-size: clamp(2.25rem, 6vw, 3.25rem); line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; }
+        .lede { margin: 1rem 0 0; font-size: 1.125rem; line-height: 1.5; color: var(--ink-muted); letter-spacing: -0.01em; }
+        .dated { margin: 1rem 0 0; font-size: 0.8125rem; color: var(--ink-subtle); }
+
+        /* At a glance: four quadrants, the same 2x2 grid the app's pages use. */
+        .glance { display: grid; gap: 1rem; grid-template-columns: 1fr; margin-bottom: 3.5rem; }
+        @media (min-width: 720px) { .glance { grid-template-columns: 1fr 1fr; } }
+        .tile { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 1.25rem 1.375rem; }
+        .tile h2 { display: flex; align-items: center; gap: 0.625rem; margin: 0 0 0.5rem; font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; }
+        .tile p { margin: 0; font-size: 0.9375rem; color: var(--ink-muted); }
+        .dot { flex: none; width: 0.625rem; height: 0.625rem; border-radius: 50%; }
+
+        .layout { display: grid; gap: 2.5rem; }
+        @media (min-width: 960px) { .layout { grid-template-columns: 14rem 1fr; gap: 3.5rem; } }
+
+        nav.toc { align-self: start; }
+        @media (min-width: 960px) { nav.toc { position: sticky; top: 1.5rem; } }
+        nav.toc p { margin: 0 0 0.75rem; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-subtle); }
+        nav.toc ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.125rem; }
+        nav.toc a { display: block; padding: 0.3rem 0.625rem; border-radius: 8px; font-size: 0.8125rem; color: var(--ink-muted); text-decoration: none; }
+        nav.toc a:hover { background: var(--card); color: var(--ink); }
+
+        article { max-width: 44rem; min-width: 0; }
+        section { padding-bottom: 2.25rem; margin-bottom: 2.25rem; border-bottom: 1px solid var(--line); }
+        section:last-of-type { border-bottom: 0; }
+        article h2 { margin: 0 0 0.875rem; font-size: 1.5rem; line-height: 1.2; font-weight: 650; letter-spacing: -0.02em; }
+        article h3 { margin: 1.5rem 0 0.5rem; font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; }
+        article p, article li { font-size: 0.9375rem; color: var(--ink-muted); }
+        article p { margin: 0 0 0.875rem; }
+        article strong { color: var(--ink); font-weight: 600; }
+        article ul { margin: 0 0 0.875rem; padding-left: 1.25rem; }
+        article li { margin-bottom: 0.375rem; }
+
+        .table-wrap { overflow-x: auto; margin: 0 0 1rem; border: 1px solid var(--line); border-radius: 14px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+        th, td { text-align: left; vertical-align: top; padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); color: var(--ink-muted); }
+        th { color: var(--ink); font-weight: 600; background: var(--card); }
+        tr:last-child td { border-bottom: 0; }
+        td:first-child { color: var(--ink); font-weight: 550; white-space: nowrap; }
+
+        .callout { margin: 0 0 1rem; padding: 1rem 1.125rem; border-radius: 14px; background: rgb(229 72 77 / 0.08); border: 1px solid rgb(229 72 77 / 0.3); }
+        .callout p { margin: 0; color: var(--ink); }
+
+        footer { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--line); font-size: 0.8125rem; color: var(--ink-subtle); }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <header class="top">
+            <a class="brand" href="/">
+                <img src="/logo-192.png" width="32" height="32" alt="" aria-hidden="true" />
+                <span>Neural Log</span>
+            </a>
+            <a class="back" href="/">Back to Neural Log</a>
+        </header>
+
+        <div class="hero">
+            <p class="eyebrow">Privacy policy</p>
+            <h1>Your data is yours.</h1>
+            <p class="lede">
+                Neural Log does not sell, rent or share your data with outside parties or
+                applications for their own purposes. It keeps what you log so the app can
+                work for you, and you decide what stays.
+            </p>
+            <p class="dated">Effective {{ effective_date }}</p>
+        </div>
+
+        <div class="glance" aria-label="At a glance">
+            <div class="tile">
+                <h2><span class="dot" style="background: var(--brand)" aria-hidden="true"></span>Never sold, never shared</h2>
+                <p>No advertising, no data brokers, no analytics companies. Nobody outside Neural Log gets your data to use for themselves.</p>
+            </div>
+            <div class="tile">
+                <h2><span class="dot" style="background: var(--success)" aria-hidden="true"></span>You are in control</h2>
+                <p>Export everything, delete your account, disconnect apps, edit what Pulse remembers and hide from the leaderboard.</p>
+            </div>
+            <div class="tile">
+                <h2><span class="dot" style="background: var(--learning)" aria-hidden="true"></span>A few necessary services</h2>
+                <p>AWS hosts the app, OpenAI generates Pulse's replies, and your browser's push service delivers notifications you turn on.</p>
+            </div>
+            <div class="tile">
+                <h2><span class="dot" style="background: var(--goals)" aria-hidden="true"></span>No tracking</h2>
+                <p>Two cookies: one keeps you signed in, one protects your forms. No ad or tracking cookies, no third-party scripts.</p>
+            </div>
+        </div>
+
+        <div class="layout">
+            <nav class="toc" aria-label="On this page">
+                <p>On this page</p>
+                <ol>
+                    <li><a href="#collect">What we collect</a></li>
+                    <li><a href="#use">How we use it</a></li>
+                    <li><a href="#third-parties">Who else sees it</a></li>
+                    <li><a href="#connected-apps">Connected apps</a></li>
+                    <li><a href="#cookies">Cookies and storage</a></li>
+                    <li><a href="#retention">How long we keep it</a></li>
+                    <li><a href="#controls">Your controls</a></li>
+                    <li><a href="#security">Security</a></li>
+                    <li><a href="#children">Children</a></li>
+                    <li><a href="#changes">Changes</a></li>
+                    <li><a href="#contact">Contact</a></li>
+                </ol>
+            </nav>
+
+            <article>
+                <section id="collect">
+                    <h2>What we collect</h2>
+                    <p>Neural Log is invite-only. It holds what you put into it, and a few records it needs to run.</p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th scope="col">What</th><th scope="col">Examples</th></tr></thead>
+                            <tbody>
+                                <tr><td>Your account</td><td>Username, a hashed password (never the password itself), the invite code you used, and your settings.</td></tr>
+                                <tr><td>Your profile</td><td>What onboarding asks for: details like height, weight and targets, used to measure your scores.</td></tr>
+                                <tr><td>What you log</td><td>Daily check-ins, workouts, meals and recipes, sleep and lifestyle, study sessions and plans, goals, tasks and habits.</td></tr>
+                                <tr><td>Your journal</td><td>Journal entries, and a search index over them so you (and Pulse, for you) can find them.</td></tr>
+                                <tr><td>Pulse</td><td>Your conversations with Pulse, the changes it proposed and made, the notes it leaves you, and the memories it keeps about you.</td></tr>
+                                <tr><td>Progress</td><td>XP, levels, streaks, achievements, scores and weekly letters, all calculated from what you logged.</td></tr>
+                                <tr><td>Connected apps</td><td>Which apps you connected, when, and the changes they made for you.</td></tr>
+                                <tr><td>Usage and cost ledgers</td><td>For each Pulse request: the model, token counts, timing and cost. These ledgers hold no message content.</td></tr>
+                                <tr><td>Server logs</td><td>Like any web server: the address a request came from, the page it asked for and when. Used to run and secure the service.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p>A meal photo or nutrition label you show Pulse is read once to fill in the details and is <strong>not saved</strong>, either on our server or in the database.</p>
+                </section>
+
+                <section id="use">
+                    <h2>How we use it</h2>
+                    <ul>
+                        <li>To show you your days, trends, scores and progress.</li>
+                        <li>To let Pulse answer you, log things for you, and write your notes, briefs and weekly letter.</li>
+                        <li>To keep the service secure: sign-in protection, rate limits and fixing what breaks.</li>
+                        <li>To keep the AI spend within budget, using the cost ledger above.</li>
+                    </ul>
+                    <p>We do not use your data for advertising or profiling for anyone else, and we do not sell it.</p>
+                    <p>The <strong>leaderboard</strong> is the one place other members of this Neural Log see anything about you: your username and XP total. You can hide yourself from it. Nobody else sees your logs.</p>
+                </section>
+
+                <section id="third-parties">
+                    <h2>Who else sees it</h2>
+                    <div class="callout">
+                        <p>Neural Log does not sell, rent or share your data with outside parties or applications for their own purposes. The services below process data <strong>on Neural Log's behalf</strong>, only to provide the feature you are using.</p>
+                    </div>
+                    <h3>Amazon Web Services (hosting and backups)</h3>
+                    <p>The app and its database run on an AWS Lightsail server. If backups to Amazon S3 are set up, an encrypted nightly copy of the database is stored there too, in a private bucket the server can write to but cannot read or delete.</p>
+                    <h3>OpenAI (Pulse)</h3>
+                    <p>Pulse is powered by OpenAI's API. When you use a Pulse feature, the messages and data it needs are sent to OpenAI to generate a reply. That covers:</p>
+                    <ul>
+                        <li>your messages, plus the context Pulse needs to answer, such as the relevant logs, plans and memories;</li>
+                        <li>meal photos and nutrition labels you choose to scan;</li>
+                        <li>a summary of your week for the weekly letter, and of your day for the morning brief or evening wrap-up if those notes are on;</li>
+                        <li>finished conversations, read in the background to suggest memories for you to review.</li>
+                    </ul>
+                    <p>Each request asks OpenAI not to store the conversation (<code>store=false</code>). OpenAI processes these requests under its own API terms. As published, those terms say API data is not used to train its models by default, and may be kept for a limited time to monitor for abuse. Read <a href="https://openai.com/policies/" rel="noopener noreferrer">OpenAI's policies</a> for the details. If this Neural Log has no OpenAI key set up, Pulse is switched off and nothing is sent.</p>
+                    <h3>Your browser's push service (notifications)</h3>
+                    <p>If you turn on phone or desktop notifications for Pulse notes, they are delivered through the push service your browser uses (for example Google's, Mozilla's or Apple's). The message is encrypted to your device, so the push service can see its size and timing but not what it says. Notifications are off until you turn them on.</p>
+                    <h3>Apps you connect yourself</h3>
+                    <p>Claude or ChatGPT receive data only if you connect them, as described next.</p>
+                </section>
+
+                <section id="connected-apps">
+                    <h2>Connected apps</h2>
+                    <p>You can connect Neural Log to Claude or ChatGPT. Nothing is shared until you do. Connecting works like this:</p>
+                    <ul>
+                        <li>You sign in to Neural Log with your own password and approve the app on a consent page that names it and what it may do: read, and if you leave it ticked, log and edit.</li>
+                        <li>The app can then read and write <strong>your account only</strong>, and only what you approved.</li>
+                        <li>What the app reads is processed by that app's own model, under your agreement with that company (Anthropic for Claude, OpenAI for ChatGPT). Neural Log does not control what they keep.</li>
+                        <li>Every change an app makes is listed in Settings with an Undo button.</li>
+                        <li>You can disconnect an app at any time in Settings. Changing your password disconnects every app.</li>
+                    </ul>
+                </section>
+
+                <section id="cookies">
+                    <h2>Cookies and storage</h2>
+                    <p>Neural Log sets two cookies, both needed for it to work:</p>
+                    <ul>
+                        <li><strong>A session cookie</strong> that keeps you signed in. Scripts can't read it.</li>
+                        <li><strong>A security token cookie</strong> (<code>csrf_token</code>) that stops other websites from submitting forms as you.</li>
+                    </ul>
+                    <p>There are no advertising, analytics or tracking cookies, and no third-party scripts or trackers. The app also saves a few display preferences in your browser's own storage, such as the check-in layout you prefer. Those stay on your device.</p>
+                </section>
+
+                <section id="retention">
+                    <h2>How long we keep it</h2>
+                    <ul>
+                        <li><strong>While you have an account</strong>, we keep what you log so your history, streaks and trends work. You can delete individual entries and memories yourself.</li>
+                        <li><strong>When you ask to delete your account</strong>, it is closed straight away and kept recoverable for <strong>30 days</strong>, in case you change your mind. After 30 days it is permanently deleted with everything in it.</li>
+                        <li><strong>Backups</strong> are taken nightly and roll off on their own schedule: copies on the server are kept for about two weeks, and copies in Amazon S3, where set up, for up to a year. A deleted account disappears from backups as they roll off, and backups are not used to bring a deleted account back after its 30 days.</li>
+                        <li><strong>Usage and cost ledgers</strong>, which hold no message content, are kept for accounting. When an account is deleted, the per-request timing records are unlinked from it.</li>
+                        <li><strong>Server logs</strong> are rotated automatically by size, so only recent ones are kept.</li>
+                    </ul>
+                </section>
+
+                <section id="controls">
+                    <h2>Your controls</h2>
+                    <p>Everything below is in the app, and none of it needs anyone's permission:</p>
+                    <ul>
+                        <li><strong>Export</strong> your data from Settings.</li>
+                        <li><strong>Delete your account</strong> from Settings, recoverable for 30 days and then gone.</li>
+                        <li><strong>Disconnect apps</strong> like Claude and ChatGPT in Settings, and undo anything they changed.</li>
+                        <li><strong>See and edit what Pulse remembers</strong> on the memory page in Settings: keep, edit, pin or delete any memory, or forget everything at once.</li>
+                        <li><strong>Leave the leaderboard</strong> in Settings, so other members don't see your name or XP.</li>
+                        <li><strong>Choose your notifications</strong>: turn Pulse notes, the morning brief and push notifications on or off in Settings.</li>
+                        <li><strong>Edit or delete what you log.</strong> Days in the last week can be changed; older days are locked so your history stays honest, and Pulse can't change them either.</li>
+                    </ul>
+                </section>
+
+                <section id="security">
+                    <h2>Security</h2>
+                    <ul>
+                        <li>All traffic is encrypted with HTTPS, and browsers are told to use only HTTPS.</li>
+                        <li>Passwords are stored as salted hashes. Repeated failed sign-ins are locked out.</li>
+                        <li>Every request is checked against the signed-in account, so no one can reach another person's data by changing an address.</li>
+                        <li>Connected apps get their own tokens, which are stored hashed, limited to one account, and revocable.</li>
+                        <li>Pulse can only propose changes through the same checks as the app. It can't bypass ownership or the edit lock.</li>
+                        <li>Backups are verified, and the server can't read or delete the copies in S3.</li>
+                    </ul>
+                    <p>No system is perfectly secure. If we learn of a breach that affects your data, we will tell you.</p>
+                </section>
+
+                <section id="children">
+                    <h2>Children</h2>
+                    <p>Neural Log is meant for a general audience and is not directed at children. We do not knowingly collect data from anyone under 13. If you believe a child under 13 has an account, contact us and we will delete it.</p>
+                </section>
+
+                <section id="changes">
+                    <h2>Changes to this policy</h2>
+                    <p>If this policy changes, the new version will be posted on this page with a new effective date. If a change affects how your data is shared, we will tell you in the app before it takes effect.</p>
+                    <p>This version took effect on {{ effective_date }}.</p>
+                </section>
+
+                <section id="contact">
+                    <h2>Contact</h2>
+                    {% if contact_email %}
+                    <p>Questions or requests about your data: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
+                    {% else %}
+                    <p>Questions or requests about your data: contact the person who invited you to Neural Log.</p>
+                    {% endif %}
+                </section>
+            </article>
+        </div>
+
+        <footer>
+            Neural Log &middot; Privacy policy &middot; Effective {{ effective_date }} &middot; <a href="/">Back to Neural Log</a>
+        </footer>
+    </div>
+</body>
+</html>

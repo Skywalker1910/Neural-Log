@@ -7,7 +7,7 @@ import { useCurrentUser } from '../../api/queries'
 import { cn } from '../../lib/cn'
 import { UserAvatar } from '../ui/UserAvatar'
 import logoUrl from '../../assets/brand/logo.png'
-import { ADMIN_SECTION, accentText, NAV_SECTIONS, SETTINGS_SECTION, type NavSection } from '../../navigation'
+import { ADMIN_SECTION, accentText, HELP_SECTION, NAV_SECTIONS, SETTINGS_SECTION, tourId, type NavSection } from '../../navigation'
 
 interface SidebarProps {
   collapsed: boolean
@@ -26,6 +26,7 @@ function SidebarLink({ section, collapsed, username }: { section: NavSection; co
       end={section.path === '/'}
       title={accessibleLabel}
       aria-label={accessibleLabel}
+      data-tour={tourId(section)}
       className={({ isActive }) =>
         cn(
           'group relative flex items-center gap-3 rounded-md px-3 py-2 text-label',
@@ -91,7 +92,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         )}
       </div>
 
-      <nav aria-label="Main" className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
+      <nav aria-label="Main" data-tour="nav-main" className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
         {NAV_SECTIONS.map((section) => (
           <SidebarLink key={section.path} section={section} collapsed={collapsed} username={user.data?.username} />
         ))}
@@ -99,6 +100,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
       <div className="space-y-0.5 border-t border-line px-3 py-3">
         <SidebarLink section={SETTINGS_SECTION} collapsed={collapsed} />
+        <SidebarLink section={HELP_SECTION} collapsed={collapsed} />
         {user.data?.is_admin && <SidebarLink section={ADMIN_SECTION} collapsed={collapsed} />}
         {/*
           A button, not a link. Signing out changes state, and a GET that changes

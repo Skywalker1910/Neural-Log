@@ -4,7 +4,7 @@ import { AnimatePresence } from 'motion/react'
 
 import { NOTE_PARAM } from '../../api/pulse'
 import { useAssistantState } from '../../api/queries'
-import { onOpenAssistant, type OpenAssistantRequest } from '../../lib/assistantBus'
+import { notifyAssistantClosed, onOpenAssistant, type OpenAssistantRequest } from '../../lib/assistantBus'
 import { cn } from '../../lib/cn'
 import './assistant.css'
 
@@ -57,6 +57,7 @@ export function AssistantLauncher() {
         <button
           type="button"
           onClick={() => setRequest({ kind: 'general' })}
+          data-tour="pulse-launcher"
           aria-label={unread ? `Open Pulse, ${unread} new note${unread === 1 ? '' : 's'}` : 'Open Pulse'}
           title="Ask Pulse"
           className={cn(
@@ -78,7 +79,7 @@ export function AssistantLauncher() {
           // Keyed by mode: switching from free chat to a check-in should
           // start a fresh panel, not carry the old transcript into it.
           <Suspense key={request.kind} fallback={null}>
-            <AssistantPanel request={request} onClose={() => setRequest(null)} />
+            <AssistantPanel request={request} onClose={() => { setRequest(null); notifyAssistantClosed() }} />
           </Suspense>
         )}
       </AnimatePresence>
