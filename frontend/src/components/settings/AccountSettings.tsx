@@ -64,15 +64,20 @@ export function PasswordSettings() {
         </Button>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Current password">
-          {(id) => (
-            <TextInput
-              id={id} type="password" autoComplete="current-password"
-              value={current} onChange={(event) => setCurrent(event.target.value)}
-            />
-          )}
-        </Field>
+      {/* Current on its own row, then new and confirm side by side: three in a
+          row squeezed "Confirm new password" onto two lines and pushed its box
+          below the others. */}
+      <div className="grid items-end gap-4 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <Field label="Current password">
+            {(id) => (
+              <TextInput
+                id={id} type="password" autoComplete="current-password"
+                value={current} onChange={(event) => setCurrent(event.target.value)}
+              />
+            )}
+          </Field>
+        </div>
         <Field label="New password">
           {(id) => (
             <TextInput
