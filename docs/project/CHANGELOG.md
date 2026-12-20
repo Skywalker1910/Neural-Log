@@ -5,7 +5,7 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
-## Unreleased
+## v2.5.0 - Settings in zones, your data, and a hands-on tour
 
 - **Settings in zones.** Settings is six equal tiles - targets and units,
   account and security, apps and integrations, Pulse, your data, privacy and
@@ -21,8 +21,13 @@ which is how the work actually happened.
   take a copy. After 30 days it is purged. Admins see pending deletions.
 - **Privacy policy and Help.** A public `/privacy` page in plain words: your
   data is never sold or shared, the few services Neural Log runs on, and every
-  control you have. A searchable Help page, and a first-run tour of the main
-  features, with a Pulse step you can try; skip a step or the whole tour.
+  control you have. A searchable Help page.
+- **A hands-on tour.** Twelve steps through the app, five of them things you
+  actually do: check in for today, log something with Pulse, open History,
+  see your achievements, and set your time zone. They save to your real log,
+  and each step says how to undo it. The tour tidies up between steps, so the
+  Pulse panel or a Settings zone never covers the next thing it points at.
+  Skip a step or the whole tour at any time.
 - **Pulse and Technology achievements.** 17 new badges: finishing the tour and
   the Pulse step, connecting Claude or ChatGPT (or both), changes made from a
   connected app, and first meals, photos, workouts, check-ins and plans with

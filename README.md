@@ -4,7 +4,7 @@
 
 A personal activity tracker for training, nutrition, learning, habits and long-term progress. Neural Log combines structured daily logs with an RPG-style attribute system, an auditable XP ledger, analytics across every workspace, and Pulse, an AI assistant that can log, plan and explain from your own data.
 
-Live at [neurallog.adityamore.dev](https://neurallog.adityamore.dev). Current release: **v2.4.0** ([changelog](docs/project/CHANGELOG.md)).
+Live at [neurallog.adityamore.dev](https://neurallog.adityamore.dev). Current release: **v2.5.0** ([changelog](docs/project/CHANGELOG.md)).
 
 ## Motivation
 

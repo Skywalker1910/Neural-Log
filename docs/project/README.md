@@ -83,6 +83,7 @@ timeline
                    : v2.3.1 : Inventory tiles : Analytics quadrants : Docs by area
                    : v2.3.2 : Check-ins save again
                    : v2.4.0 : Neural Log in Claude and ChatGPT over MCP
+        2026-12-20 : v2.5.0 : Settings in zones : Your data and leaving : Hands-on tour : Sunday 8 AM letter
     section Next
         In progress : UI improvements : More pages, fewer boxes
 ```
