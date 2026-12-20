@@ -1,5 +1,6 @@
 import {
   Activity,
+  CircleHelp,
   LibraryBig,
   CalendarCheck,
   ChartLine,
@@ -150,6 +151,18 @@ export const SETTINGS_SECTION: NavSection = {
   path: '/settings',
   icon: Settings,
   accent: 'brand',
+}
+
+export const HELP_SECTION: NavSection = {
+  label: 'Help',
+  path: '/help',
+  icon: CircleHelp,
+  accent: 'brand',
+}
+
+/** The walkthrough spotlights nav items by this id: `nav-home`, `nav-achievements`. */
+export function tourId(section: NavSection): string {
+  return 'nav-' + (section.path === '/' ? 'home' : section.path.slice(1).replace(/\//g, '-'))
 }
 
 export const ADMIN_SECTION: NavSection = {

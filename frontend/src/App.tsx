@@ -6,7 +6,7 @@ import { SkeletonGrid } from './components/ui/Skeleton'
 import { Home } from './pages/Home'
 import { NotFound } from './pages/NotFound'
 import { Today } from './pages/Today'
-import { DESIGN_SECTION, SETTINGS_SECTION } from './navigation'
+import { DESIGN_SECTION, HELP_SECTION, SETTINGS_SECTION } from './navigation'
 
 /*
   Route-level code splitting (R10).
@@ -51,6 +51,7 @@ const Welcome = page(() => import('./pages/Welcome'), 'Welcome')
 const DesignSystem = page(() => import('./pages/DesignSystem'), 'DesignSystem')
 const Admin = page(() => import('./pages/Admin'), 'Admin')
 const History = page(() => import('./pages/History'), 'History')
+const Help = page(() => import('./pages/Help'), 'Help')
 
 /**
  * One Suspense boundary around the whole outlet rather than one per route.
@@ -103,6 +104,7 @@ export default function App() {
         <Route path="/profile" element={<Lazy><Profile /></Lazy>} />
         <Route path={SETTINGS_SECTION.path} element={<Lazy><Settings /></Lazy>} />
         <Route path="/settings/memory" element={<Lazy><PulseMemory /></Lazy>} />
+        <Route path={HELP_SECTION.path} element={<Lazy><Help /></Lazy>} />
         <Route path={DESIGN_SECTION.path} element={<Lazy><DesignSystem /></Lazy>} />
         <Route path="*" element={<NotFound />} />
       </Route>

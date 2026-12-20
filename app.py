@@ -1953,7 +1953,7 @@ def delete_user(user_id):
         'tasks', 'goals', 'habit_completions', 'habit_imports', 'habits',
         'habit_groups', 'recipes', 'pantry_items', 'pantry_seeded', 'foods', 'exercises', 'ai_actions',
         'ai_proposals', 'ai_suggestions', 'ai_conversations', 'weekly_posts',
-        'ai_memories', 'ai_memory_scans',
+        'ai_memories', 'ai_memory_scans', 'user_tutorials',
     ):
         conn.execute(f'DELETE FROM {table} WHERE user_id = ?', (user_id,))
     # The journal index. Deleting lifestyle_days above already cleared it by
@@ -2274,6 +2274,8 @@ from memory_api import init_memory  # noqa: E402
 import pulse_api  # noqa: E402
 import mcp_auth  # noqa: E402
 import mcp_server  # noqa: E402
+from tutorial_api import init_tutorial  # noqa: E402
+from privacy_page import init_privacy  # noqa: E402
 
 init_training(app, get_db_connection, login_required, recompute_after_change)
 
@@ -2317,6 +2319,12 @@ pulse_api.init_pulse(app, get_db_connection, login_required)
 mcp_auth.init_mcp_auth(app, get_db_connection, login_required)
 mcp_server.init_mcp(app, get_db_connection, recompute_after_change, record_checklist_day,
                     version=__version__)
+
+# The first-run walkthrough's progress. evaluate_badges is injected so finishing
+# the tour (or its Pulse step) unlocks what it earns straight away.
+init_tutorial(app, get_db_connection, login_required, evaluate_badges)
+# The privacy policy at /privacy: public, server-rendered, no session needed.
+init_privacy(app)
 
 # Applied at import time so migrations run under gunicorn too, not only when
 # this module is executed directly. init_db() is idempotent.

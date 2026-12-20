@@ -58,6 +58,8 @@ async function setup({ username = 'Alex Morgan', empty = false, unavailable = fa
     else if (path === '/api/gamification/ledger/entries') body = ledgerPage(new URL(request.url()).searchParams)
     else if (path === '/api/home') body = { ...summary, date: '2026-09-23', days_logged: empty ? 0 : 12, daily_score: null, discipline_score: null, latest_score: null, longest_streak: empty ? 0 : 9, today: { logged: false, completion_pct: 0, items_total: 10, items_completed: 0 }, attributes: [], trend: [] }
     else if (path === '/api/onboarding') body = onboarding
+    // The walkthrough, already finished: this suite is not about it (see help-and-tour.mjs).
+    else if (path === '/api/tutorial') body = { version: 1, last_step: 'done', completed_at: '2026-09-01 10:00:00', skipped_at: null, pulse_completed_at: null, should_start: false }
     else if (path === '/api/attributes') body = { attributes: [] }
     else if (path === '/api/assistant/state') body = { configured: false }
     else if (path === '/api/journal/entries') body = { entries: [{ date: '2026-09-22', journal: 'A quiet, good day.' }] }

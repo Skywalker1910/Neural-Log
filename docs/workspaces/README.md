@@ -30,6 +30,7 @@ logging anything rescores the attributes and XP the same way.
 | Books and the weekly feed | The exercise, recipe and journal books, the Library shelf, and The Weekly Letter written every Sunday at 9 PM ET | `/library`, `/feed` | [BOOKS-AND-FEED.md](BOOKS-AND-FEED.md) |
 | Onboarding, Profile, Settings | The first-run flow that sets targets, your profile, and your account settings | `/welcome`, `/profile`, `/settings` | [ONBOARDING.md](ONBOARDING.md) |
 | Achievements | Levels, badges and the leaderboard | `/achievements` | [GAMIFICATION.md](../progression/GAMIFICATION.md), [XP.md](../progression/XP.md) |
+| Help and the walkthrough | A searchable help guide, and the first-run tour that spotlights the features used most | `/help` | [HELP-AND-TOUR.md](HELP-AND-TOUR.md) |
 
 Pulse, the assistant, is not a workspace of its own. It is a panel available on
 every page that can read and, with your confirmation, write to most of the

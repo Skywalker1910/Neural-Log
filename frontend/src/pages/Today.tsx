@@ -329,7 +329,7 @@ export function Today() {
                 Check in by chat
               </Button>
             )}
-            <SeeAllLink kind="checkins" label="History" />
+            <span data-tour="today-history" className="inline-flex"><SeeAllLink kind="checkins" label="History" /></span>
             {!locked && <div className="flex rounded-full border border-line p-0.5" role="group" aria-label="Check-in layout">
               {([['cards', GalleryHorizontalEnd, 'Cards'], ['list', List, 'List']] as const).map(([mode, Icon, label]) => (
                 <button

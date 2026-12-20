@@ -1,0 +1,17 @@
+/* The walkthrough's spotlight: a hole in the dim layer, drawn as one huge
+   shadow around the target so the element itself stays at full brightness. */
+.tour-spotlight {
+  box-shadow:
+    0 0 0 2px rgb(229 72 77 / 0.75),
+    0 0 0 9999px rgb(0 0 0 / 0.72);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour-spotlight { transition: left 260ms var(--ease-apple, ease), top 260ms var(--ease-apple, ease), width 260ms var(--ease-apple, ease), height 260ms var(--ease-apple, ease); }
+  .tour-card { animation: tour-card-in 220ms ease-out both; }
+}
+
+@keyframes tour-card-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

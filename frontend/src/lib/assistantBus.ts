@@ -38,3 +38,16 @@ export function onOpenAssistant(handler: (request: OpenAssistantRequest) => void
 export function planWithPulse(): void {
   openAssistant({ kind: 'general', message: 'Make me a study plan.' })
 }
+
+const CLOSED = 'neurallog:assistant-closed'
+
+/** Fired by the launcher when the panel closes. The walkthrough waits on it. */
+export function notifyAssistantClosed(): void {
+  window.dispatchEvent(new Event(CLOSED))
+}
+
+/** Returns the unsubscribe function, for an effect cleanup. */
+export function onAssistantClosed(handler: () => void): () => void {
+  window.addEventListener(CLOSED, handler)
+  return () => window.removeEventListener(CLOSED, handler)
+}
