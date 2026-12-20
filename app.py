@@ -808,6 +808,7 @@ def render_login_page():
         'login.html',
         registration_mode=security.registration_mode(),
         next_url=safe_next(request.args.get('next')),
+        account_deleted=request.args.get('deleted') == '1',
     )
 
 
@@ -837,6 +838,16 @@ def login():
         # takes does not say whether the account exists.
         password_ok = (check_password_hash(user['password_hash'], password)
                        if user else security.burn_password_check(password))
+
+        # Asked to be deleted, still inside the thirty days: the right password
+        # opens the recovery page, not the app. A suspended account is also
+        # inactive but has no deletion request, and falls through to the refusal.
+        if user and password_ok and account_api.in_recovery_window(user):
+            security.clear_login_failures(conn, username, ip)
+            conn.close()
+            account_api.begin_recovery(user)
+            return jsonify({'success': True, 'recovery': True, 'username': user['username'],
+                            'redirect': url_for('account.recovery_page')})
 
         if user and user['is_active'] and password_ok:
             security.clear_login_failures(conn, username, ip)
@@ -1768,7 +1779,7 @@ def leaderboard(scope):
             FROM users
             LEFT JOIN daily_xp ON daily_xp.user_id = users.id
                               AND daily_xp.date >= ? AND daily_xp.date < ?
-            WHERE users.leaderboard_opt_out = 0
+            WHERE users.leaderboard_opt_out = 0 AND users.is_active = 1
             GROUP BY users.id
             ORDER BY total_xp DESC, users.username ASC
         ''', (month_prefix, month_end)).fetchall()
@@ -1777,7 +1788,7 @@ def leaderboard(scope):
             SELECT users.id as user_id, users.username, COALESCE(SUM(daily_xp.total_xp), 0) as total_xp
             FROM users
             LEFT JOIN daily_xp ON daily_xp.user_id = users.id
-            WHERE users.leaderboard_opt_out = 0
+            WHERE users.leaderboard_opt_out = 0 AND users.is_active = 1
             GROUP BY users.id
             ORDER BY total_xp DESC, users.username ASC
         ''').fetchall()
@@ -1898,6 +1909,39 @@ def get_all_users():
 
     return jsonify(payload)
 
+def purge_account(conn, user_id):
+    """Delete an account and everything that is the person's. No commit.
+
+    The one deletion path: the admin's delete button and the 30-day purge of a
+    self-service deletion (account_api.py) both come here. Which tables are the
+    person's is read from the schema by account_data.purge_user_data, so a table
+    added later cannot be forgotten - see that module.
+
+    What stays: ai_usage, the spend ledger, which holds no content and is what
+    the admin's cost report reads; and ai_traces, timings and token counts,
+    which lose their user_id instead of their rows.
+    """
+    row = conn.execute('SELECT username FROM users WHERE id = ?', (user_id,)).fetchone()
+    account_data.purge_user_data(conn, user_id)
+
+    # Older installs kept Path templates and a copy of each check-in on disk.
+    # Nothing writes them now, but a leftover file is personal log content, so
+    # deleting the account removes it too.
+    if row:
+        for artifact in (get_user_paths_file_path(row['username']),
+                         get_checklist_file_path(row['username'])):
+            try:
+                artifact.unlink(missing_ok=True)
+            except OSError:
+                app.logger.warning('Could not remove %s for deleted user', artifact)
+
+
+def account_streaks(conn, user_id):
+    """The streak numbers the data export's overview shows."""
+    return {'current_streak': calculate_current_streak(conn, user_id),
+            'longest_streak': calculate_longest_streak(conn, user_id)}
+
+
 @app.route('/api/admin/users/<int:user_id>', methods=['DELETE'])
 @admin_required
 def delete_user(user_id):
@@ -1923,81 +1967,9 @@ def delete_user(user_id):
             conn.close()
             return jsonify({'success': False, 'message': 'Cannot remove the last active admin'}), 400
 
-    conn.execute(
-        'DELETE FROM exercise_sets WHERE session_id IN '
-        '(SELECT id FROM workout_sessions WHERE user_id = ?)',
-        (user_id,),
-    )
-    conn.execute(
-        'DELETE FROM routine_exercises WHERE routine_id IN '
-        '(SELECT id FROM routines WHERE user_id = ?)',
-        (user_id,),
-    )
-    conn.execute(
-        'DELETE FROM recipe_ingredients WHERE recipe_id IN '
-        '(SELECT id FROM recipes WHERE user_id = ?)',
-        (user_id,),
-    )
-    conn.execute(
-        'DELETE FROM goal_habits WHERE goal_id IN '
-        '(SELECT id FROM goals WHERE user_id = ?) OR habit_id IN '
-        '(SELECT id FROM habits WHERE user_id = ?)',
-        (user_id, user_id),
-    )
-
-    # The assistant's records hold the person's own words - chat transcripts,
-    # suggestions, weekly letters - so they go with the account. Foreign keys
-    # are not enforced on these connections, so their ON DELETE CASCADE clauses
-    # never fired and the rows outlived the user. ai_usage stays: it is the
-    # spend ledger, holds no content, and the admin's cost report reads it.
-    conn.execute(
-        'DELETE FROM ai_messages WHERE conversation_id IN '
-        '(SELECT id FROM ai_conversations WHERE user_id = ?)',
-        (user_id,),
-    )
-    conn.execute(
-        'DELETE FROM ai_action_entities WHERE action_id IN '
-        '(SELECT id FROM ai_actions WHERE user_id = ?)',
-        (user_id,),
-    )
-
-    pulse_api.delete_account(conn, user_id)
-    # Connected apps: their grants, tokens and any unused codes.
-    mcp_auth.delete_account(conn, user_id)
-
-    for table in (
-        'activities', 'milestones', 'daily_xp', 'user_badges', 'daily_log',
-        'attribute_scores', 'daily_scores', 'xp_transactions', 'body_measurements',
-        'workout_sessions', 'routines', 'food_entries', 'sleep_entries',
-        'lifestyle_days', 'user_profile', 'learning_sessions', 'study_plan_items',
-        'study_plans', 'learning_topics', 'learning_areas', 'goal_milestones',
-        'tasks', 'goals', 'habit_completions', 'habit_imports', 'habits',
-        'habit_groups', 'recipes', 'pantry_items', 'pantry_seeded', 'foods', 'exercises', 'ai_actions',
-        'ai_proposals', 'ai_suggestions', 'ai_conversations', 'weekly_posts',
-        'ai_memories', 'ai_memory_scans',
-    ):
-        conn.execute(f'DELETE FROM {table} WHERE user_id = ?', (user_id,))
-    # The journal index. Deleting lifestyle_days above already cleared it by
-    # trigger; this catches a row that drifted from its source.
-    conn.execute('DELETE FROM journal_fts WHERE user_id = ?', (user_id,))
-    # Pulse traces hold no content - timings, token counts and cost - and stay
-    # as the operations ledger, but no longer point at the person. What the
-    # table's ON DELETE SET NULL would do if foreign keys were enforced.
-    conn.execute('UPDATE ai_traces SET user_id = NULL WHERE user_id = ?', (user_id,))
-
-    conn.execute('DELETE FROM users WHERE id = ?', (user_id,))
+    purge_account(conn, user_id)
     conn.commit()
     conn.close()
-
-    # Older installs kept Path templates and a copy of each check-in on disk.
-    # Nothing writes them now, but a leftover file is personal log content, so
-    # deleting the account removes it too.
-    for artifact in (get_user_paths_file_path(user_row['username']),
-                     get_checklist_file_path(user_row['username'])):
-        try:
-            artifact.unlink(missing_ok=True)
-        except OSError:
-            app.logger.warning('Could not remove %s for deleted user', artifact)
 
     return jsonify({'success': True})
 
@@ -2295,6 +2267,8 @@ from memory_api import init_memory  # noqa: E402
 import pulse_api  # noqa: E402
 import mcp_auth  # noqa: E402
 import mcp_server  # noqa: E402
+import account_api  # noqa: E402
+import account_data  # noqa: E402
 
 init_training(app, get_db_connection, login_required, recompute_after_change)
 
@@ -2348,6 +2322,12 @@ mcp_auth.init_mcp_auth(app, get_db_connection, login_required,
                        evaluate_badges=evaluate_badges)
 mcp_server.init_mcp(app, get_db_connection, recompute_after_change, record_checklist_day,
                     version=__version__, evaluate_badges=evaluate_badges)
+
+# Your account and your data: self-service deletion with a 30-day recovery
+# window, the recovery page, and "Download my data". The purge after thirty days
+# runs purge_account, the same function as the admin's delete.
+account_api.init_account(app, get_db_connection, login_required, admin_required,
+                         purge_account, account_streaks)
 
 # Applied at import time so migrations run under gunicorn too, not only when
 # this module is executed directly. init_db() is idempotent.

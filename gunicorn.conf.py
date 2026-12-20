@@ -68,6 +68,7 @@ def post_fork(server, worker):
     the fork. Every worker runs one; a lease in SQLite lets exactly one of them
     do the work (see weekly_reviews.py).
     """
+    import account_api
     import app
     import weekly_reviews
     from assistant import proactive
@@ -75,3 +76,6 @@ def post_fork(server, worker):
     weekly_reviews.start(app.get_db_connection)
     # Pulse notes: the same once-a-minute-thread-plus-lease pattern, its own lease.
     proactive.start(app.get_db_connection)
+    # Accounts whose 30-day recovery window has ended: hourly, its own lease,
+    # deleted with the same function as the admin's delete button.
+    account_api.start(app.get_db_connection, app.purge_account)
