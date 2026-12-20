@@ -2030,6 +2030,11 @@ def toggle_user_active(user_id):
             return jsonify({'success': False, 'message': 'Cannot suspend the last active admin'}), 400
 
     conn.execute('UPDATE users SET is_active = ? WHERE id = ?', (new_active_status, user_id))
+    if new_active_status:
+        # Turning on an account that asked to be deleted is a restore: clear the
+        # request too, or the purge job would still remove it on its date.
+        conn.execute('UPDATE users SET deletion_requested_at = NULL, purge_after = NULL WHERE id = ?',
+                     (user_id,))
     if not new_active_status:
         # Suspension ends every connected app for good. Refusing tokens while
         # suspended is not enough: reactivating would quietly bring them back.

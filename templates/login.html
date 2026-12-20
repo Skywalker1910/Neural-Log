@@ -123,6 +123,9 @@
         }
 
         .segmented[data-tab='register'] .segmented-thumb { transform: translateX(100%); }
+        .legal-links { margin: 20px 0 0; text-align: center; font-size: 13px; }
+        .legal-links a { color: rgba(235, 235, 245, 0.6); text-decoration: none; }
+        .legal-links a:hover { color: #fff; text-decoration: underline; }
 
         .segmented button {
             position: relative;
@@ -384,6 +387,7 @@
             {% endif %}
         </div>
 
+        <p class="legal-links"><a href="/privacy">Privacy policy</a></p>
     </main>
 
     <div id="login-loading" class="login-loading" role="status" aria-live="polite" aria-hidden="true">
@@ -492,7 +496,10 @@
                         username,
                         email,
                         password,
-                        invite_code: inviteField ? inviteField.value : ''
+                        invite_code: inviteField ? inviteField.value : '',
+                        // So the weekly letter and "today" follow this person's
+                        // clock from the start. The server checks the name.
+                        time_zone: (Intl.DateTimeFormat().resolvedOptions().timeZone || '')
                     })
                 });
 

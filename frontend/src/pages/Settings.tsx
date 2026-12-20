@@ -1,5 +1,5 @@
 import {
-  ArrowRight, BookMarked, Brain, Download, FileSpreadsheet, PlugZap, Settings as SettingsIcon,
+  ArrowRight, BookMarked, Brain, CircleHelp, Download, Lock, FileSpreadsheet, PlugZap, Settings as SettingsIcon,
   ShieldCheck, SlidersHorizontal, Sparkles,
 } from 'lucide-react'
 import { Link } from 'react-router'
@@ -79,6 +79,31 @@ function ExportCard() {
   )
 }
 
+/** Where to read the privacy policy and get help. */
+function PrivacyAndHelpCard() {
+  const row = 'flex items-center gap-3 rounded-md border border-line bg-surface-base px-3 py-2.5 transition-colors hover:border-line-strong'
+  return (
+    <Card title="Privacy and help" subtitle="Your data stays yours" icon={Lock} accent="brand">
+      <p className="mb-3 text-meta text-ink-subtle">
+        Neural Log never sells or shares your data with outside parties. The policy explains the
+        few services it relies on to run, and every control you have.
+      </p>
+      <div className="flex flex-col gap-2">
+        <a href="/privacy" className={row}>
+          <Lock size={18} className="shrink-0 text-brand" aria-hidden />
+          <span className="min-w-0 flex-1 text-label text-ink">Privacy policy</span>
+          <ArrowRight size={16} className="shrink-0 text-ink-subtle" aria-hidden />
+        </a>
+        <Link to="/help" className={row}>
+          <CircleHelp size={18} className="shrink-0 text-brand" aria-hidden />
+          <span className="min-w-0 flex-1 text-label text-ink">Help and the guided tour</span>
+          <ArrowRight size={16} className="shrink-0 text-ink-subtle" aria-hidden />
+        </Link>
+      </div>
+    </Card>
+  )
+}
+
 /** Only while onboarding is unfinished. */
 function FinishSetupCard({ left }: { left: number }) {
   return (
@@ -103,7 +128,7 @@ export function Settings() {
     <>
       <PageHeader
         title="Settings"
-        description="Targets, account, privacy, connected apps, and exporting your data."
+        description="Targets, account, time zone, connected apps, and your data."
         icon={SettingsIcon}
         accent="brand"
       />
@@ -151,11 +176,14 @@ export function Settings() {
           </div>
         </div>
 
-        {/* Data snapshots, privacy policy and help sit beside these. */}
         <SettingsGroup id="data" title="Your data" icon={Download} wide
                        description="Take a copy of everything, whenever you like">
           <Reveal><AccountDataSettings /></Reveal>
-          <Reveal><ExportCard /></Reveal>
+          {/* Stacked, so the tall account card on the left leaves no hole on the right. */}
+          <div className="flex min-w-0 flex-col gap-4">
+            <Reveal><ExportCard /></Reveal>
+            <Reveal><PrivacyAndHelpCard /></Reveal>
+          </div>
           {unfinished !== null && <Reveal><FinishSetupCard left={unfinished} /></Reveal>}
         </SettingsGroup>
       </div>

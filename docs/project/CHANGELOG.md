@@ -5,6 +5,32 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## Unreleased
+
+- **Settings in quadrants.** Settings follows the Analytics and Learning layout:
+  targets and connected apps on the left, account and Pulse on the right, your
+  data across the bottom. Claude and ChatGPT each get a card with their mark;
+  Connect opens a step-by-step guide with the connector address to copy.
+- **Your data, and leaving.** "Download my data" gives a ZIP: an interactive
+  Neural Log report that opens offline, a PDF summary, JSON, a CSV per table and
+  a README. Passwords and app tokens are never in it. "Delete my account" asks
+  for your password and username, signs you out everywhere, disconnects apps,
+  and keeps everything for 30 days: sign in during that time to restore it or
+  take a copy. After 30 days it is purged. Admins see pending deletions.
+- **Privacy policy and Help.** A public `/privacy` page in plain words: your
+  data is never sold or shared, the few services Neural Log runs on, and every
+  control you have. A searchable Help page, and a first-run tour of the main
+  features, with a Pulse step you can try; skip a step or the whole tour.
+- **Pulse and Technology achievements.** 17 new badges: finishing the tour and
+  the Pulse step, connecting Claude or ChatGPT (or both), changes made from a
+  connected app, and first meals, photos, workouts, check-ins and plans with
+  Pulse. They unlock as soon as they are earned.
+- **Your time zone.** One account time zone, picked in Settings or taken from
+  the device at sign-up, used by Pulse notes, connected apps and the letter.
+- **The weekly letter on Sunday morning.** It now arrives at 8:00 AM on Sunday
+  in your own time zone, instead of 9 PM US Eastern, covering Monday to
+  Saturday and whatever Sunday already holds.
+
 ## v2.4.0 - Neural Log in Claude and ChatGPT
 
 - **Neural Log in Claude and ChatGPT.** Add `https://<site>/mcp` as a connector,

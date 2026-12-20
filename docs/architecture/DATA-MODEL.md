@@ -22,7 +22,7 @@ Numbered SQL files, applied in filename order, recorded in a ledger table:
 ```
 migrations/
   001_baseline.sql      <- the five tables as they stood before the redesign
-  002_...sql .. 034_pantry.sql
+  002_...sql .. 039_time_zone.sql   (038 was never used)
 ```
 
 ```
@@ -155,7 +155,7 @@ noted where they change what a table means.
 
 | Table | Holds |
 |---|---|
-| `users` [001] | Account, password hash, `is_admin`; later `leaderboard_opt_out` [018], `is_active` [019], `is_synthetic` for the test cohort [024], `session_version` [030], `deletion_requested_at`, `purge_after` and `last_export_at` for self-service deletion and export [036]. `selected_path` and `custom_path_items` are vestigial |
+| `users` [001] | Account, password hash, `is_admin`; later `leaderboard_opt_out` [018], `is_active` [019], `is_synthetic` for the test cohort [024], `session_version` [030], `deletion_requested_at`, `purge_after` and `last_export_at` for self-service deletion and export [036], `time_zone`, the one zone everything local reads (NULL means America/New_York) [039]. `selected_path` and `custom_path_items` are vestigial |
 | `user_profile` [004] | Body stats, activity level, nutrition, sleep and step targets; extended by onboarding state [009], training days [010], study minutes [005] and `weight_unit` [021] |
 | `login_attempts` [018] | Failed sign-ins per username and IP, for throttling across workers |
 | `invite_codes` [023] | Admin-generated, single-use registration codes |
@@ -173,6 +173,7 @@ noted where they change what a table means.
 | `daily_xp` [001] | One row per user per day, now a rollup of the ledger that the leaderboard reads |
 | `achievements` [008] | The achievement catalogue (synced from `achievements.py`) |
 | `user_badges` [001] | Which achievements each user unlocked, and when |
+| `user_tutorials` [037] | The first-run tour: last step seen, and when it was finished, skipped, or its Pulse step done. Read by the Technology achievements |
 | `milestones` [001] | Snapshots written by the retired classic dashboard; kept as history, no longer written |
 
 See [SCORING.md](../progression/SCORING.md), [XP.md](../progression/XP.md) and
@@ -232,8 +233,9 @@ See [LEARNING.md](../workspaces/LEARNING.md).
 | Table | Holds |
 |---|---|
 | `weekly_posts` [022] | One weekly review per user per week: the snapshot it was written from, and the report |
-| `weekly_review_runs` [025] | One row per week the Sunday job ran, with counts and retry state [026] |
-| `job_leases` [025] | Which worker holds a background job's lease. Used by the Sunday reviews and the Pulse notes |
+| `weekly_review_runs` [025] | One row per week the Sunday job ran, with counts [026] |
+| `weekly_review_accounts` [039] | Per account and week: whether its letter is written, and retry state. Letters go out at 8 AM Sunday in each account's own zone |
+| `job_leases` [025] | Which worker holds a background job's lease. Used by the Sunday reviews, the Pulse notes and the account purge |
 
 See [BOOKS-AND-FEED.md](../workspaces/BOOKS-AND-FEED.md).
 
@@ -251,7 +253,7 @@ See [BOOKS-AND-FEED.md](../workspaces/BOOKS-AND-FEED.md).
 | `ai_memory_scans` [032] | Which finished conversations were already read for memories |
 | `journal_fts` [032] | FTS5 index over `lifestyle_days.journal`, kept in step by triggers, so "what did I write about stress" is a text search |
 | `pulse_notes` [033] | Notes Pulse leaves unasked; one per kind per person per local day |
-| `pulse_preferences` [033] | Per-person note settings, times, quiet hours and time zone. No row means the defaults |
+| `pulse_preferences` [033] | Per-person note settings, times and quiet hours. Its `time_zone` column is no longer read; `users.time_zone` replaced it [039]. No row means the defaults |
 | `push_subscriptions` [033] | Web Push endpoints, one per browser or installed app |
 | `oauth_clients` [035] | Apps (Claude, ChatGPT) that registered themselves to connect over MCP. Secrets hashed |
 | `oauth_codes` [035] | One-use authorization codes from the consent page, hashed, with their PKCE challenge |

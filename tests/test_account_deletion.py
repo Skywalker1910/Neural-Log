@@ -360,3 +360,29 @@ def test_every_table_is_classified(app_module):
 def test_child_tables_are_known(app_module, table):
     import account_data
     assert table in {name for name, _ in account_data.CHILD_TABLES}
+
+
+def test_reactivating_with_the_admin_toggle_cancels_the_deletion(client, app_module):
+    """The plain on/off switch is a restore too, so a later suspension can't be purged."""
+    import account_api
+    _two_accounts(client)
+    bob = _uid(app_module, 'bob')
+    _delete(client)
+    login(client, username='alice')
+    client.post(f'/api/admin/users/{bob}/toggle-active')   # on: cancels the deletion
+    assert _user(app_module, bob)['deletion_requested_at'] is None
+    assert _user(app_module, bob)['purge_after'] is None
+    client.post(f'/api/admin/users/{bob}/toggle-active')   # off: an ordinary suspension
+
+    purged = account_api.run_due(app_module.get_db_connection, app_module.purge_account,
+                                 now=datetime.now(timezone.utc) + timedelta(days=60))
+
+    assert purged == []
+    assert _user(app_module, bob)['username'] == 'bob'
+
+
+def test_sign_up_takes_the_device_time_zone(client, app_module):
+    response = client.post('/register', json={'username': 'carol', 'password': 'password123',
+                                              'time_zone': 'Asia/Kolkata'})
+    assert response.status_code in (200, 201)
+    assert _user(app_module, _uid(app_module, 'carol'))['time_zone'] == 'Asia/Kolkata'

@@ -549,8 +549,10 @@ export function Help() {
           </Card>
         ) : (
           <div className="grid items-start gap-4 lg:grid-cols-2">
-            {results.map(({ group, topics }) => (
-              <section key={group.id} id={`help-${group.id}`} className="min-w-0 scroll-mt-24" aria-labelledby={`help-${group.id}-title`}>
+            {results.map(({ group, topics }, index) => (
+              <section key={group.id} id={`help-${group.id}`}
+                // An odd one out at the end takes the whole row rather than leaving half of it empty.
+                className={`min-w-0 scroll-mt-24${index === results.length - 1 && results.length % 2 === 1 ? ' lg:col-span-2' : ''}`} aria-labelledby={`help-${group.id}-title`}>
                 <Card
                   title={<span id={`help-${group.id}-title`}>{group.title}</span>}
                   subtitle={group.subtitle}
