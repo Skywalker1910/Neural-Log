@@ -91,7 +91,9 @@ const card = (page, app) => apps(page).getByRole('listitem', { name: app, exact:
 
 try {
   const page = await newPage({ width: 402, height: 874 }, true)
-  await page.goto(baseURL + '/settings')
+  // Straight to the zone by its address, as Help links to it.
+  await page.goto(baseURL + '/settings?zone=apps')
+  await page.getByRole('dialog', { name: 'Apps and integrations settings' }).waitFor()
 
   // 1. Nothing connected: both cards, each with its mark and Connect.
   await card(page, 'Claude').getByText('Not connected').waitFor()
@@ -183,18 +185,19 @@ try {
 
   // 6. Disconnecting asks first; Cancel leaves it, Disconnect removes it.
   await page.getByRole('button', { name: 'Disconnect ChatGPT' }).click()
-  const dialog = page.getByRole('dialog')
+  // The confirmation is the innermost dialog, inside the zone's own.
+  const dialog = page.getByRole('dialog').last()
   await dialog.getByText('Disconnect ChatGPT?').waitFor()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   assert.equal(await card(page, 'ChatGPT').getAttribute('data-state'), 'connected')
 
   await page.getByRole('button', { name: 'Disconnect ChatGPT' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click()
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Disconnect' }).click()
   await card(page, 'ChatGPT').getByRole('button', { name: 'Connect ChatGPT', exact: true }).waitFor()
   assert.equal(await card(page, 'ChatGPT').getAttribute('data-state'), 'not-connected')
 
   await page.getByRole('button', { name: 'Disconnect Desk script' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click()
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Disconnect' }).click()
   await other.waitFor({ state: 'detached' })
   assert.deepEqual(requests, [
     'POST /api/assistant/actions/41/undo', 'DELETE /api/connections/8', 'DELETE /api/connections/9',
@@ -202,23 +205,39 @@ try {
   assert.ok(await fitsPhone(page))
   await page.context().close()
 
-  // 7. Desktop: the quadrants, and the cards side by side.
+  // 7. Desktop: Settings is six equal tiles, three to a row; the Apps tile
+  // says where each app stands; opening it shows the cards side by side.
   const desk = await newPage({ width: 1280, height: 900 }, false)
   await desk.goto(baseURL + '/settings')
+  const appsTile = desk.getByRole('button', { name: 'Apps and integrations: open settings' })
+  await appsTile.getByText('Reads and logs').waitFor()
+  // ChatGPT was disconnected above.
+  assert.match(await appsTile.innerText(), /Claude\s+Reads and logs[\s\S]*ChatGPT\s+Not connected[\s\S]*1 from apps/)
+  const tiles = desk.locator('[data-zone]')
+  assert.equal(await tiles.count(), 6)
+  const boxes = await Promise.all([0, 1, 2, 3, 4, 5].map(i => tiles.nth(i).boundingBox()))
+  assert.ok(boxes.every(b => Math.abs(b.width - boxes[0].width) < 2 && Math.abs(b.height - boxes[0].height) < 2), 'tiles are the same size')
+  assert.ok(Math.abs(boxes[0].y - boxes[2].y) < 2 && boxes[3].y > boxes[0].y + boxes[0].height, 'three tiles to a row')
+  assert.ok(await desk.getByRole('link', { name: /Finish setting up/ }).isVisible())
+  await desk.screenshot({ path: `${artifacts}/desktop.png`, fullPage: true })
+
+  await appsTile.click()
+  const appsZone = desk.getByRole('dialog', { name: 'Apps and integrations settings' })
   await card(desk, 'Claude').getByText('Connected', { exact: true }).waitFor()
   const [a, b] = await Promise.all(['Claude', 'ChatGPT'].map(app => card(desk, app).boundingBox()))
   assert.ok(Math.abs(a.y - b.y) < 2 && b.x > a.x, 'the two app cards sit side by side')
-  await desk.getByRole('heading', { name: 'Finish setting up' }).waitFor()
-  assert.ok(await desk.getByRole('link', { name: 'Export everything to Excel' }).isVisible())
-  // Two columns of groups: Targets beside Account, the data row under both.
-  const box = id => desk.locator(`#settings-${id}`).boundingBox()
-  const [targets, account, data] = await Promise.all(['targets', 'account', 'data'].map(box))
-  assert.ok(Math.abs(targets.y - account.y) < 2 && account.x > targets.x, 'Targets and Account side by side')
-  assert.ok(data.y > targets.y + targets.height && data.width > targets.width * 1.5, 'Your data spans the page below')
-  await desk.screenshot({ path: `${artifacts}/desktop.png`, fullPage: true })
+  await appsZone.getByText('Connecting, disconnecting and Undo happen straight away.').waitFor()
+  await desk.screenshot({ path: `${artifacts}/desktop-apps-zone.png` })
+  await appsZone.getByRole('button', { name: 'Done' }).click()
+  await appsZone.waitFor({ state: 'detached' })
+  assert.ok(!desk.url().includes('zone='))
+
+  // Your data holds the spreadsheet export.
+  await desk.getByRole('button', { name: 'Your data: open settings' }).click()
+  await desk.getByRole('dialog', { name: 'Your data settings' }).getByRole('link', { name: /Export everything to Excel/ }).waitFor()
 
   assert.deepEqual(errors, [])
-  console.log('Connected apps: not-connected cards with marks, Claude and ChatGPT guides (next, back, jump, copy, done, escape), connected state, other connections, undo, disconnect with confirmation, phone and desktop checks passed.')
+  console.log('Connected apps: the zone by address, not-connected cards with marks, Claude and ChatGPT guides (next, back, jump, copy, done, escape), connected state, other connections, undo, disconnect with confirmation, phone, and six equal Settings tiles on desktop checks passed.')
 } finally {
   await browser.close()
 }

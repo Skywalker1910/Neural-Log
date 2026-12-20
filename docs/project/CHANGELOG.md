@@ -7,10 +7,12 @@ which is how the work actually happened.
 
 ## Unreleased
 
-- **Settings in quadrants.** Settings follows the Analytics and Learning layout:
-  targets and connected apps on the left, account and Pulse on the right, your
-  data across the bottom. Claude and ChatGPT each get a card with their mark;
-  Connect opens a step-by-step guide with the connector address to copy.
+- **Settings in zones.** Settings is six equal tiles - targets and units,
+  account and security, apps and integrations, Pulse, your data, privacy and
+  help - each showing where things stand. Open one to see every setting in that
+  area and change it; changes are saved together with Save and close, and
+  closing without saving asks first. Claude and ChatGPT each get a card with
+  their mark; Connect opens a step-by-step guide with the address to copy.
 - **Your data, and leaving.** "Download my data" gives a ZIP: an interactive
   Neural Log report that opens offline, a PDF summary, JSON, a CSV per table and
   a README. Passwords and app tokens are never in it. "Delete my account" asks

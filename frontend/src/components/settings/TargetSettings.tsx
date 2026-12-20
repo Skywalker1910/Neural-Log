@@ -10,6 +10,7 @@ import { QueryBoundary } from '../ui/QueryBoundary'
 import { SkeletonCard } from '../ui/Skeleton'
 import { cn } from '../../lib/cn'
 import { asUnit, type WeightUnit } from '../../lib/units'
+import { useZoneDraft } from './zoneDrafts'
 
 /**
  * Targets you can set by hand.
@@ -43,35 +44,35 @@ export function TargetSettings() {
   const query = useProfile()
   const save = useSaveProfile()
   const [draft, setDraft] = useState<Record<string, string>>({})
+  const dirty = Object.keys(draft).length > 0
+
+  const commit = async () => {
+    const payload: Record<string, number | null> = {}
+    for (const [key, value] of Object.entries(draft)) {
+      payload[key] = value === '' ? null : Number(value)
+    }
+    await save.mutateAsync(payload)
+    setDraft({})
+  }
+  // Inside a Settings zone, "Save and close" saves these; on its own, the card
+  // keeps a Save button.
+  const inZone = useZoneDraft('targets', dirty, commit)
 
   return (
     <QueryBoundary query={query} loading={<SkeletonCard />}>
       {(data) => {
-        const dirty = Object.keys(draft).length > 0
-
         return (
           <Card
             title="Targets"
             subtitle="What the scoring engine measures your days against"
             icon={SlidersHorizontal}
             accent="discipline"
-            action={
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={!dirty}
-                loading={save.isPending}
-                onClick={() => {
-                  const payload: Record<string, number | null> = {}
-                  for (const [key, value] of Object.entries(draft)) {
-                    payload[key] = value === '' ? null : Number(value)
-                  }
-                  save.mutate(payload, { onSuccess: () => setDraft({}) })
-                }}
-              >
+            action={inZone ? undefined : (
+              <Button variant="primary" size="sm" disabled={!dirty} loading={save.isPending}
+                      onClick={() => { void commit().catch(() => undefined) }}>
                 Save
               </Button>
-            }
+            )}
           >
             <div className="grid gap-4 sm:grid-cols-2">
               {TARGETS.map((target) => {
@@ -138,7 +139,14 @@ export function TargetSettings() {
 export function UnitSettings() {
   const query = useProfile()
   const save = useSaveProfile()
-  const unit = asUnit(query.data?.profile.weight_unit)
+  const saved = asUnit(query.data?.profile.weight_unit)
+  const [choice, setChoice] = useState<WeightUnit | null>(null)
+  const unit = choice ?? saved
+  const dirty = choice !== null && choice !== saved
+  const inZone = useZoneDraft('units', dirty, async () => {
+    if (choice) await save.mutateAsync({ weight_unit: choice })
+    setChoice(null)
+  })
 
   return (
     <Card
@@ -154,7 +162,7 @@ export function UnitSettings() {
               key={option}
               type="button"
               disabled={query.isPending || save.isPending}
-              onClick={() => save.mutate({ weight_unit: option })}
+              onClick={() => (inZone ? setChoice(option) : save.mutate({ weight_unit: option }))}
               aria-pressed={unit === option}
               className={cn(
                 'px-4 py-1.5 text-label transition-colors disabled:opacity-60',

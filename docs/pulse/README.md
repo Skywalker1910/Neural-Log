@@ -513,7 +513,7 @@ thread.
 | `ReplyFeedback.tsx`, `ViaAssistant.tsx` | thumbs on a reply; the sparkle on rows Pulse wrote |
 | `PulseNotesInbox.tsx` | the notes at the top of a free chat; a note's action sends its message or opens the check-in |
 | `pages/PulseMemory.tsx` | What Pulse remembers, at `/settings/memory` |
-| `components/settings/PulseNotesSettings.tsx` | note kinds, times, quiet hours, time zone, push on this device |
+| `components/settings/PulseNotesSettings.tsx` | note kinds, times, quiet hours, push on this device (the time zone is on the account) |
 
 The panel never trusts its own memory of what happened: after an applied
 change it invalidates every cached query, because a saved meal moves macros,

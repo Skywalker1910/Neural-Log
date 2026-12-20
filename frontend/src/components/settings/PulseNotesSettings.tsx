@@ -11,6 +11,7 @@ import { zoneLabel } from '../../api/timezone'
 import { deviceSubscribed, pushSupport, subscribeDevice, unsubscribeDevice } from '../../lib/push'
 import { Card } from '../ui/Card'
 import { TextInput } from '../ui/Field'
+import { useZoneDraft } from './zoneDrafts'
 
 type Toggle = keyof Pick<PulsePreferences,
   'brief_enabled' | 'wrapup_enabled' | 'streak_enabled' | 'lunch_enabled' | 'study_enabled' | 'goal_enabled' | 'task_enabled'>
@@ -50,7 +51,8 @@ function Check({ checked, disabled, onChange, label, hint }: {
 function TimeField({ value, label, disabled, onSave }: {
   value: string; label: string; disabled?: boolean; onSave: (value: string) => void
 }) {
-  // Remounted (keyed by value) when the saved time changes, so no syncing effect.
+  // Remounted (keyed by the stored time) once a save lands, so no syncing effect.
+  // A complete time is passed up as it is typed; a half-typed one is not.
   const [draft, setDraft] = useState(value)
   return (
     // The input is full-width by design; the wrapper sets its size.
@@ -60,8 +62,10 @@ function TimeField({ value, label, disabled, onSave }: {
         aria-label={label}
         value={draft}
         disabled={disabled}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => { if (/^\d\d:\d\d$/.test(draft) && draft !== value) onSave(draft) }}
+        onChange={(event) => {
+          setDraft(event.target.value)
+          if (/^\d\d:\d\d$/.test(event.target.value)) onSave(event.target.value)
+        }}
       />
     </span>
   )
@@ -128,7 +132,7 @@ function PushControls({ settings }: { settings: PulseSettings }) {
 /**
  * When Pulse may speak first, and how.
  *
- * Its own section, saved as you change it. Hidden on an instance without an
+ * Its own section. Inside a Settings zone, changes are saved with the zone. Hidden on an instance without an
  * API key, the same as Pulse itself.
  */
 export function PulseNotesSettings() {
@@ -136,11 +140,24 @@ export function PulseNotesSettings() {
   const query = usePulseSettings()
   const save = useSavePulsePreferences()
   const settings = query.data
-  const prefs = settings?.preferences
+  const stored = settings?.preferences
+  const [draft, setDraft] = useState<Partial<PulsePreferences>>({})
+  const changed = stored
+    ? (Object.keys(draft) as (keyof PulsePreferences)[]).filter((key) => draft[key] !== stored[key])
+    : []
+  const inZone = useZoneDraft('pulse-notes', changed.length > 0, async () => {
+    if (!stored) return
+    const body = Object.fromEntries(changed.map((key) => [key, draft[key]])) as Partial<PulsePreferences>
+    await save.mutateAsync(body)
+    setDraft({})
+  })
+  const prefs = stored ? { ...stored, ...draft } : undefined
 
   if (!assistant.data?.configured) return null
 
-  const update = (changes: Partial<PulsePreferences>) => save.mutate(changes)
+  // In a Settings zone, changes wait for "Save and close"; alone, they save as made.
+  const update = (changes: Partial<PulsePreferences>) =>
+    inZone ? setDraft((current) => ({ ...current, ...changes })) : save.mutate(changes)
   const off = !prefs?.enabled
 
   return (
@@ -168,7 +185,7 @@ export function PulseNotesSettings() {
                          label={kind.label} hint={kind.hint} />
                 </div>
                 {kind.time && (
-                  <TimeField key={prefs[kind.time]} value={prefs[kind.time]} label={`${kind.label} time`}
+                  <TimeField key={stored![kind.time]} value={prefs[kind.time]} label={`${kind.label} time`}
                              disabled={off || !prefs[kind.key]} onSave={(value) => update({ [kind.time!]: value })} />
                 )}
               </div>
@@ -178,16 +195,16 @@ export function PulseNotesSettings() {
           <div className="flex flex-col gap-2">
             <span className="text-caption font-semibold uppercase tracking-wide text-ink-subtle">Quiet hours</span>
             <div className="flex flex-wrap items-center gap-2 text-label text-ink-muted">
-              <TimeField key={prefs.quiet_start} value={prefs.quiet_start} label="Quiet hours start" disabled={off}
+              <TimeField key={stored!.quiet_start} value={prefs.quiet_start} label="Quiet hours start" disabled={off}
                          onSave={(quiet_start) => update({ quiet_start })} />
               <span>to</span>
-              <TimeField key={prefs.quiet_end} value={prefs.quiet_end} label="Quiet hours end" disabled={off}
+              <TimeField key={stored!.quiet_end} value={prefs.quiet_end} label="Quiet hours end" disabled={off}
                          onSave={(quiet_end) => update({ quiet_end })} />
             </div>
           </div>
 
           <p className="text-meta text-ink-subtle">
-            Times are in your account time zone, {zoneLabel(prefs.time_zone)}. Change it under Time zone in Settings.
+            Times are in your account time zone, {zoneLabel(prefs.time_zone)}. Change it in Settings, under Account and security.
           </p>
 
           <div className="flex flex-col gap-2">

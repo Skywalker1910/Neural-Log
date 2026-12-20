@@ -8,6 +8,7 @@ import {
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Select, TextInput } from '../ui/Field'
+import { useZoneDraft } from './zoneDrafts'
 
 function localTime(zone: string): string {
   try {
@@ -20,21 +21,33 @@ function localTime(zone: string): string {
 
 /**
  * The account's time zone: one setting for the weekly letter, Pulse notes,
- * connected apps and what "today" means. Saved as soon as it is picked.
+ * connected apps and what "today" means. Inside a Settings zone the choice is
+ * a draft, saved with the zone; on its own it is saved as soon as it is picked.
  */
 export function TimeZoneSettings() {
   const query = useTimeZone()
   const save = useSaveTimeZone()
   const [search, setSearch] = useState('')
-  const saved = query.data?.time_zone ?? ''
+  const [draft, setDraft] = useState<string | null>(null)
+  const stored = query.data?.time_zone ?? ''
+  const pending = draft !== null && draft !== stored
+  const saved = pending ? draft : stored
   const all = useMemo(() => zoneList(saved || undefined), [saved])
   const matches = useMemo(() => filterZones(all, search), [all, search])
   const here = deviceTimeZone()
   const hereKnown = Boolean(here) && all.includes(here)
   const differs = hereKnown && here !== saved
 
+  const inZone = useZoneDraft('time-zone', pending, async () => {
+    if (draft) await save.mutateAsync(draft)
+    setDraft(null)
+    setSearch('')
+  })
+
   const choose = (zone: string) => {
-    if (zone && zone !== saved) save.mutate(zone, { onSuccess: () => setSearch('') })
+    if (!zone) return
+    if (inZone) setDraft(zone === stored ? null : zone)
+    else if (zone !== stored) save.mutate(zone, { onSuccess: () => setSearch('') })
   }
 
   return (
@@ -51,7 +64,9 @@ export function TimeZoneSettings() {
               {zoneOffset(saved) && <span className="text-ink-subtle"> · {zoneOffset(saved)}</span>}
             </p>
             <p className="text-meta text-ink-subtle">
-              {query.data.chosen ? `It is ${localTime(saved)} there.` : 'The default, until you choose one.'}
+              {pending
+                ? `Saves when you press Save and close. It is ${localTime(saved)} there.`
+                : query.data.chosen ? `It is ${localTime(saved)} there.` : 'The default, until you choose one.'}
             </p>
           </div>
 

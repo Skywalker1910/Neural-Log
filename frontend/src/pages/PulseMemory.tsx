@@ -245,7 +245,7 @@ export function PulseMemory() {
         icon={Brain}
         accent="brand"
         actions={
-          <Link to="/settings" className="flex items-center gap-2 text-meta text-ink-muted hover:text-ink">
+          <Link to="/settings?zone=pulse" className="flex items-center gap-2 text-meta text-ink-muted hover:text-ink">
             <ArrowLeft size={16} aria-hidden /> Settings
           </Link>
         }

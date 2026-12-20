@@ -6,6 +6,7 @@ import { useCurrentUser, useSetLeaderboardVisibility } from '../../api/queries'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Field, TextInput } from '../ui/Field'
+import { useZoneDraft } from './zoneDrafts'
 
 export function PasswordSettings() {
   const [current, setCurrent] = useState('')
@@ -115,7 +116,13 @@ export function PrivacySettings() {
   const user = useCurrentUser()
   const setVisibility = useSetLeaderboardVisibility()
 
-  const hidden = user.data?.leaderboard_opt_out ?? false
+  const saved = user.data?.leaderboard_opt_out ?? false
+  const [choice, setChoice] = useState<boolean | null>(null)
+  const hidden = choice ?? saved
+  const inZone = useZoneDraft('leaderboard', choice !== null && choice !== saved, async () => {
+    if (choice !== null) await setVisibility.mutateAsync(choice)
+    setChoice(null)
+  })
 
   return (
     <Card
@@ -129,7 +136,7 @@ export function PrivacySettings() {
           type="checkbox"
           checked={hidden}
           disabled={user.isPending || setVisibility.isPending}
-          onChange={(event) => setVisibility.mutate(event.target.checked)}
+          onChange={(event) => (inZone ? setChoice(event.target.checked) : setVisibility.mutate(event.target.checked))}
           className="mt-0.5 size-4 shrink-0 accent-[var(--color-brand)]"
         />
         <span className="min-w-0">

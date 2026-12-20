@@ -223,7 +223,7 @@ const GROUPS: Group[] = [
         answer: [
           'Pulse can speak first: a morning brief, or a nudge when a streak is about to end. You choose which notes you get, and whether they come as phone notifications, in Settings.',
         ],
-        tryIt: [{ label: 'Open Settings', to: '/settings' }],
+        tryIt: [{ label: 'Open Settings', to: '/settings?zone=pulse' }],
       },
     ],
   },
@@ -256,7 +256,7 @@ const GROUPS: Group[] = [
         answer: [
           'Other members of this Neural Log see your username and XP total, and nothing else. You can hide yourself from it in Settings.',
         ],
-        tryIt: [{ label: 'Open Settings', to: '/settings' }],
+        tryIt: [{ label: 'Open Settings', to: '/settings?zone=account' }],
       },
     ],
   },
@@ -296,7 +296,7 @@ const GROUPS: Group[] = [
           'Yes. Copy the connector address from Settings and add it as a custom connector. You sign in to Neural Log and approve the app, and it can then read and log for your account only.',
           'Claude allows a custom connector on any plan. In ChatGPT, custom connectors are added by an admin of a Business, Enterprise or Edu workspace.',
         ],
-        tryIt: [{ label: 'Open Settings', to: '/settings' }],
+        tryIt: [{ label: 'Open Settings', to: '/settings?zone=apps' }],
       },
       {
         id: 'apps-control',
@@ -304,7 +304,7 @@ const GROUPS: Group[] = [
         answer: [
           'Settings lists your connected apps and the recent changes they made, each with Undo. Disconnecting stops the app straight away. Changing your password disconnects every app.',
         ],
-        tryIt: [{ label: 'Open Settings', to: '/settings' }],
+        tryIt: [{ label: 'Open Settings', to: '/settings?zone=apps' }],
       },
     ],
   },
@@ -327,7 +327,7 @@ const GROUPS: Group[] = [
         id: 'export',
         question: 'How do I get a copy of my data?',
         answer: ['Export it from Settings, any time.'],
-        tryIt: [{ label: 'Open Settings', to: '/settings' }],
+        tryIt: [{ label: 'Open Settings', to: '/settings?zone=data' }],
       },
       {
         id: 'delete',
@@ -335,7 +335,7 @@ const GROUPS: Group[] = [
         answer: [
           'From Settings. Your account closes straight away and stays recoverable for 30 days in case you change your mind. After that it is permanently deleted with everything in it.',
         ],
-        tryIt: [{ label: 'Open Settings', to: '/settings' }],
+        tryIt: [{ label: 'Open Settings', to: '/settings?zone=data' }],
       },
       {
         id: 'cookies',

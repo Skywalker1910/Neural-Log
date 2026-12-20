@@ -268,24 +268,44 @@ chart. It is now a two-column grid on large screens:
 Below `lg` the quadrants stack in that order. See
 [ANALYTICS.md](../workspaces/ANALYTICS.md).
 
-### Quadrants (Settings)
+### Zones (Settings)
 
-Settings was one long column of eight cards. It is now grouped, with the same
-two columns on large screens:
+Settings was one long column of cards, and then two columns of groups. Both
+put every control for everything on one page, which is a lot to scan to change
+one thing. It is now a grid of **zones**: equal tiles, three to a row on a wide
+screen, two on a tablet, one on a phone (`auto-rows-fr`, so every tile is the
+same height).
 
-- **Left**: "Your targets" (Targets, Units), then "Apps and integrations"
-  (Connected apps).
-- **Right**: "Account and security" (Password, Privacy), then "Pulse" (Pulse
-  notes, Memory).
-- **Below, full width**: "Your data" - its cards sit side by side.
+| Zone | Inside |
+|---|---|
+| Targets and units | Targets, Units, Finish setting up (while unfinished) |
+| Account and security | Time zone, Password, Leaderboard privacy |
+| Apps and integrations | Connected apps |
+| Pulse | Pulse notes, Memory |
+| Your data | Download my data and Delete my account, the Excel export |
+| Privacy and help | The promises in short, the privacy policy, Help and the tour |
 
-Each group is a `SettingsGroup` (`components/settings/SettingsGroup.tsx`): a
-small uppercase heading with an id (`#settings-targets` and so on, which the
-chips under the page header jump to), then its cards stacked. The two columns
-are independent stacks, not grid rows, so a tall group on one side never leaves
-a hole on the other. Adding a card is one line, `<Reveal><Card /></Reveal>`,
-inside the group it belongs to. Below `lg` everything is one column: left
-column first, then right, then the data row.
+A tile (`ZoneTile` in `components/settings/SettingsZone.tsx`) is one button:
+an icon, the zone's name and purpose, then a few label/value lines showing where
+things stand - calories and whether they are estimated, the time zone, whether
+Claude is connected, how many kinds of note are on. Values that are defaults or
+off are dimmed.
+
+Opening a tile opens the zone (`ZonePanel`): a large dialog on a desktop and a
+full-screen sheet on a phone, with the zone's cards laid out inside and a
+footer of **Cancel** and **Save and close**. The open zone is in the address
+(`/settings?zone=apps`), so Help links straight to it and Back closes it.
+
+Saving is per zone, not per field. The preference editors (targets, units,
+time zone, leaderboard privacy, Pulse notes) edit a draft and register it with
+the zone through `useZoneDraft` (`components/settings/zoneDrafts.ts`). The
+footer says how many sections have unsaved changes; Save and close saves them
+all at once and closes only if every save succeeded; Cancel, the X, Escape and
+the backdrop ask before discarding. One-off actions are not drafts and happen
+when pressed: changing the password, connecting or disconnecting an app, Undo,
+downloading or deleting your data. Each zone with such actions says so in its
+footer. The dialog is named "Pulse settings" rather than "Pulse", because the
+assistant's own panel is "Pulse".
 
 Connected apps shows a card per app (Claude, ChatGPT). Not connected, it says
 who can set it up and offers Connect, which opens a step-by-step guide in a

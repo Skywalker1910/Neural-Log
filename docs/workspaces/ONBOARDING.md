@@ -154,11 +154,12 @@ Then come your details, the baselines they produce, and the attributes you
 have earned — with the boundary stated on the page: *"These come from what you
 logged, never from what you told us during setup."*
 
-**Settings** is laid out in groups, two columns on a desktop and one on a
-phone (see "Quadrants (Settings)" in
+**Settings** is a grid of six zones, each a tile showing where things stand.
+Opening one shows every setting in that area; preferences there are saved
+together with **Save and close** (see "Zones (Settings)" in
 [DESIGN-SYSTEM.md](../architecture/DESIGN-SYSTEM.md)):
 
-- **Your targets.**
+- **Targets and units.**
   - *Targets.* Each target shows whether it is `set` or `estimated`, which
     makes the badge load-bearing rather than decoration: a number typed here
     becomes `set` and is never overruled by an estimate. Changing one
@@ -167,8 +168,12 @@ phone (see "Quadrants (Settings)" in
   - *Units.* Kilograms or pounds for new sets. A preference, not a
     conversion: each set stores the unit it was lifted in, so nothing
     recorded changes.
+  - *Finish setting up*, while onboarding is unfinished. A banner above the
+    tiles says so too.
 - **Account and security.**
-  - *Password.*
+  - *Time zone.* The one zone the weekly letter, Pulse notes and connected
+    apps go by.
+  - *Password.* Changed when you press Change.
   - *Privacy.* Hide yourself from the leaderboard. Opting out removes your
     row rather than blanking it, because in a small group a blank row between
     named ones is not anonymous.
@@ -180,8 +185,11 @@ phone (see "Quadrants (Settings)" in
   - *Pulse notes.* Which proactive notes Pulse may send, and when (see
     [PULSE_NOTES.md](../pulse/PULSE_NOTES.md)).
   - *Memory.* A link to what Pulse remembers (`/settings/memory`).
-- **Your data**, across the page. The Excel export (`/api/export/excel`), and
-  "Finish setting up" while onboarding is unfinished.
+- **Your data.** Download my data (a ZIP with an interactive report, a PDF,
+  JSON and CSV), Delete my account (30 days to change your mind), and the
+  Excel export (`/api/export/excel`).
+- **Privacy and help.** The privacy promises in short, the policy at
+  `/privacy`, Help, and the guided tour.
 
 The admin screens live at `/admin`.
 
