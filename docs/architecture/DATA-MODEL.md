@@ -155,7 +155,7 @@ noted where they change what a table means.
 
 | Table | Holds |
 |---|---|
-| `users` [001] | Account, password hash, `is_admin`; later `leaderboard_opt_out` [018], `is_active` [019], `is_synthetic` for the test cohort [024], `session_version` [030]. `selected_path` and `custom_path_items` are vestigial |
+| `users` [001] | Account, password hash, `is_admin`; later `leaderboard_opt_out` [018], `is_active` [019], `is_synthetic` for the test cohort [024], `session_version` [030], `deletion_requested_at`, `purge_after` and `last_export_at` for self-service deletion and export [036]. `selected_path` and `custom_path_items` are vestigial |
 | `user_profile` [004] | Body stats, activity level, nutrition, sleep and step targets; extended by onboarding state [009], training days [010], study minutes [005] and `weight_unit` [021] |
 | `login_attempts` [018] | Failed sign-ins per username and IP, for throttling across workers |
 | `invite_codes` [023] | Admin-generated, single-use registration codes |
@@ -332,9 +332,36 @@ Every user-owned row carries `user_id`, and every query filters by it.
 
 Foreign keys are declared but not enforced: connections never turn on
 `PRAGMA foreign_keys`, so `ON DELETE CASCADE` and `SET NULL` clauses do not
-fire. Deleting an account (`/api/admin/users/<id>` in `app.py`) therefore
-removes the user's rows table by table, including conversations, memories,
-`journal_fts` rows, Pulse notes and push devices, and deletes any leftover per-user files from older installs.
+fire. Deleting an account therefore removes the user's rows table by table, in
+`account_data.purge_user_data`. That function reads the list from the schema
+rather than from a hand-kept tuple: every table with a `user_id` column, plus
+the child tables in `CHILD_TABLES` that hang off a parent the person owns
+(`exercise_sets`, `routine_exercises`, `recipe_ingredients`, `goal_habits`,
+`ai_messages`, `ai_action_entities`). Every other table must be listed in
+`SHARED_TABLES`, and `tests/test_account_deletion.py` fails if one is not. A new
+table with a `user_id` column is therefore deleted and exported without anybody
+remembering to add it.
+
 Two operational ledgers stay because they hold no content: `ai_usage` keeps its
 rows for the admin cost report, and `ai_traces` keeps its rows with `user_id`
 set to NULL.
+
+The data export ("Download my data", `data_export.py`) reads the same list
+through `account_data.collect_user_data`, minus credential-like columns and the
+OAuth token and code tables, so what can be deleted and what can be downloaded
+never disagree.
+
+### Deletion is two steps
+
+1. **Request** (`POST /api/account/delete`): `is_active = 0`,
+   `deletion_requested_at` set, and `purge_after` set 30 days on. Sessions and
+   connected apps are cut, and the rows stay as the recovery snapshot. The
+   username stays taken.
+2. **Purge**, after `purge_after`: the hourly `account_purge` job in
+   `account_api.py` calls `app.purge_account`, the same code as the admin's
+   immediate delete.
+
+Restoring (by the owner from the recovery page, or by an admin) clears both
+columns and sets `is_active = 1`. "Pending deletion" always means
+`is_active = 0 AND deletion_requested_at IS NOT NULL`, which keeps it distinct
+from an admin's suspension.
