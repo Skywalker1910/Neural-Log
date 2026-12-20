@@ -33,6 +33,7 @@ from flask import Blueprint, Response, jsonify, request, session, stream_with_co
 from assistant import actions as action_log, agent, cards, config, label, planning, proactive, recipes, store, study, tools, traces, usage
 from assistant import meal_photo
 from api_support import deferred
+import achievements
 import memory_api
 
 assistant_bp = Blueprint('assistant', __name__)
@@ -42,11 +43,13 @@ _login_required = None
 _admin_required = None
 _recompute = None
 _record_checklist = None
+_evaluate_badges = None
 
 
 def init_assistant(app, get_db_connection, login_required, admin_required,
-                   recompute=None, record_checklist=None):
+                   recompute=None, record_checklist=None, evaluate_badges=None):
     global _get_db, _login_required, _admin_required, _recompute, _record_checklist
+    global _evaluate_badges
     _get_db = get_db_connection
     _login_required = login_required
     _admin_required = admin_required
@@ -54,6 +57,10 @@ def init_assistant(app, get_db_connection, login_required, admin_required,
     # app.record_checklist_day. Answering the check-in has to run the same
     # code the Today page runs, and the tool layer cannot import app.
     _record_checklist = record_checklist
+    # app.evaluate_badges, run once more after an apply: the recompute inside
+    # each applier runs before the change's ai_actions row exists, so the Pulse
+    # achievements counted from that row would otherwise wait for the next save.
+    _evaluate_badges = evaluate_badges
     app.register_blueprint(assistant_bp)
 
 
@@ -340,6 +347,8 @@ def chat():
                         conn, user_id, proposal_id, recompute=_recompute, today=_today(),
                         username=session.get('username'), record_checklist=_record_checklist,
                     )
+                    if result['applied']:
+                        achievements.evaluate_quietly(_evaluate_badges, conn, user_id)
                     yield 'data: ' + json.dumps({'type': 'applied', 'id': proposal_id, **result}) + '\n\n'
 
                 if held:
@@ -428,6 +437,8 @@ def apply_proposal(proposal_id):
             recompute=_recompute, today=_today(),
             username=session.get('username'), record_checklist=_record_checklist,
         )
+        if result['applied']:
+            achievements.evaluate_quietly(_evaluate_badges, conn, session.get('user_id'))
     except store.ProposalRejected as error:
         return jsonify({'success': False, 'message': str(error)}), 400
     finally:

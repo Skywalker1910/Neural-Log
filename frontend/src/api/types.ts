@@ -192,6 +192,7 @@ export interface PulseTracesReport {
 
 export type AchievementCategory =
   | 'consistency' | 'training' | 'nutrition' | 'lifestyle' | 'learning' | 'mastery'
+  | 'pulse' | 'technology'
 
 export type AchievementTier = 'bronze' | 'silver' | 'gold'
 

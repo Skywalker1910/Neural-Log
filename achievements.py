@@ -26,7 +26,11 @@ LEGACY CODES ARE PRESERVED
 `user_badges` rows reference these codes, so the original eight keep theirs
 exactly. Renaming one would silently un-earn it for everyone who had it.
 """
+import logging
+
 import xp_config as cfg
+
+_log = logging.getLogger(__name__)
 
 BRONZE, SILVER, GOLD = 'bronze', 'silver', 'gold'
 
@@ -115,9 +119,71 @@ CATALOGUE = [
     dict(code='first-recipe', name='Home Cook', category='nutrition', tier=BRONZE,
          description='Built a dish from its ingredients.',
          metric='recipes', threshold=1, xp_reward=20),
+
+    # --- pulse --------------------------------------------------------------
+    # Things done by talking to Pulse inside the app. Read from `ai_actions`,
+    # where every applied change is one row: `via IS NULL` is Pulse itself (a
+    # connected app's changes are counted under technology), and an undone
+    # change does not count - taking it back means it did not happen.
+    dict(code='pulse-first-change', name='Said and Done', category='pulse', tier=BRONZE,
+         description='Made your first change by telling Pulse.',
+         metric='pulse_changes', threshold=1, xp_reward=10),
+    dict(code='pulse-meal', name='Told, Not Typed', category='pulse', tier=BRONZE,
+         description='Logged a meal with Pulse.',
+         metric='pulse_meals', threshold=1, xp_reward=10),
+    dict(code='pulse-photo-meal', name='Snap and Log', category='pulse', tier=BRONZE,
+         description='Logged a meal from a photo of your plate.',
+         metric='pulse_photo_meals', threshold=1, xp_reward=15),
+    dict(code='pulse-workout', name='Spoken Sets', category='pulse', tier=BRONZE,
+         description='Logged a workout with Pulse.',
+         metric='pulse_workouts', threshold=1, xp_reward=15),
+    dict(code='pulse-checkin', name='Check-in Chat', category='pulse', tier=BRONZE,
+         description='Answered the daily check-in with Pulse.',
+         metric='pulse_checkins', threshold=1, xp_reward=15),
+    dict(code='pulse-memory', name='Noted', category='pulse', tier=BRONZE,
+         description='Asked Pulse to remember something about you.',
+         metric='pulse_memories', threshold=1, xp_reward=10),
+    dict(code='pulse-study-plan', name='Planned Ahead', category='pulse', tier=SILVER,
+         description='Saved a study plan Pulse built with you.',
+         metric='pulse_study_plans', threshold=1, xp_reward=25),
+    dict(code='pulse-changes-50', name='Fluent', category='pulse', tier=SILVER,
+         description='Made 50 changes by telling Pulse.',
+         metric='pulse_changes', threshold=50, xp_reward=50),
+    dict(code='pulse-changes-250', name='Second Nature', category='pulse', tier=GOLD,
+         description='Made 250 changes by telling Pulse.',
+         metric='pulse_changes', threshold=250, xp_reward=120),
+
+    # --- technology ---------------------------------------------------------
+    # Setting the app up and reaching it from elsewhere. More arrive with new
+    # features; each is one metric in build_context and one entry here.
+    dict(code='tour-complete', name='Shown Around', category='technology', tier=BRONZE,
+         description='Finished the app tour.',
+         metric='tour_completed', threshold=1, xp_reward=20),
+    dict(code='pulse-tutorial', name='First Conversation', category='technology', tier=BRONZE,
+         description='Finished the Pulse tutorial.',
+         metric='pulse_tutorial_completed', threshold=1, xp_reward=15),
+    dict(code='push-enabled', name='Within Reach', category='technology', tier=BRONZE,
+         description='Turned on Pulse notifications on a device.',
+         metric='push_devices', threshold=1, xp_reward=10),
+    dict(code='connect-claude', name='Hello, Claude', category='technology', tier=BRONZE,
+         description='Connected Neural Log to Claude.',
+         metric='claude_connected', threshold=1, xp_reward=25),
+    dict(code='connect-chatgpt', name='Hello, ChatGPT', category='technology', tier=BRONZE,
+         description='Connected Neural Log to ChatGPT.',
+         metric='chatgpt_connected', threshold=1, xp_reward=25),
+    dict(code='connect-both', name='Multi-platform', category='technology', tier=SILVER,
+         description='Connected both Claude and ChatGPT.',
+         metric='platforms_connected', threshold=2, xp_reward=50),
+    dict(code='remote-first-change', name='Remote Control', category='technology', tier=SILVER,
+         description='Logged something from a connected app.',
+         metric='remote_changes', threshold=1, xp_reward=30),
+    dict(code='remote-changes-25', name='From Anywhere', category='technology', tier=GOLD,
+         description='Made 25 changes from connected apps.',
+         metric='remote_changes', threshold=25, xp_reward=80),
 ]
 
-CATEGORIES = ('consistency', 'training', 'nutrition', 'lifestyle', 'learning', 'mastery')
+CATEGORIES = ('consistency', 'training', 'nutrition', 'lifestyle', 'learning', 'mastery',
+              'pulse', 'technology')
 
 
 def sync_catalogue(conn):
@@ -188,7 +254,54 @@ def build_context(conn, user_id, completion_percent_today=0, has_custom_path=Fal
             # for the ones that do.
             return default
 
+    def counts(sql, keys):
+        """One row of several counts, as a dict. Zeros if the table is missing."""
+        try:
+            row = conn.execute(sql, (user_id,)).fetchone()
+        except Exception:
+            row = None
+        return {key: (row[i] or 0) if row else 0 for i, key in enumerate(keys)}
+
+    # Applied changes only: an undone one is a change that did not happen. One
+    # pass over the person's ai_actions rows rather than a query per badge.
+    pulse = counts(
+        "SELECT "
+        "SUM(CASE WHEN via IS NULL THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN via IS NULL AND action_type IN ('meal', 'photo_meal') THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN via IS NULL AND action_type = 'photo_meal' THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN via IS NULL AND action_type = 'workout' THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN via IS NULL AND action_type = 'checkin' THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN via IS NULL AND action_type = 'remember' THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN via IS NULL AND action_type = 'study_plan' THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN via IS NOT NULL THEN 1 ELSE 0 END) "
+        "FROM ai_actions WHERE user_id = ? AND status = 'applied'",
+        ('pulse_changes', 'pulse_meals', 'pulse_photo_meals', 'pulse_workouts',
+         'pulse_checkins', 'pulse_memories', 'pulse_study_plans', 'remote_changes'))
+
+    # Any grant ever made, revoked or not: disconnecting later should not make
+    # "you connected Claude" untrue, and the badge is kept regardless.
+    grants = counts(
+        "SELECT "
+        "SUM(CASE WHEN app = 'Claude' THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN app = 'ChatGPT' THEN 1 ELSE 0 END), "
+        "COUNT(DISTINCT CASE WHEN app IN ('Claude', 'ChatGPT') THEN app END) "
+        "FROM oauth_grants WHERE user_id = ?",
+        ('claude_connected', 'chatgpt_connected', 'platforms_connected'))
+
+    # Migration 037 (the app tour). Missing in an older database, which counts()
+    # and scalar() both read as "not done yet".
+    tutorial = counts(
+        'SELECT CASE WHEN completed_at IS NOT NULL THEN 1 ELSE 0 END, '
+        'CASE WHEN pulse_completed_at IS NOT NULL THEN 1 ELSE 0 END '
+        'FROM user_tutorials WHERE user_id = ?',
+        ('tour_completed', 'pulse_tutorial_completed'))
+
     return {
+        **pulse,
+        **grants,
+        **tutorial,
+        'push_devices': scalar('SELECT COUNT(*) FROM push_subscriptions WHERE user_id = ?'),
+
         'total_days': total_days,
         'current_streak': current_streak,
         'total_xp': total_xp,
@@ -271,6 +384,26 @@ def evaluate(conn, user_id, ctx):
             newly_earned.append(entry)
 
     return newly_earned
+
+
+def evaluate_quietly(evaluate_badges, conn, user_id):
+    """Run the injected app.evaluate_badges after a Pulse or MCP write.
+
+    Those paths save first and unlock second, so a failure here must never turn
+    a saved change into an error: it is logged and the unlock waits for the next
+    save. Returns the newly-earned entries, or [] on failure.
+    """
+    if evaluate_badges is None or user_id is None:
+        return []
+    try:
+        return evaluate_badges(conn, user_id) or []
+    except Exception:  # noqa: BLE001 - an unlock is never worth a failed request
+        _log.exception('Achievement evaluation failed for user %s', user_id)
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        return []
 
 
 def with_progress(conn, user_id, ctx):

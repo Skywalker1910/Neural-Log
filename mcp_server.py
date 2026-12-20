@@ -35,6 +35,7 @@ from collections import deque
 
 from flask import Blueprint, jsonify, make_response, request
 
+import achievements
 import mcp_auth
 import time_zones
 from assistant import actions as action_log
@@ -45,6 +46,7 @@ mcp_bp = Blueprint('mcp', __name__)
 _get_db = None
 _recompute = None
 _record_checklist = None
+_evaluate_badges = None
 _version = '0'
 
 #: Newest first. An unknown version from a client gets the newest back, and the
@@ -112,12 +114,16 @@ INSTRUCTIONS = (
 )
 
 
-def init_mcp(app, get_db_connection, recompute=None, record_checklist=None, version='0'):
-    global _get_db, _recompute, _record_checklist, _version
+def init_mcp(app, get_db_connection, recompute=None, record_checklist=None, version='0',
+             evaluate_badges=None):
+    global _get_db, _recompute, _record_checklist, _version, _evaluate_badges
     _get_db = get_db_connection
     _recompute = recompute
     _record_checklist = record_checklist
     _version = version
+    # app.evaluate_badges: a change is marked `via` the app only after it is
+    # applied, so the achievements counted from that mark are checked here.
+    _evaluate_badges = evaluate_badges
     app.register_blueprint(mcp_bp)
 
 
@@ -285,6 +291,8 @@ def call_tool(conn, who, name, arguments):
     conn.execute('UPDATE ai_actions SET via = ? WHERE proposal_id = ? AND user_id = ?',
                   (who.app, proposal_id, who.user_id))
     conn.commit()
+    if outcome['applied']:
+        achievements.evaluate_quietly(_evaluate_badges, conn, who.user_id)
 
     saved = [{
         'action_id': action['id'],

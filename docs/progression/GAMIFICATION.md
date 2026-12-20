@@ -93,7 +93,7 @@ known gap in [README.md](README.md#on-screen)).
 
 ## Badges
 
-What Phase 2 called badges are now **achievements**: 23 of them across six
+What Phase 2 called badges are now **achievements**: 40 of them across eight
 categories, each a metric and a threshold with a tier and an XP reward, so a
 locked one shows how close you are. The full catalogue and its rules are in
 [XP.md](XP.md#achievements).
@@ -111,8 +111,16 @@ The original eight keep their codes, so nobody's unlock moved:
 | Leveling Up | Reached level 5 | 40 |
 | Double Digits | Reached level 10 | 100 |
 
-Unlocks are evaluated after every check-in and after every workspace write, and
-are stored in `user_badges`. The Achievements page shows the catalogue with
+Two categories reward using the app itself rather than the life it tracks.
+**Pulse** badges count changes made by talking to Pulse (a meal, a plate photo, a
+workout, a check-in, a memory, a study plan, 50 and 250 changes). **Technology**
+badges cover setting Neural Log up and reaching it from elsewhere: the app tour,
+the Pulse tutorial, notifications, connecting Claude, ChatGPT or both, and
+logging from a connected app. More technology badges arrive as features do.
+
+Unlocks are evaluated after every check-in, after every workspace write, after a
+Pulse change is applied, and when Claude or ChatGPT connects or logs, and are
+stored in `user_badges`. The Achievements page shows the catalogue with
 progress; Profile shows the collected count and a few recent medals.
 
 ## Leaderboards

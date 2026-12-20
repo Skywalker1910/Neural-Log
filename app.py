@@ -2323,7 +2323,8 @@ init_survey(app, get_db_connection, login_required, recompute_after_change)
 # because a confirmed proposal writes meals and sleep, which move scores exactly
 # as they would if the person had typed them in.
 init_assistant(app, get_db_connection, login_required, admin_required,
-               recompute_after_change, record_checklist_day)
+               recompute_after_change, record_checklist_day,
+               evaluate_badges=evaluate_badges)
 init_feed(app, get_db_connection, login_required)
 # What Pulse remembers: the memory page's endpoints and the background sweep.
 init_memory(app, get_db_connection, login_required)
@@ -2339,9 +2340,14 @@ time_zones.init_time_zone(app, get_db_connection, login_required)
 # Connected apps: Claude and ChatGPT over MCP. mcp_auth is the OAuth server that
 # signs an app in as one person; mcp_server runs Pulse's tools for it, writing
 # through the same recompute and check-in code as everything else.
-mcp_auth.init_mcp_auth(app, get_db_connection, login_required)
+#
+# Both take evaluate_badges as well: connecting an app and logging through one
+# unlock technology achievements, and the ai_actions row a change is counted
+# from is written after the recompute that would otherwise have noticed it.
+mcp_auth.init_mcp_auth(app, get_db_connection, login_required,
+                       evaluate_badges=evaluate_badges)
 mcp_server.init_mcp(app, get_db_connection, recompute_after_change, record_checklist_day,
-                    version=__version__)
+                    version=__version__, evaluate_badges=evaluate_badges)
 
 # Applied at import time so migrations run under gunicorn too, not only when
 # this module is executed directly. init_db() is idempotent.
