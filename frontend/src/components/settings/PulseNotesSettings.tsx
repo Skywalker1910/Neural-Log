@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BellRing } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 
@@ -7,10 +7,10 @@ import {
   pulseApi, pulseKeys, usePulseSettings, useSavePulsePreferences, type PulsePreferences, type PulseSettings,
 } from '../../api/pulse'
 import { useAssistantState } from '../../api/queries'
+import { zoneLabel } from '../../api/timezone'
 import { deviceSubscribed, pushSupport, subscribeDevice, unsubscribeDevice } from '../../lib/push'
-import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
-import { Select, TextInput } from '../ui/Field'
+import { TextInput } from '../ui/Field'
 
 type Toggle = keyof Pick<PulsePreferences,
   'brief_enabled' | 'wrapup_enabled' | 'streak_enabled' | 'lunch_enabled' | 'study_enabled' | 'goal_enabled' | 'task_enabled'>
@@ -26,24 +26,6 @@ const KINDS: { key: Toggle; label: string; hint: string; time?: 'brief_time' | '
   { key: 'goal_enabled', label: 'Goal deadlines', hint: 'When a goal is due within a week.' },
   { key: 'task_enabled', label: 'Tasks due today', hint: 'In the morning, when tasks are due.' },
 ]
-
-function zones(current: string): string[] {
-  let all: string[]
-  try {
-    all = Intl.supportedValuesOf('timeZone')
-  } catch {
-    all = []
-  }
-  return all.includes(current) ? all : [current, ...all]
-}
-
-function deviceZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone
-  } catch {
-    return ''
-  }
-}
 
 function Check({ checked, disabled, onChange, label, hint }: {
   checked: boolean; disabled?: boolean; onChange: (value: boolean) => void; label: string; hint?: string
@@ -155,8 +137,6 @@ export function PulseNotesSettings() {
   const save = useSavePulsePreferences()
   const settings = query.data
   const prefs = settings?.preferences
-  const zoneList = useMemo(() => zones(prefs?.time_zone ?? 'America/New_York'), [prefs?.time_zone])
-  const here = deviceZone()
 
   if (!assistant.data?.configured) return null
 
@@ -206,23 +186,9 @@ export function PulseNotesSettings() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label htmlFor="pulse-time-zone" className="text-caption font-semibold uppercase tracking-wide text-ink-subtle">
-              Time zone
-            </label>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <Select id="pulse-time-zone" value={prefs.time_zone} disabled={off}
-                      onChange={(event) => update({ time_zone: event.target.value })}
-                      className="min-w-0 max-w-full flex-1 basis-56">
-                {zoneList.map((zone) => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
-              </Select>
-              {here && here !== prefs.time_zone && zoneList.includes(here) && (
-                <Button size="sm" variant="ghost" disabled={off} onClick={() => update({ time_zone: here })}>
-                  Use {here.replace(/_/g, ' ')}
-                </Button>
-              )}
-            </div>
-          </div>
+          <p className="text-meta text-ink-subtle">
+            Times are in your account time zone, {zoneLabel(prefs.time_zone)}. Change it under Time zone in Settings.
+          </p>
 
           <div className="flex flex-col gap-2">
             <span className="text-caption font-semibold uppercase tracking-wide text-ink-subtle">On your phone</span>

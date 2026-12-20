@@ -43,6 +43,7 @@ export interface PulsePreferences {
   wrapup_time: string
   quiet_start: string
   quiet_end: string
+  /** The account's time zone (see api/timezone.ts), echoed so times read right. */
   time_zone: string
   push_enabled: boolean
 }

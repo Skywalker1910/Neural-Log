@@ -1,31 +1,67 @@
-"""Write every account's weekly review on Sunday at 9 PM US Eastern.
+"""Write every account's weekly letter on Sunday at 8 AM, in that person's own time zone.
 
 Until this, a review was written when its owner opened the Feed - so the people
 who would most benefit from a nudge, the ones who had stopped opening the app,
-never got one. Now each week closes on its own: Monday to Sunday evening is
-reviewed at 9 PM Eastern, for every active account (synthetic ones included, so
-the test cohort exercises the same path real people do).
+never got one. Then every letter was written at 9 PM US Eastern on Sunday, for
+everyone at once, which kept people waiting through their whole weekend (and
+meant 6:30 AM Monday in Kolkata). Now each account's letter is written at
+08:00 on Sunday on its own clock (users.time_zone, see time_zones.py), for
+every active account (synthetic ones included, so the test cohort exercises
+the same path real people do).
 
-How it runs. There is no cron in the container and no queue, so a daemon
-thread in each Gunicorn worker wakes once a minute and asks "is a week due that
-has not been done?". Most minutes the answer is one indexed lookup. When a week
-is due, the workers race for a lease in SQLite; the winner writes the reviews
-one account at a time, renewing the lease as it goes, and records the run.
+## Which week a letter covers
+
+A letter is keyed by a Sunday, `week_end`, and covers Monday to that Sunday -
+the same keys, snapshots and Feed archive as before. The letter written at
+8 AM on Sunday is the one keyed by *that* Sunday: it reads Monday to Saturday
+in full plus whatever Sunday already holds (usually last night's sleep). The
+alternative, the Monday-to-Sunday that ended eight days earlier, would make
+every letter a week stale, which is the opposite of what moving it to the
+morning is for. Activity logged later on Sunday is not in that week's letter;
+a person who wants it in can rewrite the week from the Feed.
+
+So: from 08:00 local on Sunday the due week is the one ending today; before
+that (and all week until next Sunday 08:00) it is the one ending last Sunday.
+due_week_end() is that rule, and the Feed uses it too for its latest week.
+
+## How it runs
+
+There is no cron in the container and no queue, so a daemon thread in each
+Gunicorn worker wakes once a minute and asks "is anyone's letter due that has
+not been done?". That is two small queries: active accounts with their zones,
+and those accounts' state for their due weeks. When something is due, the
+workers race for a lease in SQLite; the winner writes the due letters one
+account at a time, renewing the lease as it goes, and records each outcome.
 
 What makes that safe:
-- one finished run per week: weekly_review_runs.finished_at is checked before
-  anything;
+- one letter per account and week: weekly_posts is UNIQUE on (user, week_end)
+  and write_review() claims the row exactly as the Feed does, so an account
+  that already has the week's letter is skipped without an AI call;
+- one attempt record per account and week: weekly_review_accounts (039), whose
+  finished_at is checked before anything;
 - one writer at a time: the lease, which expires, so a worker that dies
   mid-run (Gunicorn recycles workers) hands over within minutes;
-- one review per account: write_review() claims the weekly_posts row exactly
-  as the Feed does, and skips accounts that already have this week's review;
-- catch-up: if the box was down at 9 PM, the run happens when it comes back -
-  for the most recent week only, never a backlog of old ones;
-- retries: a run where any account failed (an expired key, the provider down,
-  a budget reached) is not finished. It runs again after 15 minutes, then 30,
-  1 h, 2 h, 4 h and 6 h. Accounts already written are skipped without an AI
-  call, so a retry only costs what the failed accounts cost. After
-  MAX_ATTEMPTS the week is closed; `python weekly_reviews.py --retry` reopens it.
+- catch-up: if the box was down at someone's 08:00, their letter is written
+  when it comes back - for their most recent week only, never a backlog;
+- retries: an account that failed (an expired key, the provider down, a
+  budget reached) is tried again after 15 minutes, then 30, 1 h, 2 h, 4 h and
+  6 h. After MAX_ATTEMPTS it is given up for that week;
+  `python weekly_reviews.py --retry` tries everyone's due week again.
+- a zone change: the due week is worked out from the zone at that minute. A
+  change can only move someone's due moment by about a day, and the letter is
+  keyed by the Sunday, so it can neither skip a week nor write one twice.
+
+weekly_review_runs (025/026) stays as the per-week summary for operators:
+how many accounts were written, templated, quiet or failed, and finished_at
+once every account that has reached that week is done.
+
+## The switch-over from 9 PM Eastern
+
+Migration 039 closes the most recent week the old job finished for every
+account, so nobody is written that week again. Letters from the old job use
+the same Sunday keys, so the new scheduler finds them (200, no AI call) in
+any case. Deployed on a Sunday before 9 PM Eastern, everyone whose 08:00 has
+passed gets today's letter at once, and the rest at their 08:00.
 
 Everything a person's own request is held to still applies, including their AI
 budget. A week with fewer than three recorded days is printed from a template
@@ -39,12 +75,12 @@ import random
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
+
+import time_zones
 
 log = logging.getLogger(__name__)
 
-REVIEW_TZ = ZoneInfo('America/New_York')
-REVIEW_HOUR = 21                  # 9 PM, local to REVIEW_TZ
+REVIEW_HOUR = 8                   # 8 AM, on each account's own clock
 SUNDAY = 6
 LEASE_NAME = 'weekly_reviews'
 LEASE_SECONDS = 300
@@ -53,19 +89,21 @@ RETRY_FIRST_MINUTES = 15          # then doubling...
 RETRY_MAX_MINUTES = 360           # ...up to six hours apart
 MAX_ATTEMPTS = 8                  # about a day of retries
 _STAMP = '%Y-%m-%d %H:%M:%S'
+_OUTCOMES = {201: 'written', 200: 'already_written', 422: 'no_activity'}
+_COUNTS = ('written', 'templated', 'already_written', 'no_activity', 'failed')
 
 _started = False
 _start_lock = threading.Lock()
 
 
-def due_week_end(now=None):
-    """The Sunday whose review should exist by `now` (a UTC-aware datetime).
+def due_week_end(now=None, zone=time_zones.DEFAULT_TIME_ZONE):
+    """The Sunday whose letter should exist by `now` (UTC-aware) for someone in `zone`.
 
-    Sunday before 9 PM Eastern, that is the previous Sunday; from 9 PM on, it
-    is today. Eastern time is used in full, so daylight saving moves the UTC
-    hour and the review stays at 9 PM on the clock people in Eastern time read.
+    Sunday before 8 AM local, that is the previous Sunday; from 8 AM on, it is
+    today. The zone is used in full, so daylight saving moves the UTC hour and
+    the letter stays at 8 AM on the clock the person reads.
     """
-    local = (now or datetime.now(timezone.utc)).astimezone(REVIEW_TZ)
+    local = (now or datetime.now(timezone.utc)).astimezone(time_zones.zone_info(zone))
     days_since_sunday = (local.weekday() - SUNDAY) % 7
     sunday = local.date() - timedelta(days=days_since_sunday)
     if days_since_sunday == 0 and local.hour < REVIEW_HOUR:
@@ -95,90 +133,134 @@ def retry_delay(attempts):
     return timedelta(minutes=min(RETRY_MAX_MINUTES, RETRY_FIRST_MINUTES * 2 ** (attempts - 1)))
 
 
-def _not_due(conn, week_end, now):
-    """Why this week should not run now - finished, or waiting to retry - or None."""
-    row = conn.execute('SELECT finished_at, attempts, last_attempt_at FROM weekly_review_runs '
-                       'WHERE week_end = ?', (week_end.isoformat(),)).fetchone()
+def _waiting(row, now):
+    """Whether an account's state for a week means "not now": finished, or
+    waiting for its next retry."""
     if not row:
-        return None
+        return False
     if row['finished_at']:
-        return 'finished'
+        return True
     if row['attempts'] and row['last_attempt_at']:
         last = datetime.strptime(row['last_attempt_at'], _STAMP).replace(tzinfo=timezone.utc)
-        if now < last + retry_delay(row['attempts']):
-            return 'waiting to retry'
-    return None
+        return now < last + retry_delay(row['attempts'])
+    return False
+
+
+def _due(conn, now, force=False):
+    """[(user_id, week_end)] whose letter should be attempted now, in user order."""
+    accounts = [(row['id'], due_week_end(now, row['time_zone'])) for row in conn.execute(
+        'SELECT id, time_zone FROM users WHERE COALESCE(is_active, 1) = 1 ORDER BY id')]
+    if force:
+        return accounts
+    weeks = sorted({week.isoformat() for _, week in accounts})
+    if not weeks:
+        return []
+    state = {(row['user_id'], row['week_end']): row for row in conn.execute(
+        'SELECT user_id, week_end, attempts, last_attempt_at, finished_at FROM weekly_review_accounts '
+        f'WHERE week_end IN ({", ".join("?" for _ in weeks)})', weeks)}
+    return [(user_id, week) for user_id, week in accounts
+            if not _waiting(state.get((user_id, week.isoformat())), now)]
+
+
+def _record(conn, user_id, week_end, outcome, now):
+    """Store one attempt. Returns (attempts so far, finished)."""
+    row = conn.execute('SELECT attempts FROM weekly_review_accounts WHERE user_id = ? AND week_end = ?',
+                       (user_id, week_end.isoformat())).fetchone()
+    attempts = (row['attempts'] if row else 0) + 1
+    finished = outcome != 'failed' or attempts >= MAX_ATTEMPTS
+    stamp = now.astimezone(timezone.utc).strftime(_STAMP)
+    conn.execute(
+        'INSERT INTO weekly_review_accounts (user_id, week_end, attempts, last_attempt_at, outcome, finished_at) '
+        'VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, week_end) DO UPDATE SET attempts = excluded.attempts, '
+        'last_attempt_at = excluded.last_attempt_at, outcome = excluded.outcome, finished_at = excluded.finished_at',
+        (user_id, week_end.isoformat(), attempts, stamp, outcome, stamp if finished else None),
+    )
+    conn.commit()
+    return attempts, finished
+
+
+def _summarise(conn, week_end, now):
+    """Refresh the week's row in weekly_review_runs from its accounts' outcomes."""
+    key = week_end.isoformat()
+    conn.execute('INSERT OR IGNORE INTO weekly_review_runs (week_end) VALUES (?)', (key,))
+    rows = conn.execute('SELECT attempts, outcome, finished_at FROM weekly_review_accounts '
+                        "WHERE week_end = ? AND outcome != 'closed'", (key,)).fetchall()
+    counts = {name: sum(1 for row in rows if row['outcome'] == name) for name in _COUNTS}
+    unfinished = any(not row['finished_at'] for row in rows)
+    conn.execute(
+        'UPDATE weekly_review_runs SET accounts = ?, written = ?, templated = ?, already_written = ?, '
+        'no_activity = ?, failed = ?, attempts = ?, last_attempt_at = ?, '
+        "finished_at = CASE WHEN ? THEN NULL ELSE COALESCE(finished_at, datetime('now')) END "
+        'WHERE week_end = ?',
+        (len(rows), *(counts[name] for name in _COUNTS), max((row['attempts'] for row in rows), default=0),
+         now.astimezone(timezone.utc).strftime(_STAMP), unfinished, key),
+    )
+    conn.commit()
 
 
 def run_due(get_db_connection, now=None, holder=None, force=False):
-    """Write the due week's reviews if nobody has. Returns the tally, or None.
+    """Write every letter that is due and not yet done. Returns this pass's tally, or None.
 
     Safe to call from any number of processes at once, and as often as you
-    like: once a week is finished, or waiting for its next retry, a call is a
-    cheap no-op. `force` runs it anyway (the manual `--retry`).
+    like: when every account's due week is finished or waiting for its next
+    retry, a call is a cheap no-op. `force` tries everyone's due week anyway
+    (the manual `--retry`); accounts with a letter are skipped without an AI call.
+
+    The tally counts the accounts attempted in this pass: `attempt` is the
+    highest attempt number among them and `finished` whether none of them
+    needs another try. `week_end` is the latest week attempted.
     """
     from assistant import config
     import feed_api
 
     now = now or datetime.now(timezone.utc)
-    week_end = due_week_end(now)
     holder = holder or f'{os.getpid()}-{uuid.uuid4().hex[:8]}'
     conn = get_db_connection()
     try:
         # Nothing to write with: check again next minute, record nothing, so
         # configuring the assistant on a Monday still gets that week written.
-        if not config.is_configured() or (not force and _not_due(conn, week_end, now)):
+        if not config.is_configured() or not _due(conn, now, force):
             return None
         if not _acquire(conn, holder):
             return None
-        # Another worker may have run it between the check and the lease.
-        if not force and _not_due(conn, week_end, now):
+        # Another worker may have written some between the check and the lease.
+        due = _due(conn, now, force)
+        if not due:
             return None
 
-        conn.execute('INSERT OR IGNORE INTO weekly_review_runs (week_end) VALUES (?)',
-                     (week_end.isoformat(),))
-        conn.commit()
-        accounts = [row['id'] for row in conn.execute(
-            'SELECT id FROM users WHERE COALESCE(is_active, 1) = 1 ORDER BY id')]
-        tally = {'accounts': len(accounts), 'written': 0, 'templated': 0, 'already_written': 0,
-                 'no_activity': 0, 'failed': 0}
-
-        for user_id in accounts:
+        tally = {'accounts': len(due), **{name: 0 for name in _COUNTS}}
+        attempt, finished_all, weeks = 0, True, set()
+        for user_id, week_end in due:
             if not _acquire(conn, holder):        # renew; lost it means stop
                 log.warning('weekly reviews: lease lost at user %s', user_id)
-                return None
+                break
             try:
                 status, body = feed_api.write_review(conn, user_id, week_end, scheduled=True)
             except Exception:  # noqa: BLE001 - one account must not stop the rest
                 log.exception('weekly reviews: user %s failed', user_id)
                 status, body = 500, {}
-            key = {201: 'written', 200: 'already_written', 422: 'no_activity'}.get(status, 'failed')
-            if key == 'written' and body.get('source') == 'template':
-                key = 'templated'
-            tally[key] += 1
+            outcome = _OUTCOMES.get(status, 'failed')
+            if outcome == 'written' and body.get('source') == 'template':
+                outcome = 'templated'
+            tally[outcome] += 1
+            attempts, finished = _record(conn, user_id, week_end, outcome, now)
+            attempt = max(attempt, attempts)
+            finished_all = finished_all and finished
+            weeks.add(week_end)
+            if outcome == 'failed' and finished:
+                log.warning('weekly reviews for %s: user %s, giving up after %s attempts',
+                            week_end, user_id, attempts)
+            elif outcome == 'failed':
+                log.warning('weekly reviews for %s: user %s, attempt %s, retrying in %s',
+                            week_end, user_id, attempts, retry_delay(attempts))
 
-        # The counts describe this attempt: on a retry, accounts written last
-        # time show up as already_written.
-        attempts = conn.execute('SELECT attempts FROM weekly_review_runs WHERE week_end = ?',
-                                (week_end.isoformat(),)).fetchone()['attempts'] + 1
-        finished = tally['failed'] == 0 or attempts >= MAX_ATTEMPTS
-        conn.execute(
-            "UPDATE weekly_review_runs SET finished_at = CASE WHEN ? THEN datetime('now') END, "
-            'attempts = ?, last_attempt_at = ?, accounts = ?, written = ?, templated = ?, '
-            'already_written = ?, no_activity = ?, failed = ? WHERE week_end = ?',
-            (finished, attempts, now.astimezone(timezone.utc).strftime(_STAMP), tally['accounts'],
-             tally['written'], tally['templated'], tally['already_written'], tally['no_activity'],
-             tally['failed'], week_end.isoformat()),
-        )
-        conn.commit()
-        if tally['failed'] and finished:
-            log.warning('weekly reviews for %s: giving up after %s attempts: %s', week_end, attempts, tally)
-        elif tally['failed']:
-            log.warning('weekly reviews for %s: attempt %s, retrying in %s: %s',
-                        week_end, attempts, retry_delay(attempts), tally)
-        else:
-            log.info('weekly reviews for %s: %s', week_end, tally)
-        return {'week_end': week_end.isoformat(), 'attempt': attempts, 'finished': finished, **tally}
+        for week_end in weeks:
+            _summarise(conn, week_end, now)
+        if not weeks:
+            return None
+        log.info('weekly reviews: %s', tally)
+        return {'week_end': max(weeks).isoformat(), 'weeks': sorted(w.isoformat() for w in weeks),
+                'attempt': attempt, 'finished': finished_all, **tally}
     finally:
         try:
             _release(conn, holder)
@@ -225,4 +307,4 @@ if __name__ == '__main__':
     logging.basicConfig(level=logging.INFO)
     import app
     print(run_due(app.get_db_connection, force='--retry' in sys.argv[1:])
-          or 'nothing due (finished, waiting to retry, or the assistant is not configured)')
+          or 'nothing due (all finished, waiting to retry, or the assistant is not configured)')
