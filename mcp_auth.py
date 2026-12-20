@@ -44,6 +44,7 @@ from urllib.parse import quote, unquote, urlencode, urlsplit
 
 from flask import Blueprint, jsonify, make_response, redirect, render_template, request, session
 
+import achievements
 import security
 from api_support import deferred
 
@@ -51,6 +52,7 @@ mcp_auth_bp = Blueprint('mcp_auth', __name__)
 
 _get_db = None
 _login_required = None
+_evaluate_badges = None
 
 SCOPE_READ = 'log:read'
 SCOPE_WRITE = 'log:write'
@@ -81,10 +83,13 @@ REFRESH_RETRY_GRACE = timedelta(seconds=30)
 _PKCE_VERIFIER = re.compile(r'^[A-Za-z0-9\-._~]{43,128}$')
 
 
-def init_mcp_auth(app, get_db_connection, login_required):
-    global _get_db, _login_required
+def init_mcp_auth(app, get_db_connection, login_required, evaluate_badges=None):
+    global _get_db, _login_required, _evaluate_badges
     _get_db = get_db_connection
     _login_required = login_required
+    # app.evaluate_badges: connecting Claude or ChatGPT unlocks an achievement,
+    # checked as soon as the connection's first tokens are issued.
+    _evaluate_badges = evaluate_badges
     app.register_blueprint(mcp_auth_bp)
 
 
@@ -588,6 +593,7 @@ def token():
             conn.execute('UPDATE oauth_codes SET grant_id = ? WHERE id = ?', (grant_id, row['id']))
             body = _issue_tokens(conn, grant_id, row['user_id'], row['scope'])
             conn.commit()
+            achievements.evaluate_quietly(_evaluate_badges, conn, row['user_id'])
             return _no_store(jsonify(body))
 
         if grant_type == 'refresh_token':

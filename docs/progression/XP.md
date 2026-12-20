@@ -142,7 +142,7 @@ are the same metric at three thresholds.
 
 ### The catalogue
 
-23 achievements across six categories, each with a tier and an XP reward:
+40 achievements across eight categories, each with a tier and an XP reward:
 
 | Category | Achievements |
 |---|---|
@@ -152,6 +152,21 @@ are the same metric at three thresholds.
 | Learning | Opened the Book (first session, 15), Ten Hours Deep (10 h, 50), Hundred Hours (100 h, 150) |
 | Lifestyle | Lights Out (first night, 10), Well Rested (30 nights, 60), On Your Feet (step target on 10 days, 30) |
 | Nutrition | Weighed and Measured (first day of food, 10), Tracked a Month (30 days, 60), Home Cook (first dish built from ingredients, 20) |
+| Pulse | Said and Done (first change through Pulse, 10), Told, Not Typed (a meal, 10), Snap and Log (a plate photo, 15), Spoken Sets (a workout, 15), Check-in Chat (the daily check-in, 15), Noted (a memory saved, 10), Planned Ahead (a study plan saved, silver, 25), Fluent (50 changes, silver, 50), Second Nature (250 changes, gold, 120) |
+| Technology | Shown Around (finished the app tour, 20), First Conversation (finished the Pulse tutorial, 15), Within Reach (Pulse notifications on a device, 10), Hello, Claude (connected Claude, 25), Hello, ChatGPT (connected ChatGPT, 25), Multi-platform (connected both, silver, 50), Remote Control (first change from a connected app, silver, 30), From Anywhere (25 changes from connected apps, gold, 80) |
+
+Pulse and connected-app badges read `ai_actions`, one row per applied change.
+`via IS NULL` is Pulse inside the app and counts toward Pulse; a row with `via`
+set came from Claude or ChatGPT and counts toward Technology. An undone change
+(`status = 'undone'`) counts toward neither. The connection badges count any
+`oauth_grants` row for that app, revoked or not, so disconnecting later does not
+make "you connected Claude" untrue. The tour badges read `user_tutorials`
+(migration 037): `completed_at` for the tour, `pulse_completed_at` for the Pulse
+tutorial; a database without that table reads as "not yet".
+
+Technology is where badges for new features go. Adding one is a metric in
+`build_context` and an entry in `CATALOGUE`; `sync_catalogue` stores it at the
+next start, so no migration is needed.
 
 The catalogue is code in `achievements.py`, synced into the `achievements` table
 at startup by `sync_catalogue`. An entry dropped from the code is archived, not
@@ -164,7 +179,14 @@ earned codes into `user_badges`, and `app.evaluate_badges` pays each one's XP
 into the ledger with `xp.award_achievement` and refreshes that day's rollup.
 Evaluation runs on the check-in, after every workspace recompute (after the XP
 rebuild, because the level achievements test a total it just changed), and after
-a manual rebuild. Goals have no recompute, so "Finisher" unlocks at the next
+a manual rebuild. It also runs after a Pulse turn or a confirmed proposal is
+applied, after Claude or ChatGPT is issued its first tokens, and after a write
+over MCP: each applier's recompute runs before its `ai_actions` row exists (and
+before an MCP write is marked `via`), so without these the Pulse and Technology
+badges would wait for the next save. `app.evaluate_badges` is injected into
+`assistant_api`, `mcp_auth` and `mcp_server` at init, and called through
+`achievements.evaluate_quietly`, which logs a failure instead of raising: the
+change is already saved, and an unlock is never worth failing the request. Goals have no recompute, so "Finisher" unlocks at the next
 evaluation triggered by any other write.
 
 `GET /api/gamification/summary` returns the whole catalogue through

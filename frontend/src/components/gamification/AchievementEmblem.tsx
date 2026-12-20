@@ -1,7 +1,9 @@
 import {
-  Award, BookOpen, CalendarCheck, ChefHat, Crown, Dumbbell, Flame, Footprints,
-  GraduationCap, HeartPulse, Medal, Moon, Mountain, NotebookPen, Receipt,
-  Route, ShieldCheck, Sparkles, Star, Sun, Target, Trophy, UtensilsCrossed, Weight,
+  Activity, Aperture, Asterisk, Award, BellRing, BookOpen, Brain, CalendarCheck, CalendarRange,
+  Camera, ChefHat, ClipboardCheck, Compass, Cpu, Crown, Dumbbell, Flame, Footprints,
+  GraduationCap, HeartPulse, Infinity as InfinityIcon, Medal, MessagesSquare, Moon, Mountain,
+  Network, NotebookPen, PlugZap, Receipt, Route, Satellite, ShieldCheck, Signpost, Sparkles,
+  Star, Sun, Target, Trophy, Utensils, UtensilsCrossed, Weight, Zap,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -15,11 +17,20 @@ const ICONS: Record<string, LucideIcon> = {
   'first-study': BookOpen, 'study-10h': NotebookPen, 'study-100h': GraduationCap,
   'first-night': Moon, 'nights-30': Sun, 'steps-target-10': Footprints,
   'first-meal': UtensilsCrossed, 'food-30': CalendarCheck, 'first-recipe': ChefHat,
+  'pulse-first-change': Zap, 'pulse-meal': Utensils, 'pulse-photo-meal': Camera,
+  'pulse-workout': Activity, 'pulse-checkin': ClipboardCheck, 'pulse-memory': Brain,
+  'pulse-study-plan': CalendarRange, 'pulse-changes-50': MessagesSquare,
+  'pulse-changes-250': InfinityIcon,
+  // Lucide carries no brand marks, so Claude and ChatGPT get shapes that echo theirs.
+  'tour-complete': Compass, 'pulse-tutorial': Signpost, 'push-enabled': BellRing,
+  'connect-claude': Asterisk, 'connect-chatgpt': Aperture, 'connect-both': Network,
+  'remote-first-change': PlugZap, 'remote-changes-25': Satellite,
 }
 
 const CATEGORY_ICONS: Record<AchievementCategory, LucideIcon> = {
   consistency: Flame, training: Dumbbell, nutrition: UtensilsCrossed,
   lifestyle: HeartPulse, learning: BookOpen, mastery: Sparkles,
+  pulse: MessagesSquare, technology: Cpu,
 }
 
 export function AchievementEmblem({ achievement, compact = false }: { achievement: Badge; compact?: boolean }) {

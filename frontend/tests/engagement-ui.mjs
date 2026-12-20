@@ -17,6 +17,11 @@ const badges = [
   ['nights-30', 'Well Rested', 'lifestyle', 'silver', false, 15, 30],
   ['first-study', 'Opened the Book', 'learning', 'bronze', false, 0, 1],
   ['level-10', 'Double Digits', 'mastery', 'gold', false, 3, 10],
+  ['pulse-meal', 'Told, Not Typed', 'pulse', 'bronze', true, 1, 1],
+  ['pulse-changes-50', 'Fluent', 'pulse', 'silver', false, 12, 50],
+  ['tour-complete', 'Shown Around', 'technology', 'bronze', false, 0, 1],
+  ['connect-claude', 'Hello, Claude', 'technology', 'bronze', true, 1, 1],
+  ['connect-both', 'Multi-platform', 'technology', 'silver', false, 1, 2],
 ].map(([code, name, category, tier, earned, current, threshold]) => ({ code, name, category, tier, earned, current, threshold, progress: Math.min(1, current / threshold), xp_reward: 25, description: `Reach ${threshold} recorded milestones in ${category}.` }))
 const targets = { calories: 2200, protein_g: 120, carbs_g: 260, fat_g: 65, fibre_g: 30, water_ml: 2500, steps: 8000, sleep_minutes: 480, weekly_study_minutes: 120, sources: { calories: 'set', protein: 'set' } }
 const summary = { level: 3, total_xp: 420, xp_into_level: 20, xp_for_next_level: 100, current_streak: 4, streak_multiplier_pct: 0, badges }
@@ -138,6 +143,17 @@ try {
   await page.getByText('No badges here yet.', { exact: false }).waitFor()
   await page.getByRole('combobox', { name: 'Achievement status' }).selectOption('locked')
   await page.getByRole('article', { name: 'Opened the Book' }).waitFor()
+  // Pulse and Technology have their own chips, cards and a line saying what counts.
+  await page.getByRole('combobox', { name: 'Achievement status' }).selectOption('all')
+  await page.getByRole('group', { name: 'Achievement category' }).getByRole('button', { name: 'Technology', exact: true }).click()
+  assert.equal(await page.locator('.achievement-card').count(), 3)
+  await page.getByText('More technology badges arrive with new features.', { exact: false }).waitFor()
+  await page.getByRole('article', { name: 'Hello, Claude' }).waitFor()
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: resolve(artifacts, 'achievements-technology.png'), fullPage: true })
+  await page.getByRole('group', { name: 'Achievement category' }).getByRole('button', { name: 'Pulse', exact: true }).click()
+  assert.equal(await page.locator('.achievement-card').count(), 2)
+  await page.getByRole('article', { name: 'Fluent' }).waitFor()
   await page.goto(baseURL)
   await page.getByRole('heading', { name: 'Daily score' }).waitFor()
   await page.waitForTimeout(700)
