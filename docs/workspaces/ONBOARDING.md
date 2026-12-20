@@ -154,24 +154,34 @@ Then come your details, the baselines they produce, and the attributes you
 have earned — with the boundary stated on the page: *"These come from what you
 logged, never from what you told us during setup."*
 
-**Settings** holds, in order:
+**Settings** is laid out in groups, two columns on a desktop and one on a
+phone (see "Quadrants (Settings)" in
+[DESIGN-SYSTEM.md](../architecture/DESIGN-SYSTEM.md)):
 
-- **Targets.** Each target shows whether it is `set` or `estimated`, which makes
-  the badge load-bearing rather than decoration: a number typed here becomes
-  `set` and is never overruled by an estimate. Changing one re-judges history
-  rather than just today, because a new calorie target changes what every past
-  day was aiming at, and the page says so.
-- **Units.** Kilograms or pounds for new sets. A preference, not a conversion:
-  each set stores the unit it was lifted in, so nothing recorded changes.
-- **Password.**
-- **Privacy.** Hide yourself from the leaderboard. Opting out removes your row
-  rather than blanking it, because in a small group a blank row between named
-  ones is not anonymous.
-- **Pulse notes.** Which proactive notes Pulse may send, and when (see
-  [PULSE_NOTES.md](../pulse/PULSE_NOTES.md)).
-- **Your data.** The Excel export (`/api/export/excel`), a link to what Pulse
-  remembers (`/settings/memory`), and "Finish setting up" while onboarding is
-  unfinished.
+- **Your targets.**
+  - *Targets.* Each target shows whether it is `set` or `estimated`, which
+    makes the badge load-bearing rather than decoration: a number typed here
+    becomes `set` and is never overruled by an estimate. Changing one
+    re-judges history rather than just today, because a new calorie target
+    changes what every past day was aiming at, and the page says so.
+  - *Units.* Kilograms or pounds for new sets. A preference, not a
+    conversion: each set stores the unit it was lifted in, so nothing
+    recorded changes.
+- **Account and security.**
+  - *Password.*
+  - *Privacy.* Hide yourself from the leaderboard. Opting out removes your
+    row rather than blanking it, because in a small group a blank row between
+    named ones is not anonymous.
+- **Apps and integrations.** *Connected apps*: a card each for Claude and
+  ChatGPT, with a guided setup while not connected and Disconnect once it is,
+  plus the connector address and recent changes from apps with Undo (see
+  [MCP.md](../pulse/MCP.md)).
+- **Pulse.**
+  - *Pulse notes.* Which proactive notes Pulse may send, and when (see
+    [PULSE_NOTES.md](../pulse/PULSE_NOTES.md)).
+  - *Memory.* A link to what Pulse remembers (`/settings/memory`).
+- **Your data**, across the page. The Excel export (`/api/export/excel`), and
+  "Finish setting up" while onboarding is unfinished.
 
 The admin screens live at `/admin`.
 

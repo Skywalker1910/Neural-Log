@@ -268,10 +268,42 @@ chart. It is now a two-column grid on large screens:
 Below `lg` the quadrants stack in that order. See
 [ANALYTICS.md](../workspaces/ANALYTICS.md).
 
+### Quadrants (Settings)
+
+Settings was one long column of eight cards. It is now grouped, with the same
+two columns on large screens:
+
+- **Left**: "Your targets" (Targets, Units), then "Apps and integrations"
+  (Connected apps).
+- **Right**: "Account and security" (Password, Privacy), then "Pulse" (Pulse
+  notes, Memory).
+- **Below, full width**: "Your data" - its cards sit side by side.
+
+Each group is a `SettingsGroup` (`components/settings/SettingsGroup.tsx`): a
+small uppercase heading with an id (`#settings-targets` and so on, which the
+chips under the page header jump to), then its cards stacked. The two columns
+are independent stacks, not grid rows, so a tall group on one side never leaves
+a hole on the other. Adding a card is one line, `<Reveal><Card /></Reveal>`,
+inside the group it belongs to. Below `lg` everything is one column: left
+column first, then right, then the data row.
+
+Connected apps shows a card per app (Claude, ChatGPT). Not connected, it says
+who can set it up and offers Connect, which opens a step-by-step guide in a
+`Modal` (steps listed with the current one open, Back/Next, a step counter, and
+the connector address with Copy). Connected, it shows a green badge, what the
+app may do and Disconnect behind a `ConfirmationDialog`.
+
 ## Icons
 
 **One source: Lucide** (`lucide-react`), everywhere - navigation, buttons, metric
 labels, status, checklist items, achievements.
+
+**The one exception: brand marks for connected apps.** "Connect Claude" next
+to a generic plug does not say which app it means, so the Connected apps cards
+show the Claude and OpenAI marks (`components/settings/BrandIcons.tsx`). The
+paths are copied from simple-icons (CC0), not drawn, and simple-icons is not a
+dependency. The marks are their owners' trademarks and are used only to
+identify the integration. Nothing else gets a brand mark.
 
 ### Why the custom artwork was removed
 
