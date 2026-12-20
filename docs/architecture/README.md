@@ -237,7 +237,7 @@ suite reloads modules per test and an import would bind to a stale copy.
 | `achievements.py` | The achievement catalogue and unlock rules |
 | `locks.py` | The 7-day edit window, answered with HTTP 423 |
 | `pantry.py` | The inventory: default staples from `data/pantry_defaults.json`, listing, adding, hiding. Shared by `nutrition_api.py` and Pulse's tools |
-| `weekly_reviews.py`, `weekly_template.py` | The Sunday 9 PM Eastern reviews, and the template used without AI |
+| `weekly_reviews.py`, `weekly_template.py` | The Sunday 8 AM (local) reviews, and the template used without AI |
 | `assistant/` | Pulse. See below |
 
 ### Pulse, the assistant
@@ -351,7 +351,7 @@ recycled by `max_requests`.
 
 | Job | Module | Lease | What it does |
 |---|---|---|---|
-| Sunday reviews | `weekly_reviews.py` | `weekly_reviews`, 300 s | At 9 PM US Eastern on Sunday, writes every active account's weekly review via `feed_api`, one account at a time. Records the run in `weekly_review_runs`; retries failed accounts with backoff (15 min doubling to 6 h, at most 8 attempts). Weeks with under three recorded days use `weekly_template.py` without AI. Off with `NEURAL_LOG_WEEKLY_REVIEWS=0` |
+| Sunday reviews | `weekly_reviews.py` | `weekly_reviews`, 300 s | At 8 AM on Sunday in each account's own time zone (`users.time_zone`), writes that account's weekly review via `feed_api`. Tracks each account and week in `weekly_review_accounts` and the week in `weekly_review_runs`; retries failed accounts with backoff (15 min doubling to 6 h, at most 8 attempts). Weeks with under three recorded days use `weekly_template.py` without AI. Off with `NEURAL_LOG_WEEKLY_REVIEWS=0` |
 | Pulse notes | `assistant/proactive.py` | `pulse_notes`, 150 s, held and renewed | Each minute, for each person in their own time zone, writes due notes: rule notes in plain SQL (streak, lunch, study, goal, task), and the morning brief and optional evening wrap-up with the cheap model or a template. At most three a day, never in quiet hours. Optionally pushes to a phone via `assistant/push.py`. Off with `NEURAL_LOG_PULSE_NOTES=0` |
 
 A third, shorter job is the **memory sweep** in `memory_api.py`. When a Pulse

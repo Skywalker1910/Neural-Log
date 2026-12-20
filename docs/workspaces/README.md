@@ -27,7 +27,7 @@ logging anything rescores the attributes and XP the same way.
 | Goals and habits | Goals with milestones, tasks, and habits with their own schedules and streaks | `/goals` | [HABITS.md](HABITS.md) |
 | Analytics | Trends over 7 days to all time, an adherence heatmap and attribute movement | `/analytics` | [ANALYTICS.md](ANALYTICS.md) |
 | History | "See all" for every kind of log, and the 7-day edit lock | `/history/:kind` | [HISTORY-AND-LOCKS.md](HISTORY-AND-LOCKS.md) |
-| Books and the weekly feed | The exercise, recipe and journal books, the Library shelf, and The Weekly Letter written every Sunday at 9 PM ET | `/library`, `/feed` | [BOOKS-AND-FEED.md](BOOKS-AND-FEED.md) |
+| Books and the weekly feed | The exercise, recipe and journal books, the Library shelf, and The Weekly Letter written every Sunday at 8 AM in your time zone | `/library`, `/feed` | [BOOKS-AND-FEED.md](BOOKS-AND-FEED.md) |
 | Onboarding, Profile, Settings | The first-run flow that sets targets, your profile, and your account settings | `/welcome`, `/profile`, `/settings` | [ONBOARDING.md](ONBOARDING.md) |
 | Achievements | Levels, badges and the leaderboard | `/achievements` | [GAMIFICATION.md](../progression/GAMIFICATION.md), [XP.md](../progression/XP.md) |
 

@@ -137,9 +137,10 @@ try {
   await section.getByText('Times are in your account time zone, America / New York.').waitFor()
   assert.equal(await section.getByRole('combobox').count(), 0)
 
-  // The account time zone card, wherever Settings places it.
+  // The account time zone card, in Account and security.
   const zoneCard = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Time zone', exact: true }) })
-  if (await zoneCard.count()) {
+  assert.equal(await zoneCard.count(), 1, 'the Time zone card is on Settings')
+  {
     await zoneCard.getByText('Sunday at 8:00 AM').waitFor()
     await zoneCard.getByText('This device is set to Asia / Kolkata.').waitFor()
     await zoneCard.getByLabel('Change time zone').fill('london')
@@ -154,8 +155,6 @@ try {
     await zoneCard.scrollIntoViewIfNeeded()
     await page.screenshot({ path: `${artifacts}/time-zone.png`, fullPage: true })
     await noSidewaysScroll('the time zone card')
-  } else {
-    console.log('(The Time zone card is not on Settings yet, so it was not checked here.)')
   }
   await section.scrollIntoViewIfNeeded()
   await page.screenshot({ path: `${artifacts}/settings.png`, fullPage: true })

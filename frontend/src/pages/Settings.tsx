@@ -11,6 +11,7 @@ import { ConnectedApps } from '../components/settings/ConnectedApps'
 import { PulseNotesSettings } from '../components/settings/PulseNotesSettings'
 import { SettingsGroup } from '../components/settings/SettingsGroup'
 import { TargetSettings, UnitSettings } from '../components/settings/TargetSettings'
+import { TimeZoneSettings } from '../components/settings/TimeZoneSettings'
 import { Card } from '../components/ui/Card'
 import { Reveal } from '../components/ui/Reveal'
 
@@ -134,9 +135,9 @@ export function Settings() {
           </div>
 
           <div className="flex min-w-0 flex-col gap-8">
-            {/* Time zone and account deletion belong here too. */}
             <SettingsGroup id="account" title="Account and security" icon={ShieldCheck}
-                           description="Signing in, and what other people can see">
+                           description="Signing in, your time zone, and what other people can see">
+              <Reveal><TimeZoneSettings /></Reveal>
               <Reveal><PasswordSettings /></Reveal>
               <Reveal><PrivacySettings /></Reveal>
             </SettingsGroup>
