@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ChevronRight, X, type LucideIcon } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
-import { accentBg, accentText, type Accent } from '../../navigation'
+import { accentText, type Accent } from '../../navigation'
 import { Button } from '../ui/Button'
+import { CardAccentContext } from '../ui/cardAccent'
 import { ConfirmationDialog } from '../ui/ConfirmationDialog'
 import { ZoneDraftContext, type ZoneDraftRegistry } from './zoneDrafts'
 
@@ -38,9 +39,7 @@ export function ZoneTile({ id, title, description, icon: Icon, accent, lines, on
       className="group flex h-full min-w-0 flex-col rounded-xl border border-line bg-surface-card p-5 text-left transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       <span className="flex items-start gap-3">
-        <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg', accentBg[accent])}>
-          <Icon size={20} className={accentText[accent]} aria-hidden />
-        </span>
+        <Icon size={22} className={cn('mt-0.5 shrink-0', accentText[accent])} aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block text-section text-ink">{title}</span>
           <span className="block text-meta text-ink-subtle">{description}</span>
@@ -170,9 +169,7 @@ export function ZonePanel({ title, description, icon: Icon, accent, onClose, not
         className="flex h-full w-full max-w-5xl flex-col overflow-hidden border-line bg-surface-base shadow-overlay outline-none sm:h-auto sm:max-h-[min(90vh,960px)] sm:rounded-xl sm:border"
       >
         <header className="flex items-start gap-3 border-b border-line px-5 py-4">
-          <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg', accentBg[accent])}>
-            <Icon size={20} className={accentText[accent]} aria-hidden />
-          </span>
+          <Icon size={24} className={cn('mt-1 shrink-0', accentText[accent])} aria-hidden />
           <div className="min-w-0 flex-1">
             <h2 className="text-heading text-ink">{title}</h2>
             <p className="text-meta text-ink-subtle">{description}</p>
@@ -184,7 +181,10 @@ export function ZonePanel({ title, description, icon: Icon, accent, onClose, not
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-          <ZoneDraftContext.Provider value={registry}>{children}</ZoneDraftContext.Provider>
+          <ZoneDraftContext.Provider value={registry}>
+            {/* Every card inside wears the zone's colour. */}
+            <CardAccentContext.Provider value={accent}>{children}</CardAccentContext.Provider>
+          </ZoneDraftContext.Provider>
         </div>
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3.5">

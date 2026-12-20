@@ -50,7 +50,7 @@ interface ZoneDef {
 const ZONES: ZoneDef[] = [
   { id: 'targets', title: 'Targets and units', icon: SlidersHorizontal, accent: 'discipline',
     description: 'What your days are measured against' },
-  { id: 'account', title: 'Account and security', icon: ShieldCheck, accent: 'recovery',
+  { id: 'account', title: 'Account and security', icon: ShieldCheck, accent: 'brand',
     description: 'Time zone, password and who can see you',
     note: 'A new password is set when you press Change.' },
   { id: 'apps', title: 'Apps and integrations', icon: PlugZap, accent: 'learning',
