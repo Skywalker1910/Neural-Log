@@ -120,8 +120,8 @@ There is no cron inside the container and no queue. Instead `post_fork` in
 
 | Thread | Module | What it does |
 |---|---|---|
-| Weekly reviews | `weekly_reviews.py` | Writes every active account's weekly review on Sunday at 9 PM US Eastern, with catch-up after downtime and spaced retries for accounts that failed |
-| Pulse notes | `assistant/proactive.py` | Each minute, works out which notes are due in each person's time zone and writes them; optionally sends them as Web Push |
+| Weekly reviews | `weekly_reviews.py` | Writes each active account's weekly letter on Sunday at 8 AM in that account's time zone, with catch-up after downtime and spaced retries per account (state in `weekly_review_accounts`, summary in `weekly_review_runs`) |
+| Pulse notes | `assistant/proactive.py` | Each minute, works out which notes are due in each person's account time zone and writes them; optionally sends them as Web Push |
 
 The threads start in `post_fork` rather than at import because, with
 `preload_app`, a thread started in the master does not survive the fork. Both

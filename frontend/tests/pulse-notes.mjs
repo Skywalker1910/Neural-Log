@@ -7,7 +7,9 @@ import { chromium } from 'playwright'
  * Pulse notes on a phone (402 px): the launcher's dot, the inbox at the top of
  * the panel (read on open, an action that starts a chat, dismiss), a tapped
  * push notification opening Pulse, and the Settings section - all with no
- * sideways scroll.
+ * sideways scroll. Pulse notes no longer has its own zone picker: it points at
+ * the account time zone, whose card (TimeZoneSettings) is checked too when
+ * Settings shows it.
  */
 
 const baseURL = process.env.BROWSER_TEST_URL || 'http://127.0.0.1:4173'
@@ -30,10 +32,12 @@ let prefs = {
   study_enabled: true, goal_enabled: true, task_enabled: true, brief_time: '07:30', wrapup_time: '21:00',
   quiet_start: '22:00', quiet_end: '07:00', time_zone: 'America/New_York', push_enabled: false,
 }
-const calls = { readAll: 0, dismissed: [], puts: [] }
+let account = { time_zone: 'America/New_York', chosen: false, default: 'America/New_York', today: '2026-12-17' }
+const calls = { readAll: 0, dismissed: [], puts: [], zonePuts: [] }
 const sent = []
 
-const context = await browser.newContext({ viewport: { width: 402, height: 874 }, reducedMotion: 'reduce', isMobile: true, hasTouch: true })
+// A device in Kolkata, so the time zone card has a different zone to offer.
+const context = await browser.newContext({ viewport: { width: 402, height: 874 }, reducedMotion: 'reduce', isMobile: true, hasTouch: true, timezoneId: 'Asia/Kolkata' })
 await context.route('**/api/**', async route => {
   const request = route.request()
   const path = new URL(request.url()).pathname
@@ -63,6 +67,14 @@ await context.route('**/api/**', async route => {
     prefs = { ...prefs, ...changes }
     body = { preferences: prefs, push: { available: false, public_key: null, devices: 0 }, daily_cap: 3 }
   }
+  else if (path === '/api/account/time-zone' && request.method() === 'PUT') {
+    const { time_zone } = JSON.parse(request.postData())
+    calls.zonePuts.push(time_zone)
+    account = { ...account, time_zone, chosen: true }
+    prefs = { ...prefs, time_zone }
+    body = account
+  }
+  else if (path === '/api/account/time-zone') body = account
   else if (path === '/api/pulse/preferences') body = { preferences: prefs, push: { available: false, public_key: null, devices: 0 }, daily_cap: 3 }
   if (body === undefined) await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'No fixture.' }) })
   else await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
@@ -121,6 +133,30 @@ try {
   for (let i = 0; i < 20 && calls.puts.length < 2; i += 1) await page.waitForTimeout(50)
   assert.deepEqual(calls.puts[1], { brief_time: '06:45' })
   await section.getByText('Phone notifications are not set up on this server yet').waitFor()
+  // The zone lives on the account now: a pointer, not a picker.
+  await section.getByText('Times are in your account time zone, America / New York.').waitFor()
+  assert.equal(await section.getByRole('combobox').count(), 0)
+
+  // The account time zone card, wherever Settings places it.
+  const zoneCard = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Time zone', exact: true }) })
+  if (await zoneCard.count()) {
+    await zoneCard.getByText('Sunday at 8:00 AM').waitFor()
+    await zoneCard.getByText('This device is set to Asia / Kolkata.').waitFor()
+    await zoneCard.getByLabel('Change time zone').fill('london')
+    await zoneCard.getByRole('combobox', { name: 'Time zone' }).selectOption('Europe/London')
+    for (let i = 0; i < 40 && calls.zonePuts.length === 0; i += 1) await page.waitForTimeout(50)
+    assert.deepEqual(calls.zonePuts, ['Europe/London'])
+    await zoneCard.getByRole('button', { name: 'Use this device’s time zone' }).click()
+    for (let i = 0; i < 40 && calls.zonePuts.length < 2; i += 1) await page.waitForTimeout(50)
+    assert.deepEqual(calls.zonePuts, ['Europe/London', 'Asia/Kolkata'])
+    await zoneCard.getByText('This device is set to').waitFor({ state: 'detached' })
+    await section.getByText('Times are in your account time zone, Asia / Kolkata.').waitFor()
+    await zoneCard.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `${artifacts}/time-zone.png`, fullPage: true })
+    await noSidewaysScroll('the time zone card')
+  } else {
+    console.log('(The Time zone card is not on Settings yet, so it was not checked here.)')
+  }
   await section.scrollIntoViewIfNeeded()
   await page.screenshot({ path: `${artifacts}/settings.png`, fullPage: true })
   await noSidewaysScroll('Settings')

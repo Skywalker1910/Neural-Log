@@ -1,6 +1,6 @@
 from flask import (
     Flask, abort, render_template, request, jsonify, send_file, send_from_directory,
-    session, redirect, url_for
+    session, redirect, url_for, has_request_context
 )
 from datetime import date as date_cls, datetime, timedelta, timezone
 import io
@@ -24,6 +24,7 @@ import xp_config
 import achievements
 import locks
 import pantry
+import time_zones
 
 load_dotenv()
 
@@ -390,14 +391,29 @@ def client_today(raw):
     evening - Home would roll over to an empty day at 7 PM Eastern. The browser
     knows the user's calendar date and sends it as ?today=. Anything more than a
     day from the server's date is not a timezone difference, so it is ignored
-    rather than letting the dashboard be pointed at an arbitrary day.
+    rather than letting the dashboard be pointed at an arbitrary day. Without a
+    believable browser date, the account's time zone decides (time_zones.py).
     """
     server = datetime.now(timezone.utc).date()
     try:
         candidate = datetime.strptime(raw or '', '%Y-%m-%d').date()
     except ValueError:
-        return server
-    return candidate if abs((candidate - server).days) <= 1 else server
+        return _account_today() or server
+    return candidate if abs((candidate - server).days) <= 1 else (_account_today() or server)
+
+
+def _account_today():
+    """The signed-in person's date in their account time zone, or None outside
+    a request. The fallback when the browser sends no believable date."""
+    if not has_request_context() or not session.get('user_id'):
+        return None
+    conn = get_db_connection()
+    try:
+        return time_zones.local_today(conn, session['user_id'])
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
 
 
 #: How many calendar days the Home trend covers, ending today.
@@ -904,10 +920,15 @@ def register():
         # declares DEFAULT 'Batman Path' and SQLite cannot change a column default
         # without rebuilding the table - so leaving it out would keep stamping
         # every new account with a Path that no longer exists.
+        # The browser's time zone, when the sign-up page sends one
+        # (Intl.DateTimeFormat().resolvedOptions().timeZone). Anything unknown
+        # is left unset, which reads as America/New_York until it is chosen.
+        zone = data.get('time_zone')
+        zone = zone if time_zones.is_valid(zone) else None
         cursor.execute(
-            'INSERT INTO users (username, password_hash, email, is_admin, selected_path) '
-            'VALUES (?, ?, ?, ?, NULL)',
-            (username, password_hash, email, is_admin)
+            'INSERT INTO users (username, password_hash, email, is_admin, selected_path, time_zone) '
+            'VALUES (?, ?, ?, ?, NULL, ?)',
+            (username, password_hash, email, is_admin, zone)
         )
         user_id = cursor.lastrowid
 
@@ -2310,6 +2331,10 @@ init_memory(app, get_db_connection, login_required)
 # Pulse notes: the inbox, its settings and push devices (assistant/proactive.py
 # writes the notes).
 pulse_api.init_pulse(app, get_db_connection, login_required)
+
+# The account's time zone: one setting read by the weekly letter, Pulse notes,
+# connected apps and the fallback "today" (time_zones.py).
+time_zones.init_time_zone(app, get_db_connection, login_required)
 
 # Connected apps: Claude and ChatGPT over MCP. mcp_auth is the OAuth server that
 # signs an app in as one person; mcp_server runs Pulse's tools for it, writing

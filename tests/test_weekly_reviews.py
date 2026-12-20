@@ -1,4 +1,4 @@
-"""Sunday 9 PM Eastern reviews, written for every account without being asked."""
+"""Sunday 8 AM letters, written for every account in its own time zone without being asked."""
 from datetime import date, datetime, timezone
 
 import pytest
@@ -19,27 +19,43 @@ def utc(*parts):
 
 # --- when a week is due -------------------------------------------------------
 
-def test_the_week_is_due_at_nine_pm_eastern_not_before():
-    # 20:59 EDT is 00:59 UTC on Monday: still last week's review.
-    assert weekly_reviews.due_week_end(utc(2026, 9, 21, 0, 59)) == date(2026, 9, 13)
-    # 21:00 EDT: this Sunday's.
-    assert weekly_reviews.due_week_end(utc(2026, 9, 21, 1, 0)) == SUMMER_SUNDAY
+def test_the_week_is_due_at_eight_am_not_before():
+    # 07:59 EDT is 11:59 UTC on Sunday: still last week's letter.
+    assert weekly_reviews.due_week_end(utc(2026, 9, 20, 11, 59)) == date(2026, 9, 13)
+    # 08:00 EDT: the letter for the week ending today.
+    assert weekly_reviews.due_week_end(utc(2026, 9, 20, 12, 0)) == SUMMER_SUNDAY
 
 
-def test_nine_pm_follows_daylight_saving():
-    # In December 9 PM Eastern is 02:00 UTC, not 01:00.
-    assert weekly_reviews.due_week_end(utc(2026, 12, 14, 1, 30)) == date(2026, 12, 6)
-    assert weekly_reviews.due_week_end(utc(2026, 12, 14, 2, 0)) == WINTER_SUNDAY
+def test_eight_am_follows_daylight_saving():
+    # In December 8 AM Eastern is 13:00 UTC, not 12:00.
+    assert weekly_reviews.due_week_end(utc(2026, 12, 13, 12, 30)) == date(2026, 12, 6)
+    assert weekly_reviews.due_week_end(utc(2026, 12, 13, 13, 0)) == WINTER_SUNDAY
+    # London too: 08:00 BST is 07:00 UTC in September, 08:00 GMT is 08:00 UTC in December.
+    assert weekly_reviews.due_week_end(utc(2026, 9, 20, 7, 0), 'Europe/London') == SUMMER_SUNDAY
+    assert weekly_reviews.due_week_end(utc(2026, 12, 13, 7, 59), 'Europe/London') == date(2026, 12, 6)
+    assert weekly_reviews.due_week_end(utc(2026, 12, 13, 8, 0), 'Europe/London') == WINTER_SUNDAY
+
+
+def test_each_zone_reaches_sunday_morning_at_its_own_moment():
+    # 08:00 IST is 02:30 UTC; Saturday evening in New York, Sunday night in London.
+    assert weekly_reviews.due_week_end(utc(2026, 9, 20, 2, 29), 'Asia/Kolkata') == date(2026, 9, 13)
+    assert weekly_reviews.due_week_end(utc(2026, 9, 20, 2, 30), 'Asia/Kolkata') == SUMMER_SUNDAY
+    assert weekly_reviews.due_week_end(utc(2026, 9, 20, 2, 30), 'America/New_York') == date(2026, 9, 13)
+    # An unknown or missing zone is read as the default, New York.
+    assert weekly_reviews.due_week_end(utc(2026, 9, 20, 12, 0), None) == SUMMER_SUNDAY
+    assert weekly_reviews.due_week_end(utc(2026, 9, 20, 11, 0), 'Mars/Olympus') == date(2026, 9, 13)
 
 
 def test_midweek_the_due_week_is_the_last_one_that_closed():
     assert weekly_reviews.due_week_end(utc(2026, 9, 24, 15, 0)) == SUMMER_SUNDAY   # Thursday
     assert weekly_reviews.due_week_end(utc(2026, 9, 26, 23, 0)) == SUMMER_SUNDAY   # Saturday
+    # Saturday night in New York is already Sunday 08:00 in Kolkata.
+    assert weekly_reviews.due_week_end(utc(2026, 9, 27, 3, 0), 'Asia/Kolkata') == date(2026, 9, 27)
 
 
 # --- the run ----------------------------------------------------------------
 
-AFTER_SUMMER_SUNDAY = utc(2026, 9, 21, 1, 5)
+AFTER_SUMMER_SUNDAY = utc(2026, 9, 20, 12, 5)        # 08:05 in New York
 
 
 @pytest.fixture
@@ -161,7 +177,8 @@ def test_a_retry_only_calls_the_ai_for_accounts_that_failed(accounts, client, mo
     assert weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY)['failed'] == 1
     fixed = provider(monkeypatch)
     tally = weekly_reviews.run_due(accounts.get_db_connection, now=AFTER_SUMMER_SUNDAY + timedelta(minutes=20))
-    assert (tally['written'], tally['already_written']) == (1, 1)
+    # Only the account that failed is attempted again.
+    assert (tally['accounts'], tally['written'], tally['already_written']) == (1, 1, 0)
     assert (len(failing.requests), len(fixed.requests)) == (1, 1)
 
 
@@ -242,3 +259,152 @@ def test_gunicorn_starts_the_scheduler_in_each_worker(app_module, monkeypatch):
     assert hooks['preload_app'] is True
     hooks['post_fork'](server=None, worker=None)
     assert started == [app_module.get_db_connection]
+
+
+# --- one letter per person, at their own Sunday 08:00 --------------------------
+
+ZONES = {'in_new_york': 'America/New_York', 'in_kolkata': 'Asia/Kolkata', 'in_london': 'Europe/London'}
+
+
+@pytest.fixture
+def world(client, app_module, monkeypatch):
+    """Three people who logged three days that week, each in a different zone."""
+    monkeypatch.setattr(config, 'is_configured', lambda: True)
+    for name, zone in ZONES.items():
+        register(client, username=name)
+        assert client.put('/api/account/time-zone', json={'time_zone': zone}).status_code == 200
+        for day in ('2026-09-16', '2026-09-17', '2026-09-18'):
+            client.post('/api/sleep', json={'date': day, 'duration_minutes': 450})
+        client.post('/logout')
+    return app_module
+
+
+def _letters(app_module, week='2026-09-20'):
+    conn = app_module.get_db_connection()
+    try:
+        return [row['username'] for row in conn.execute(
+            'SELECT u.username FROM weekly_posts p JOIN users u ON u.id = p.user_id '
+            "WHERE p.week_end = ? AND p.report IS NOT NULL ORDER BY u.username", (week,))]
+    finally:
+        conn.close()
+
+
+def test_each_person_gets_their_letter_at_their_own_sunday_8am(world, monkeypatch):
+    fake = provider(monkeypatch)
+    run = lambda *parts: weekly_reviews.run_due(world.get_db_connection, now=utc(2026, 9, *parts))  # noqa: E731
+
+    run(20, 2, 29)                       # 07:59 in Kolkata: nobody yet
+    assert _letters(world) == []
+    run(20, 2, 30)                       # 08:00 IST
+    assert _letters(world) == ['in_kolkata']
+    run(20, 6, 59)                       # 07:59 BST in London
+    assert _letters(world) == ['in_kolkata']
+    run(20, 7, 0)                        # 08:00 BST
+    assert _letters(world) == ['in_kolkata', 'in_london']
+    run(20, 11, 59)                      # 07:59 EDT in New York
+    assert _letters(world) == ['in_kolkata', 'in_london']
+    run(20, 12, 0)                       # 08:00 EDT
+    assert _letters(world) == ['in_kolkata', 'in_london', 'in_new_york']
+    assert len(fake.requests) == 3
+
+    # Asked again all week, nobody is written twice.
+    for day, hour in ((20, 12), (20, 23), (22, 9), (26, 23)):
+        assert run(day, hour, 1) is None
+    assert len(fake.requests) == 3
+
+
+def test_the_week_summary_closes_once_everyone_who_reached_it_is_done(world, monkeypatch):
+    provider(monkeypatch)
+    weekly_reviews.run_due(world.get_db_connection, now=utc(2026, 9, 20, 2, 30))
+    summary = _run_row(world)
+    assert (summary['accounts'], summary['written']) == (1, 1) and summary['finished_at']
+    weekly_reviews.run_due(world.get_db_connection, now=utc(2026, 9, 20, 12, 0))
+    summary = _run_row(world)
+    assert (summary['accounts'], summary['written'], summary['failed']) == (3, 3, 0)
+
+
+def test_a_failure_in_one_zone_is_retried_on_its_own_clock(world, monkeypatch):
+    from datetime import timedelta
+    provider(monkeypatch, text=RuntimeError('provider down'))
+    kolkata_morning = utc(2026, 9, 20, 2, 30)
+    tally = weekly_reviews.run_due(world.get_db_connection, now=kolkata_morning)
+    # The other two are still on the 13th, a week before their accounts existed.
+    assert tally['weeks'] == ['2026-09-13', '2026-09-20']
+    assert (tally['failed'], tally['no_activity'], tally['finished']) == (1, 2, False)
+    assert _run_row(world)['finished_at'] is None
+    # Not every minute; after 15 minutes, and then it works.
+    assert weekly_reviews.run_due(world.get_db_connection, now=kolkata_morning + timedelta(minutes=10)) is None
+    fixed = provider(monkeypatch)
+    tally = weekly_reviews.run_due(world.get_db_connection, now=kolkata_morning + timedelta(minutes=15))
+    assert (tally['written'], tally['attempt'], tally['finished']) == (1, 2, True)
+    assert _letters(world) == ['in_kolkata'] and len(fixed.requests) == 1
+
+
+def test_a_zone_change_takes_effect_and_never_writes_a_week_twice(world, client, monkeypatch):
+    fake = provider(monkeypatch)
+    saturday_night_in_new_york = utc(2026, 9, 20, 3, 0)    # Sunday 08:30 in Kolkata
+    weekly_reviews.run_due(world.get_db_connection, now=saturday_night_in_new_york)
+    assert _letters(world) == ['in_kolkata']
+
+    # New York moves to Kolkata: their Sunday morning has already come.
+    login(client, username='in_new_york')
+    client.put('/api/account/time-zone', json={'time_zone': 'Asia/Kolkata'})
+    weekly_reviews.run_due(world.get_db_connection, now=saturday_night_in_new_york)
+    assert _letters(world) == ['in_kolkata', 'in_new_york']
+
+    # ...and back again: their New York Sunday morning finds the letter written.
+    client.put('/api/account/time-zone', json={'time_zone': 'America/New_York'})
+    before = len(fake.requests)
+    weekly_reviews.run_due(world.get_db_connection, now=utc(2026, 9, 20, 12, 0))
+    assert _letters(world) == ['in_kolkata', 'in_london', 'in_new_york']
+    assert len(fake.requests) == before + 1          # London's, nobody else's
+    conn = world.get_db_connection()
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM weekly_posts WHERE week_end = '2026-09-20'").fetchone()[0] == 3
+    finally:
+        conn.close()
+
+
+def _switch_over_sql():
+    """The statement migration 039 runs to close the old job's last week."""
+    from pathlib import Path
+    text = (Path(__file__).resolve().parent.parent / 'migrations' / '039_time_zone.sql').read_text()
+    return text[text.index('INSERT OR IGNORE INTO weekly_review_accounts'):].rstrip().rstrip(';')
+
+
+def test_letters_from_the_old_9pm_job_are_not_written_again(accounts, monkeypatch):
+    """Sunday 2026-09-20 was written at 9 PM Eastern; the new code arrives on Monday."""
+    import feed_api
+    provider(monkeypatch)
+    conn = accounts.get_db_connection()
+    for (user_id,) in conn.execute('SELECT id FROM users').fetchall():
+        feed_api.write_review(conn, user_id, SUMMER_SUNDAY, scheduled=True)
+    conn.execute("INSERT INTO weekly_review_runs (week_end, finished_at, attempts) "
+                 "VALUES ('2026-09-20', '2026-09-21 01:05:00', 1)")
+    conn.execute(_switch_over_sql())
+    conn.commit()
+    conn.close()
+
+    fake = provider(monkeypatch)
+    # Monday morning UTC: the 20th is still the due week in every zone.
+    assert weekly_reviews.run_due(accounts.get_db_connection, now=utc(2026, 9, 21, 9, 0)) is None
+    assert fake.requests == []
+    # And next Sunday is business as usual.
+    assert weekly_reviews.run_due(accounts.get_db_connection, now=utc(2026, 9, 27, 12, 0))['week_end'] == '2026-09-27'
+
+
+def test_an_unfinished_week_from_the_old_job_is_picked_up_without_rewriting(accounts, client, monkeypatch):
+    """The old job wrote one account and was still retrying the other when the switch came."""
+    provider(monkeypatch)
+    login(client, username='active_one')
+    assert client.post('/api/feed/posts', json={'end': '2026-09-20'}).status_code == 201
+    conn = accounts.get_db_connection()
+    conn.execute("INSERT INTO weekly_review_runs (week_end, attempts, failed) VALUES ('2026-09-20', 2, 1)")
+    conn.execute(_switch_over_sql())
+    conn.commit()
+    conn.close()
+
+    fake = provider(monkeypatch)
+    tally = weekly_reviews.run_due(accounts.get_db_connection, now=utc(2026, 9, 21, 9, 0))
+    assert (tally['written'], tally['already_written']) == (1, 1)
+    assert len(fake.requests) == 1

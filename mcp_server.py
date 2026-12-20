@@ -32,13 +32,13 @@ import re
 import threading
 import time
 from collections import deque
-from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, make_response, request
 
 import mcp_auth
+import time_zones
 from assistant import actions as action_log
-from assistant import proactive, store, tools
+from assistant import store, tools
 
 mcp_bp = Blueprint('mcp', __name__)
 
@@ -227,10 +227,9 @@ def tool_list():
 # --- running a tool -------------------------------------------------------------
 
 def _today(conn, user_id):
-    """The person's own date, from the time zone Pulse notes keep. The server
-    runs in UTC, which is tomorrow for an American every evening."""
-    prefs = proactive.preferences(conn, user_id)
-    return proactive.local_now(datetime.now(timezone.utc), prefs).date().isoformat()
+    """The person's own date, in their account time zone (time_zones.py). The
+    server runs in UTC, which is tomorrow for an American every evening."""
+    return time_zones.local_today(conn, user_id).isoformat()
 
 
 def _result(payload, is_error=False):

@@ -4,6 +4,8 @@ from datetime import date as _date, datetime, timedelta
 
 from flask import Blueprint, jsonify, request, session
 
+import time_zones
+import weekly_reviews
 import weekly_template
 from assistant import agent, config, usage, weekly
 from api_support import deferred
@@ -206,8 +208,9 @@ def feed_posts():
     conn = _get_db()
     try:
         user_id = session['user_id']
-        today = _date.today()
-        end = today - timedelta(days=today.weekday() + 1)
+        # The latest week whose letter is due: the one ending today from 8 AM
+        # Sunday on the person's own clock, the same rule the scheduler uses.
+        end = weekly_reviews.due_week_end(zone=time_zones.user_time_zone(conn, user_id))
         snapshot = _snapshot(conn, user_id, end)
         rows = conn.execute(
             'SELECT * FROM weekly_posts WHERE user_id = ? AND report IS NOT NULL '
@@ -229,12 +232,15 @@ def create_feed_post():
         if not isinstance(data, dict) or not isinstance(data.get('end'), str):
             raise ValueError()
         end = _date.fromisoformat(data['end'])
-        if end.weekday() != 6 or end >= _date.today() or end.year < 2000:
+        if end.weekday() != 6 or end.year < 2000:
             raise ValueError()
     except (ValueError, TypeError):
         return jsonify({'error': 'Choose a completed week ending on a Sunday.'}), 400
     conn = _get_db()
     try:
+        # A week is ready from 8 AM on its Sunday, on the person's own clock.
+        if end > weekly_reviews.due_week_end(zone=time_zones.user_time_zone(conn, session['user_id'])):
+            return jsonify({'error': 'Choose a completed week ending on a Sunday.'}), 400
         status, body = write_review(conn, session['user_id'], end, refresh=data.get('refresh') is True)
     finally:
         conn.close()
@@ -245,7 +251,7 @@ def write_review(conn, user_id, end, refresh=False, scheduled=False):
     """Write (or return) one account's review of the week ending `end`.
 
     Returns `(http_status, body)`. Shared by the Feed's request and the Sunday
-    scheduler (weekly_reviews.py), so a review written at 9 PM on Sunday is the
+    scheduler (weekly_reviews.py), so a review written at 8 AM on Sunday is the
     same review the Feed would have written when opened - same budget check,
     same evidence, and the same claim on the row, so the two cannot both write
     it at once. `scheduled` skips only the per-person rate limit, which exists

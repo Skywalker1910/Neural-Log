@@ -75,16 +75,18 @@ function Nameplate({ editions, onOpen }: { editions: WeeklyPost[]; onOpen: (id: 
 /** The back page: the next edition's date, the mark, and the end of the paper. */
 function BackPage({ editions }: { editions: number }) {
   const today = todayISO()
-  const untilSunday = (7 - new Date(`${today}T12:00:00`).getDay()) % 7
+  // Filed at 8 AM on Sunday: after that, the next one is a week away.
+  const sunday = (7 - new Date(`${today}T12:00:00`).getDay()) % 7
+  const untilSunday = sunday === 0 && new Date().getHours() >= 8 ? 7 : sunday
   const next = shiftISO(today, untilSunday)
   return <div className="np-back">
     <div className="np-cover-ears"><span>Vol. I</span><span>Back page</span></div>
     <p className="np-back-flag">{PAPER}</p>
-    <div className="np-cover-strip"><span>{editions} {editions === 1 ? 'edition' : 'editions'} filed</span><span>Next: {untilSunday ? fullDate(next) : 'tonight'}</span></div>
+    <div className="np-cover-strip"><span>{editions} {editions === 1 ? 'edition' : 'editions'} filed</span><span>Next: {untilSunday ? fullDate(next) : 'this morning at 8'}</span></div>
     <div className="np-back-lead">
       <p className="np-kicker">Coming next Sunday</p>
       <p className="np-back-headline">Next week’s letter is being written.</p>
-      <p className="np-back-deck">Every Sunday at 9 PM Eastern, Pulse reads the week you just finished and files a new edition. The more of your days you record, the more it has to report.</p>
+      <p className="np-back-deck">Every Sunday at 8 AM your time, Pulse reads the week you just finished and files a new edition. The more of your days you record, the more it has to report.</p>
     </div>
     <div className="np-back-sign">
       <span className="np-back-mark" aria-hidden />
@@ -185,7 +187,7 @@ function EditorsDesk() {
   return <div className="np-page np-desk">
     <p className="np-section-head">From the editor’s desk</p>
     <p className="np-desk-lead">Reflect. Adjust. Repeat.</p>
-    <p>Every Sunday at 9 PM Eastern, Pulse reads the Monday to Sunday you just finished and files one edition. Each one is kept here, in order, for you to turn back through.</p>
+    <p>Every Sunday at 8 AM your time, Pulse reads your week from Monday on and files one edition. Each one is kept here, in order, for you to turn back through.</p>
     <p>Reviews use your recorded activity, with the previous week for context. Personal journal text stays out of the paper.</p>
   </div>
 }
@@ -229,7 +231,7 @@ export function WeeklyLetterBook() {
     : <div className="rounded-2xl border border-line bg-surface-card p-8 text-center">
         <Newspaper size={32} className="mx-auto text-brand" />
         <h2 className="mt-5 font-serif text-2xl text-ink">The first edition is on its way.</h2>
-        <p className="mx-auto mt-3 max-w-md text-label leading-7 text-ink-muted">A new edition is filed every Sunday at 9 PM Eastern, from the days you recorded.</p>
+        <p className="mx-auto mt-3 max-w-md text-label leading-7 text-ink-muted">A new edition is filed every Sunday at 8 AM your time, from the days you recorded.</p>
         <Link to="/feed" className="mt-5 inline-block text-label text-brand">Open the Feed →</Link>
       </div>}
   </QueryBoundary>
@@ -253,12 +255,12 @@ export function Feed() {
   }
 
   return <>
-    <PageHeader title="The weekly letter" illustration="feed" description="Your private paper. A new edition arrives every Sunday at 9 PM Eastern, written from the days you recorded." icon={Sparkles} accent="brand" />
+    <PageHeader title="The weekly letter" illustration="feed" description="Your private paper. A new edition arrives every Sunday at 8 AM your time, written from the days you recorded." icon={Sparkles} accent="brand" />
     <QueryBoundary query={feed} loading={<SkeletonGrid />}>{(response) => <div className="mx-auto max-w-6xl space-y-6">
       {write.isPending && <div role="status" className="flex items-center gap-3 rounded-xl border border-brand/30 bg-brand-muted/30 p-5 text-label text-ink"><Sparkles size={18} className="animate-pulse text-brand" />Your weekly review is being written…</div>}
       {write.error && <div role="alert" className="rounded-xl border border-line p-5 text-meta text-ink-muted"><p>{write.error.message}</p><button type="button" className="mt-3 text-brand" onClick={() => writeWeek(selectedEnd || response.latest_week_end)}>Try again</button></div>}
       {response.posts.length === 0 && !write.isPending
-        ? <div className="rounded-2xl border border-line bg-surface-card p-8 text-center"><Newspaper size={32} className="mx-auto text-brand" /><h2 className="mt-5 font-serif text-2xl text-ink">Your first edition is taking shape.</h2><p className="mx-auto mt-3 max-w-md text-label leading-7 text-ink-muted">{!response.configured ? 'AI weekly reviews will be available when Pulse is configured. Your daily logs are ready whenever you are.' : !response.has_data ? 'Record meals, movement, sleep, or learning. Your first edition is written for you on the Sunday evening after a week with recorded activity.' : 'Your first weekly review brings your recorded days together.'}</p><Link to="/today" className="mt-5 inline-block text-label text-brand">Go to today’s log →</Link></div>
+        ? <div className="rounded-2xl border border-line bg-surface-card p-8 text-center"><Newspaper size={32} className="mx-auto text-brand" /><h2 className="mt-5 font-serif text-2xl text-ink">Your first edition is taking shape.</h2><p className="mx-auto mt-3 max-w-md text-label leading-7 text-ink-muted">{!response.configured ? 'AI weekly reviews will be available when Pulse is configured. Your daily logs are ready whenever you are.' : !response.has_data ? 'Record meals, movement, sleep, or learning. Your first edition is written for you on the Sunday morning after a week with recorded activity.' : 'Your first weekly review brings your recorded days together.'}</p><Link to="/today" className="mt-5 inline-block text-label text-brand">Go to today’s log →</Link></div>
         : response.posts.length > 0 && <WeeklyPaper posts={response.posts} active={active} onActive={setActive} />}
       {response.configured && <div className="np-desk-bar">
         <label>Review a week ending Sunday
