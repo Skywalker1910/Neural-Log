@@ -4,7 +4,7 @@ import { AnimatePresence } from 'motion/react'
 
 import { NOTE_PARAM } from '../../api/pulse'
 import { useAssistantState } from '../../api/queries'
-import { notifyAssistantClosed, onOpenAssistant, type OpenAssistantRequest } from '../../lib/assistantBus'
+import { notifyAssistantClosed, onCloseAssistant, onOpenAssistant, type OpenAssistantRequest } from '../../lib/assistantBus'
 import { cn } from '../../lib/cn'
 import './assistant.css'
 
@@ -33,6 +33,8 @@ export function AssistantLauncher() {
   // Today's "check in by chat" button fires this. Subscribed unconditionally:
   // hooks cannot be called after an early return, and it costs nothing.
   useEffect(() => onOpenAssistant(setRequest), [])
+  // The walkthrough tidying up between steps.
+  useEffect(() => onCloseAssistant(() => setRequest(null)), [])
 
   // ...and tidy the address bar.
   useEffect(() => {

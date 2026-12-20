@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router'
 import { LogOut, Menu } from 'lucide-react'
 
@@ -9,6 +9,7 @@ import { Modal } from '../ui/Modal'
 import { UserAvatar } from '../ui/UserAvatar'
 import { api } from '../../api/client'
 import { Button } from '../ui/Button'
+import { onTidyScreen } from '../tour/tourBus'
 
 const TAB_CLASSES =
   'flex flex-1 flex-col items-center justify-center gap-1 py-2 text-caption transition-colors duration-200 ease-apple active:scale-95'
@@ -22,6 +23,8 @@ export function BottomNav() {
   const user = useCurrentUser()
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
+  // The walkthrough closes the sheet before each step.
+  useEffect(() => onTidyScreen(() => setMoreOpen(false)), [])
 
   async function signOut() {
     setSigningOut(true)

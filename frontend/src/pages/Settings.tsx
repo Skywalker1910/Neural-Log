@@ -165,7 +165,7 @@ function HelpCard({ onTour }: { onTour: () => void }) {
   return (
     <Card title="Help" subtitle="How to use Neural Log" icon={CircleHelp} accent="lifestyle">
       <p className="mb-4 text-meta text-ink-subtle">
-        Search answers by area, try example Pulse messages, or take the two-minute tour of the
+        Search answers by area, try example Pulse messages, or take the hands-on tour of the
         features you will use most.
       </p>
       <div className="flex flex-wrap gap-2">
@@ -346,7 +346,7 @@ export function Settings() {
       </div>
 
       {open && (
-        <ZonePanel key={open.id} title={open.title} description={open.description} icon={open.icon}
+        <ZonePanel key={open.id} id={open.id} title={open.title} description={open.description} icon={open.icon}
                    accent={open.accent} note={open.note} onClose={closeZone}>
           <ZoneBody zone={open.id} unfinished={unfinished} onTour={takeTour} />
         </ZonePanel>

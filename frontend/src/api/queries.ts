@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 
 import type { AssistantState } from './assistant'
 import { api } from './client'
+import { reportPractice } from '../lib/practiceBus'
 import type {
   HistoryKind,
   HistoryPage,
@@ -402,6 +403,7 @@ export function useSaveDay(date: string) {
   return useMutation({
     mutationFn: (body: SaveDayRequest) => api.put<SaveDayResponse>(`/api/days/${date}`, body),
     onSuccess: () => {
+      reportPractice('day-saved')
       for (const key of [
         queryKeys.day(date),
         queryKeys.home,

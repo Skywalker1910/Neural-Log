@@ -51,6 +51,8 @@ export function TimeZoneSettings() {
   }
 
   return (
+    // The wrapper is what the walkthrough's time zone step points at.
+    <div data-tour="settings-time-zone" className="min-w-0">
     <Card title="Time zone" subtitle="When your days start and end" icon={Globe} accent="brand">
       {!query.data ? (
         query.isError
@@ -117,5 +119,6 @@ export function TimeZoneSettings() {
         </div>
       )}
     </Card>
+    </div>
   )
 }
