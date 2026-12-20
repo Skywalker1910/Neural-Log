@@ -98,7 +98,10 @@ const GROUPS: Group[] = [
       {
         id: 'tour',
         question: 'Can I see the walkthrough again?',
-        answer: ['Yes. Replay it any time. Every step can be skipped, and Escape ends it.'],
+        answer: [
+          'Yes. Replay it any time. Every step can be skipped, and Escape ends it.',
+          'A few steps have you try things for real: check in, log something with Pulse, open History and Achievements, and check your time zone. What you do there is saved to your real log, and each step shows how to undo it.',
+        ],
         replay: true,
       },
     ],
@@ -500,7 +503,7 @@ export function Help() {
       <RevealGroup className="mt-6 flex flex-col gap-4" step={0.05}>
         <Reveal>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <QuickCard icon={Play} accent="brand" title="Take the tour" body="Two minutes through Home, the check-in, Pulse, History and Settings. Skip any step.">
+            <QuickCard icon={Play} accent="brand" title="Take the tour" body="A few minutes through Home, the check-in, Pulse, History and Settings, trying each for real. Skip any step.">
               <Button size="sm" variant="primary" icon={Play} onClick={startTour}>Replay the tour</Button>
             </QuickCard>
             <QuickCard icon={Sparkles} accent="learning" title="Talk to Pulse" body="Log your day in plain words. Example messages are under Pulse below.">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ChevronRight, X, type LucideIcon } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
+import { reportPractice } from '../../lib/practiceBus'
 import { accentText, type Accent } from '../../navigation'
 import { Button } from '../ui/Button'
 import { CardAccentContext } from '../ui/cardAccent'
@@ -35,6 +36,7 @@ export function ZoneTile({ id, title, description, icon: Icon, accent, lines, on
       type="button"
       onClick={onOpen}
       data-zone={id}
+      data-tour={`settings-${id}`}
       aria-label={`${title}: open settings`}
       className="group flex h-full min-w-0 flex-col rounded-xl border border-line bg-surface-card p-5 text-left transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
@@ -65,6 +67,8 @@ export function ZoneTile({ id, title, description, icon: Icon, accent, lines, on
 }
 
 interface ZonePanelProps {
+  /** The zone's id, reported when it is saved (see lib/practiceBus.ts). */
+  id?: string
   title: string
   description: string
   icon: LucideIcon
@@ -83,7 +87,7 @@ interface ZonePanelProps {
  * way - Cancel, the X, Escape, the backdrop - asks first when something is
  * unsaved.
  */
-export function ZonePanel({ title, description, icon: Icon, accent, onClose, note, children }: ZonePanelProps) {
+export function ZonePanel({ id, title, description, icon: Icon, accent, onClose, note, children }: ZonePanelProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const saves = useRef(new Map<string, () => Promise<unknown>>())
   const [dirty, setDirty] = useState<ReadonlySet<string>>(new Set())
@@ -122,6 +126,8 @@ export function ZonePanel({ title, description, icon: Icon, accent, onClose, not
   const saveAndClose = async () => {
     const pending = [...dirty].map((id) => saves.current.get(id)).filter((save) => save !== undefined)
     if (pending.length === 0) {
+      // Done with nothing to save still confirms what is there.
+      if (id) reportPractice(`settings-saved:${id}`)
       onClose()
       return
     }
@@ -130,7 +136,10 @@ export function ZonePanel({ title, description, icon: Icon, accent, onClose, not
     const results = await Promise.allSettled(pending.map((save) => save()))
     setSaving(false)
     if (results.some((result) => result.status === 'rejected')) setFailed(true)
-    else onClose()
+    else {
+      if (id) reportPractice(`settings-saved:${id}`)
+      onClose()
+    }
   }
 
   useEffect(() => {
@@ -187,7 +196,8 @@ export function ZonePanel({ title, description, icon: Icon, accent, onClose, not
           </ZoneDraftContext.Provider>
         </div>
 
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3.5">
+        {/* data-tour-keep-clear: the walkthrough never parks its card on Save. */}
+        <footer data-tour-keep-clear className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3.5">
           <p className="min-w-0 flex-1 basis-56 text-meta" role="status">
             {failed ? (
               <span className="text-danger">Some changes could not be saved. They are still here: try again.</span>

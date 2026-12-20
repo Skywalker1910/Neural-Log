@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { AnimatePresence, m } from 'motion/react'
 import {
@@ -17,6 +17,7 @@ import type { Badge as BadgeType, ChecklistItem } from '../api/types'
 import { useAssistantState, useChecklistItems, useDay, useSaveDay } from '../api/queries'
 import { PageHeader } from '../components/layout/PageHeader'
 import { CheckInDeck } from '../components/today/CheckInDeck'
+import { onTidyScreen } from '../components/tour/tourBus'
 import { AnimatedNumber } from '../components/ui/AnimatedNumber'
 import { ItemIcon } from '../components/ui/ItemIcon'
 import { iconForItem } from '../lib/itemIcons'
@@ -241,6 +242,8 @@ export function Today() {
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [editingDate, setEditingDate] = useState(date)
   const [celebrating, setCelebrating] = useState<BadgeType[]>([])
+  // The walkthrough puts the celebration away before its next step.
+  useEffect(() => onTidyScreen(() => setCelebrating([])), [])
 
   // Cards by default; the list stays for reviewing or correcting a whole day at
   // a glance. Remembered per browser, since it is a habit more than a setting.
@@ -363,6 +366,8 @@ export function Today() {
         }
       />
 
+      {/* What the walkthrough's check-in practice points at. */}
+      <div data-tour="today-checkin">
       <QueryBoundary query={itemsQuery} loading={<SkeletonGrid />}>
         {() => view === 'cards' && !locked ? (
           dayQuery.isPending ? <SkeletonGrid /> : (
@@ -474,6 +479,7 @@ export function Today() {
           </fieldset>
         )}
       </QueryBoundary>
+      </div>
 
       <BadgeCelebration badges={celebrating} onDismiss={() => setCelebrating([])} />
     </>
