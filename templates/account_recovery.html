@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Neural Log - Restore your account</title>
+    <!--
+      Where a correct password lands during the thirty days after somebody asked
+      for their account to be deleted (see account_api.py). The cookie here is a
+      recovery cookie, not a session: it opens this page, its restore button and
+      the data export, and nothing else in the app.
+
+      Self-contained and styled like login.html, with the same tokens as
+      frontend/src/index.css.
+    -->
+    <style>
+        :root {
+            --base: #000000;
+            --card: #1d1d1f;
+            --raised: #2c2c2e;
+            --line: #2a2a2c;
+            --line-strong: #48484a;
+            --ink: #f5f5f7;
+            --ink-muted: #a1a1a6;
+            --ink-subtle: #6e6e73;
+            --brand: #e5484d;
+            --brand-hover: #f0595e;
+            --danger: #ff6369;
+            --ease: cubic-bezier(0.28, 0.11, 0.32, 1);
+            color-scheme: dark;
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100dvh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 1.25rem;
+            background: var(--base);
+            color: var(--ink);
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+                'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(60rem 40rem at 50% -10%, rgb(229 72 77 / 0.16), transparent 70%);
+        }
+        .shell { position: relative; width: 100%; max-width: 27rem; animation: rise 0.6s var(--ease) both; }
+        @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+        .mark { display: block; width: 4rem; height: 4rem; margin: 0 auto 1.25rem; object-fit: contain; }
+        h1 { margin: 0; text-align: center; font-size: 2rem; line-height: 1.1; font-weight: 700; letter-spacing: -0.028em; }
+        .tagline { margin: 0.625rem 0 1.75rem; text-align: center; font-size: 1rem; line-height: 1.45; color: var(--ink-muted); }
+        .card { padding: 1.25rem; border-radius: 20px; background: var(--card); border: 1px solid var(--line); }
+        .countdown { display: flex; align-items: baseline; gap: 0.5rem; margin-bottom: 0.5rem; }
+        .countdown strong { font-size: 2.5rem; line-height: 1; font-weight: 700; letter-spacing: -0.03em; }
+        .countdown span { color: var(--ink-muted); font-size: 0.9375rem; }
+        .card p { margin: 0 0 0.75rem; font-size: 0.875rem; line-height: 1.5; color: var(--ink-muted); }
+        .card p:last-child { margin-bottom: 0; }
+        .actions { display: grid; gap: 0.625rem; margin-top: 1.25rem; }
+        form { margin: 0; }
+        .btn {
+            display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+            width: 100%; height: 2.875rem; border: 1px solid transparent; border-radius: 980px;
+            font: inherit; font-size: 0.9375rem; font-weight: 550; letter-spacing: -0.01em;
+            text-decoration: none; cursor: pointer;
+            transition: background-color 0.2s var(--ease), border-color 0.2s var(--ease), transform 0.2s var(--ease);
+        }
+        .btn:active { transform: scale(0.97); }
+        .btn svg { width: 1.05rem; height: 1.05rem; }
+        .primary { background: var(--brand); color: #fff; }
+        .primary:hover { background: var(--brand-hover); }
+        .secondary { background: var(--card); color: var(--ink); border-color: var(--line); }
+        .secondary:hover { border-color: var(--line-strong); background: var(--raised); }
+        .quiet { background: none; color: var(--ink-muted); }
+        .quiet:hover { color: var(--ink); }
+        .note { margin: 0.5rem 0 0; min-height: 1.2em; text-align: center; font-size: 0.8125rem; color: var(--ink-muted); }
+        .note.error { color: var(--danger); }
+        :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+        }
+    </style>
+</head>
+<body>
+    <main class="shell">
+        <img class="mark" src="/logo-192.png" width="64" height="64" alt="" aria-hidden="true" />
+        <h1>Welcome back, {{ username }}</h1>
+        <p class="tagline">You asked us to delete this account. Nothing has been deleted yet.</p>
+
+        <section class="card" aria-labelledby="countdown-label">
+            <div class="countdown">
+                <strong>{{ days_left }}</strong>
+                <span id="countdown-label">day{{ '' if days_left == 1 else 's' }} left to change your mind</span>
+            </div>
+            <p>Your account and everything in it will be permanently deleted on <strong>{{ purge_date }}</strong>.
+               Until then it is exactly as you left it.</p>
+            <p>Restoring brings back your log, streaks and settings. Apps you had connected, such as
+               Claude or ChatGPT, stay disconnected; connect them again from Settings if you want them.</p>
+
+            <div class="actions">
+                <form method="post" action="{{ url_for('account.recovery_restore') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn primary">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                        Restore my account
+                    </button>
+                </form>
+                <a class="btn secondary" id="download" href="{{ url_for('account.export_data') }}" download>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+                    Download my data
+                </a>
+                <form method="post" action="/logout">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn quiet">Sign out</button>
+                </form>
+            </div>
+            <p class="note" id="note" role="status" aria-live="polite"></p>
+        </section>
+    </main>
+
+    <script>
+        // The download is a plain link so it works without script. With script,
+        // a refusal (the few-minute limit) shows as a sentence, not a JSON page.
+        document.getElementById('download').addEventListener('click', async function (event) {
+            event.preventDefault();
+            const note = document.getElementById('note');
+            note.className = 'note';
+            note.textContent = 'Preparing your archive…';
+            try {
+                const response = await fetch(this.href, { credentials: 'same-origin' });
+                if (!response.ok) {
+                    const body = await response.json().catch(() => ({}));
+                    note.className = 'note error';
+                    note.textContent = body.message || 'The download did not work. Try again in a few minutes.';
+                    return;
+                }
+                const blob = await response.blob();
+                const match = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '');
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = match ? match[1] : 'neural-log-export.zip';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 10000);
+                note.textContent = 'Downloaded. Open report.html inside the ZIP to browse it.';
+            } catch (error) {
+                note.className = 'note error';
+                note.textContent = 'The download did not work. Check your connection and try again.';
+            }
+        });
+    </script>
+</body>
+</html>

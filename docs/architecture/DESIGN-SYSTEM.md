@@ -268,10 +268,62 @@ chart. It is now a two-column grid on large screens:
 Below `lg` the quadrants stack in that order. See
 [ANALYTICS.md](../workspaces/ANALYTICS.md).
 
+### Zones (Settings)
+
+Settings was one long column of cards, and then two columns of groups. Both
+put every control for everything on one page, which is a lot to scan to change
+one thing. It is now a grid of **zones**: equal tiles, three to a row on a wide
+screen, two on a tablet, one on a phone (`auto-rows-fr`, so every tile is the
+same height).
+
+| Zone | Inside |
+|---|---|
+| Targets and units | Targets, Units, Finish setting up (while unfinished) |
+| Account and security | Time zone, Password, Leaderboard privacy |
+| Apps and integrations | Connected apps |
+| Pulse | Pulse notes, Memory |
+| Your data | Download my data and Delete my account, the Excel export |
+| Privacy and help | The promises in short, the privacy policy, Help and the tour |
+
+A tile (`ZoneTile` in `components/settings/SettingsZone.tsx`) is one button:
+an icon, the zone's name and purpose, then a few label/value lines showing where
+things stand - calories and whether they are estimated, the time zone, whether
+Claude is connected, how many kinds of note are on. Values that are defaults or
+off are dimmed.
+
+Opening a tile opens the zone (`ZonePanel`): a large dialog on a desktop and a
+full-screen sheet on a phone, with the zone's cards laid out inside and a
+footer of **Cancel** and **Save and close**. The open zone is in the address
+(`/settings?zone=apps`), so Help links straight to it and Back closes it.
+
+Saving is per zone, not per field. The preference editors (targets, units,
+time zone, leaderboard privacy, Pulse notes) edit a draft and register it with
+the zone through `useZoneDraft` (`components/settings/zoneDrafts.ts`). The
+footer says how many sections have unsaved changes; Save and close saves them
+all at once and closes only if every save succeeded; Cancel, the X, Escape and
+the backdrop ask before discarding. One-off actions are not drafts and happen
+when pressed: changing the password, connecting or disconnecting an app, Undo,
+downloading or deleting your data. Each zone with such actions says so in its
+footer. The dialog is named "Pulse settings" rather than "Pulse", because the
+assistant's own panel is "Pulse".
+
+Connected apps shows a card per app (Claude, ChatGPT). Not connected, it says
+who can set it up and offers Connect, which opens a step-by-step guide in a
+`Modal` (steps listed with the current one open, Back/Next, a step counter, and
+the connector address with Copy). Connected, it shows a green badge, what the
+app may do and Disconnect behind a `ConfirmationDialog`.
+
 ## Icons
 
 **One source: Lucide** (`lucide-react`), everywhere - navigation, buttons, metric
 labels, status, checklist items, achievements.
+
+**The one exception: brand marks for connected apps.** "Connect Claude" next
+to a generic plug does not say which app it means, so the Connected apps cards
+show the Claude and OpenAI marks (`components/settings/BrandIcons.tsx`). The
+paths are copied from simple-icons (CC0), not drawn, and simple-icons is not a
+dependency. The marks are their owners' trademarks and are used only to
+identify the integration. Nothing else gets a brand mark.
 
 ### Why the custom artwork was removed
 

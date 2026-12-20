@@ -79,9 +79,10 @@ page.on('pageerror', error => errors.push(error.message))
 const fitsPhone = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
 
 try {
-  // Reached from Settings with one line.
+  // Reached from Settings: the Pulse zone, then one line.
   await page.goto(baseURL + '/settings')
-  await page.getByRole('link', { name: 'What Pulse remembers' }).click()
+  await page.getByRole('button', { name: 'Pulse: open settings' }).click()
+  await page.getByRole('dialog', { name: 'Pulse settings' }).getByRole('link', { name: 'What Pulse remembers' }).click()
   await page.waitForURL('**/settings/memory')
   await page.getByRole('heading', { name: 'What Pulse remembers' }).waitFor()
 

@@ -17,12 +17,15 @@ import {
   Sparkles,
   Ticket,
   Trash2,
+  Undo2,
   UserCheck,
+  UserX,
   Users,
   X,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 
+import { usePendingDeletions, useRestoreAccount } from '../api/account'
 import { ApiError, api } from '../api/client'
 import {
   queryKeys,
@@ -653,6 +656,69 @@ function InviteCodeManagement() {
   )
 }
 
+/**
+ * Accounts their owners asked to delete, waiting out the 30 days.
+ *
+ * Shown only when there are any. Restoring here is for the person who emails
+ * to say they changed their mind but cannot sign in; anyone who can sign in
+ * restores it themselves from the recovery page.
+ */
+function PendingDeletions() {
+  const pending = usePendingDeletions()
+  const restore = useRestoreAccount()
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
+
+  if (!pending.data || pending.data.length === 0) return null
+
+  const restoreAccount = (id: number, username: string) => {
+    setNotice(null)
+    restore.mutate(id, {
+      onSuccess: () => setNotice({ tone: 'success', text: `${username} is restored and can sign in again.` }),
+      onError: (error) => setNotice({
+        tone: 'error', text: error instanceof ApiError ? error.message : 'Could not restore that account.',
+      }),
+    })
+  }
+
+  return (
+    <Card
+      title="Pending deletion"
+      subtitle="Deleted by their owners; purged automatically on the date shown"
+      icon={UserX}
+      accent="brand"
+      bodyClassName="px-3 py-2 sm:px-4"
+    >
+      {notice && (
+        <p className={notice.tone === 'success' ? 'mb-2 px-2 text-label text-success' : 'mb-2 px-2 text-label text-danger'}>
+          {notice.text}
+        </p>
+      )}
+      <ul className="flex flex-col divide-y divide-line" aria-label="Accounts pending deletion">
+        {pending.data.map((row) => (
+          <li key={row.id} className="flex flex-wrap items-center gap-3 px-2 py-2.5">
+            <span className="min-w-0 flex-1">
+              <span className="block text-label text-ink">{row.username}</span>
+              <span className="block text-meta text-ink-subtle">
+                Requested {dateLabel(row.deletion_requested_at)} · purged {dateLabel(row.purge_after)}
+              </span>
+            </span>
+            <Badge tone="danger">Purge {dateLabel(row.purge_after)}</Badge>
+            <Button
+              size="sm"
+              icon={Undo2}
+              loading={restore.isPending && restore.variables === row.id}
+              onClick={() => restoreAccount(row.id, row.username)}
+              aria-label={`Restore ${row.username}`}
+            >
+              Restore
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 export function Admin() {
   const currentUser = useCurrentUser()
   const overview = useAdminOverview()
@@ -752,6 +818,7 @@ export function Admin() {
               <Reveal><PulseTraces /></Reveal>
 
               <Reveal><UserManagement /></Reveal>
+              <Reveal><PendingDeletions /></Reveal>
             </RevealGroup>
           )}
         </QueryBoundary>

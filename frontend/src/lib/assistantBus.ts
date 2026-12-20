@@ -21,6 +21,11 @@ export interface OpenAssistantRequest {
   date?: string
   /** Sent as the first message when the panel opens, e.g. "Make me a study plan." */
   message?: string
+  /**
+   * Typed into the composer but not sent: the person reads it and presses Send
+   * themselves. The walkthrough's Pulse practice opens Pulse this way.
+   */
+  draft?: string
 }
 
 export function openAssistant(request: OpenAssistantRequest): void {
@@ -37,4 +42,34 @@ export function onOpenAssistant(handler: (request: OpenAssistantRequest) => void
 /** Opens Pulse already asking for a study plan. */
 export function planWithPulse(): void {
   openAssistant({ kind: 'general', message: 'Make me a study plan.' })
+}
+
+const CLOSED = 'neurallog:assistant-closed'
+
+/** Fired by the launcher when the panel closes. The walkthrough waits on it. */
+export function notifyAssistantClosed(): void {
+  window.dispatchEvent(new Event(CLOSED))
+}
+
+/** Returns the unsubscribe function, for an effect cleanup. */
+export function onAssistantClosed(handler: () => void): () => void {
+  window.addEventListener(CLOSED, handler)
+  return () => window.removeEventListener(CLOSED, handler)
+}
+
+const CLOSE = 'neurallog:close-assistant'
+
+/**
+ * Asks the launcher to close the panel, if it is open. The walkthrough fires it
+ * before every step, so a Pulse panel left open never covers the next target.
+ * Deliberately does not fire `notifyAssistantClosed`: nobody pressed Close.
+ */
+export function closeAssistant(): void {
+  window.dispatchEvent(new Event(CLOSE))
+}
+
+/** Returns the unsubscribe function, for an effect cleanup. */
+export function onCloseAssistant(handler: () => void): () => void {
+  window.addEventListener(CLOSE, handler)
+  return () => window.removeEventListener(CLOSE, handler)
 }

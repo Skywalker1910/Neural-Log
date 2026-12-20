@@ -1,14 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router'
 import { LogOut, Menu } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
 import { useCurrentUser } from '../../api/queries'
-import { ADMIN_SECTION, accentText, OVERFLOW_SECTIONS, PRIMARY_SECTIONS, SETTINGS_SECTION } from '../../navigation'
+import { ADMIN_SECTION, accentText, HELP_SECTION, OVERFLOW_SECTIONS, PRIMARY_SECTIONS, SETTINGS_SECTION } from '../../navigation'
 import { Modal } from '../ui/Modal'
 import { UserAvatar } from '../ui/UserAvatar'
 import { api } from '../../api/client'
 import { Button } from '../ui/Button'
+import { onTidyScreen } from '../tour/tourBus'
 
 const TAB_CLASSES =
   'flex flex-1 flex-col items-center justify-center gap-1 py-2 text-caption transition-colors duration-200 ease-apple active:scale-95'
@@ -22,6 +23,8 @@ export function BottomNav() {
   const user = useCurrentUser()
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
+  // The walkthrough closes the sheet before each step.
+  useEffect(() => onTidyScreen(() => setMoreOpen(false)), [])
 
   async function signOut() {
     setSigningOut(true)
@@ -42,6 +45,7 @@ export function BottomNav() {
           sitting underneath it. */}
       <nav
         aria-label="Main"
+        data-tour="bottom-nav"
         className="material-chrome fixed inset-x-0 bottom-0 z-30 flex border-t border-line pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
       >
         {PRIMARY_SECTIONS.map((section) => {
@@ -72,6 +76,7 @@ export function BottomNav() {
         <button
           type="button"
           onClick={() => setMoreOpen(true)}
+          data-tour="nav-more"
           className={cn(TAB_CLASSES, 'text-ink-subtle')}
         >
           <Menu size={20} aria-hidden />
@@ -81,7 +86,7 @@ export function BottomNav() {
 
       <Modal open={moreOpen} onClose={() => setMoreOpen(false)} title="All sections" size="sm">
         <ul className="grid grid-cols-2 gap-2">
-          {[...OVERFLOW_SECTIONS, SETTINGS_SECTION, ...(user.data?.is_admin ? [ADMIN_SECTION] : [])].map((section) => {
+          {[...OVERFLOW_SECTIONS, SETTINGS_SECTION, HELP_SECTION, ...(user.data?.is_admin ? [ADMIN_SECTION] : [])].map((section) => {
             const Icon = section.icon
             return (
               <li key={section.path}>

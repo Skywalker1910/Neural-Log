@@ -1,0 +1,30 @@
+/* The walkthrough's spotlight: a hole in the dim layer, drawn as one huge
+   shadow around the target so the element itself stays at full brightness. */
+.tour-spotlight {
+  box-shadow:
+    0 0 0 2px rgb(229 72 77 / 0.75),
+    0 0 0 9999px rgb(0 0 0 / 0.72);
+}
+
+/* A practice step's ring: the page stays bright and usable, the ring says where. */
+.tour-ring {
+  box-shadow:
+    0 0 0 2px rgb(229 72 77 / 0.9),
+    0 0 0 6px rgb(229 72 77 / 0.22),
+    0 0 32px 4px rgb(229 72 77 / 0.25);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour-spotlight, .tour-ring { transition: left 260ms var(--ease-apple, ease), top 260ms var(--ease-apple, ease), width 260ms var(--ease-apple, ease), height 260ms var(--ease-apple, ease); }
+  .tour-ring { animation: tour-ring-breathe 2.4s ease-in-out infinite; }
+  .tour-card { animation: tour-card-in 220ms ease-out both; }
+}
+
+@keyframes tour-card-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tour-ring-breathe {
+  50% { box-shadow: 0 0 0 2px rgb(229 72 77 / 0.9), 0 0 0 9px rgb(229 72 77 / 0.12), 0 0 40px 6px rgb(229 72 77 / 0.18); }
+}

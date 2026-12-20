@@ -37,7 +37,7 @@ const RADAR_MIN_AXES = 3
 function TodayHeader({ today, date }: { today: HomeSummary['today']; date: string }) {
   const StatusIcon = today.logged ? CheckCircle2 : CircleDashed
   return (
-    <section className="page-hero hero-discipline home-hero" aria-label="Today">
+    <section className="page-hero hero-discipline home-hero" aria-label="Today" data-tour="home-today">
       <div className="page-hero-head">
         <div className="page-hero-identity">
           <span className="page-hero-anim"><SectionIllustration kind="today" /></span>
@@ -51,7 +51,7 @@ function TodayHeader({ today, date }: { today: HomeSummary['today']; date: strin
           </div>
         </div>
         <div className="page-hero-actions">
-          <Link to="/today" className="app-button button-primary inline-flex items-center gap-2 rounded-md border px-4 text-meta font-medium">
+          <Link to="/today" data-tour="home-checkin" className="app-button button-primary inline-flex items-center gap-2 rounded-md border px-4 text-meta font-medium">
             {today.logged ? 'Review check-in' : 'Start check-in'} <ArrowRight size={16} aria-hidden />
           </Link>
           <Link to="/feed" className="app-button button-secondary inline-flex items-center gap-2 rounded-md border px-4 text-meta font-medium">

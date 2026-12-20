@@ -123,6 +123,9 @@
         }
 
         .segmented[data-tab='register'] .segmented-thumb { transform: translateX(100%); }
+        .legal-links { margin: 20px 0 0; text-align: center; font-size: 13px; }
+        .legal-links a { color: rgba(235, 235, 245, 0.6); text-decoration: none; }
+        .legal-links a:hover { color: #fff; text-decoration: underline; }
 
         .segmented button {
             position: relative;
@@ -326,7 +329,7 @@
         </div>
 
         <div id="error-message" class="message error-message" role="alert"></div>
-        <div id="success-message" class="message success-message" role="status"></div>
+        <div id="success-message" class="message success-message{% if account_deleted %} show{% endif %}" role="status">{% if account_deleted %}Your account is scheduled for deletion and you have been signed out. Sign in within 30 days to restore it or download your data.{% endif %}</div>
 
         <div id="login-form" class="form-container active" role="tabpanel" aria-labelledby="tab-login">
             <form onsubmit="handleLogin(event)">
@@ -384,6 +387,7 @@
             {% endif %}
         </div>
 
+        <p class="legal-links"><a href="/privacy">Privacy policy</a></p>
     </main>
 
     <div id="login-loading" class="login-loading" role="status" aria-live="polite" aria-hidden="true">
@@ -453,7 +457,10 @@
 
                 const data = await response.json();
 
-                if (data.success) {
+                if (data.success && data.recovery) {
+                    // Scheduled for deletion: the recovery page, not the app.
+                    window.location.href = data.redirect || '/account/recovery';
+                } else if (data.success) {
                     showLoading('Welcome back', 'Preparing your dashboard…');
                     setTimeout(() => { window.location.href = AFTER_SIGN_IN; }, 750);
                 } else {
@@ -489,7 +496,10 @@
                         username,
                         email,
                         password,
-                        invite_code: inviteField ? inviteField.value : ''
+                        invite_code: inviteField ? inviteField.value : '',
+                        // So the weekly letter and "today" follow this person's
+                        // clock from the start. The server checks the name.
+                        time_zone: (Intl.DateTimeFormat().resolvedOptions().timeZone || '')
                     })
                 });
 

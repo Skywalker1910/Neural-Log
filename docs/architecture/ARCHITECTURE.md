@@ -83,7 +83,7 @@ Supporting modules:
 - `pantry.py` - the inventory and its default staples, shared by the Nutrition
   endpoints and Pulse's tools. See [NUTRITION.md](../workspaces/NUTRITION.md).
 - `weekly_reviews.py`, `weekly_template.py` - the Sunday weekly letter, written
-  for everyone at 9 PM US Eastern. See [BOOKS-AND-FEED.md](../workspaces/BOOKS-AND-FEED.md).
+  for each account at 8 AM on Sunday in its own time zone. See [BOOKS-AND-FEED.md](../workspaces/BOOKS-AND-FEED.md).
 - `security.py` - secret key, cookie flags, CSRF, sign-in throttling, the JSON
   error shape and response headers. See [SECURITY.md](../security/SECURITY.md).
 - `assistant/` - Pulse: the tool loop that calls the OpenAI Responses API

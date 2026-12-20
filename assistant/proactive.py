@@ -15,7 +15,9 @@ run - the worker that holds it keeps renewing it each minute and stays the
 writer, and if it dies another takes over once the lease expires.
 
 Each minute, for each person, the scheduler asks which kinds of note are due
-*in that person's time zone*, and writes the ones whose condition holds:
+*in that person's time zone* - the account's zone (users.time_zone, read
+through time_zones.py), the same one the weekly letter and connected apps
+use - and writes the ones whose condition holds:
 
 - event notes, all plain SQL with no model call:
   `streak` (8 PM, nothing logged today and a streak to lose), `lunch` (3 PM,
@@ -53,8 +55,8 @@ import random
 import threading
 import uuid
 from datetime import date as _date, datetime, timedelta, timezone
-from functools import lru_cache
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
+
+import time_zones
 
 from . import config, push, usage
 
@@ -64,7 +66,7 @@ LEASE_NAME = 'pulse_notes'
 LEASE_SECONDS = 150
 POLL_SECONDS = 60
 DAILY_CAP = 3
-DEFAULT_TZ = 'America/New_York'
+DEFAULT_TZ = time_zones.DEFAULT_TIME_ZONE
 
 KINDS = ('brief', 'wrapup', 'streak', 'task', 'goal', 'study', 'lunch')
 #: When several kinds are due in the same minute, this is the order they are
@@ -94,6 +96,12 @@ DEFAULTS = {
     'time_zone': DEFAULT_TZ,
     'push_enabled': False,
 }
+#: Not a Pulse setting any more: the account's zone (time_zones.py), shown
+#: here read-only so callers see the zone the notes are judged in. A
+#: `time_zone` sent to save_preferences still changes the account's zone.
+ACCOUNT_KEYS = ('time_zone',)
+#: The columns of pulse_preferences this module reads and writes.
+STORED = tuple(key for key in DEFAULTS if key not in ACCOUNT_KEYS)
 #: How long a note stays in the inbox.
 NOTES_DAYS = 14
 BOOLEAN_PREFS = tuple(key for key, value in DEFAULTS.items() if isinstance(value, bool))
@@ -105,16 +113,8 @@ _start_lock = threading.Lock()
 
 # --- preferences ---------------------------------------------------------------
 
-@lru_cache(maxsize=1)
-def _zones():
-    return frozenset(available_timezones())
-
-
 def _zone(name):
-    try:
-        return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError, TypeError):
-        return ZoneInfo(DEFAULT_TZ)
+    return time_zones.zone_info(name)
 
 
 def _valid_time(value):
@@ -127,19 +127,21 @@ def _valid_time(value):
     return 0 <= hour <= 23 and 0 <= minute <= 59
 
 
-def _from_row(row):
+def _from_row(row, zone=None):
     prefs = dict(DEFAULTS)
     if row:
-        for key in DEFAULTS:
+        for key in STORED:
             if key in row.keys() and row[key] is not None:
                 prefs[key] = bool(row[key]) if key in BOOLEAN_PREFS else row[key]
+    prefs['time_zone'] = time_zones.resolve(zone)
     return prefs
 
 
 def preferences(conn, user_id):
-    """This person's settings, with the defaults filled in. Never None."""
+    """This person's settings, with the defaults filled in, and their account
+    time zone. Never None."""
     row = conn.execute('SELECT * FROM pulse_preferences WHERE user_id = ?', (user_id,)).fetchone()
-    return _from_row(row)
+    return _from_row(row, time_zones.user_time_zone(conn, user_id))
 
 
 def save_preferences(conn, user_id, changes):
@@ -157,12 +159,15 @@ def save_preferences(conn, user_id, changes):
                 raise ValueError(f'{key} must be a time like 07:30.')
             prefs[key] = value
         elif key == 'time_zone':
-            if not isinstance(value, str) or value not in _zones():
+            if not time_zones.is_valid(value):
                 raise ValueError('Unknown time zone.')
             prefs[key] = value
         else:
             raise ValueError(f'Unknown setting: {key}.')
-    columns = list(DEFAULTS)
+    if 'time_zone' in changes:
+        # The account's zone, kept in one place (time_zones.py); committed below.
+        conn.execute('UPDATE users SET time_zone = ? WHERE id = ?', (prefs['time_zone'], user_id))
+    columns = list(STORED)
     values = [int(prefs[key]) if key in BOOLEAN_PREFS else prefs[key] for key in columns]
     conn.execute(
         f'INSERT INTO pulse_preferences (user_id, {", ".join(columns)}, updated_at) '
@@ -606,13 +611,14 @@ def run_due(get_db_connection, now=None, holder=None, push_sender=None, client_f
         if not _acquire(conn, holder):
             return None
         rows = conn.execute(
-            'SELECT u.id, COALESCE(u.is_synthetic, 0) AS synthetic, p.* FROM users u '
+            'SELECT u.id, COALESCE(u.is_synthetic, 0) AS synthetic, u.time_zone AS account_time_zone, '
+            'p.* FROM users u '
             'LEFT JOIN pulse_preferences p ON p.user_id = u.id '
             'WHERE COALESCE(u.is_active, 1) = 1 ORDER BY u.id').fetchall()
         tally = {'users': len(rows), 'notes': 0}
         for row in rows:
             # No preferences row means every p.* column is NULL: the defaults.
-            prefs = _from_row(row)
+            prefs = _from_row(row, row['account_time_zone'])
             try:
                 tally['notes'] += len(check_user(conn, row['id'], prefs, now, bool(row['synthetic']),
                                                  push_sender, client_factory))

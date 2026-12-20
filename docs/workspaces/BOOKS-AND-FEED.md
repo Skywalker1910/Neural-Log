@@ -62,32 +62,59 @@ instructions supply the exercise-specific setup.
 
 ## Weekly posts
 
-The feed is private to the signed-in user. **Every Sunday at 9 PM US Eastern**
-the app writes the review of the week just ending (Monday to Sunday evening)
-for every active account, synthetic accounts included. Nobody has to open the Feed or ask. Opening the Feed still requests a
+The feed is private to the signed-in user. **Every Sunday at 8:00 AM in each
+person's own time zone** the app writes the letter for the week ending that
+Sunday, for every active account, synthetic accounts included. Nobody has to open the Feed or ask. Opening the Feed still requests a
 missing review as a fallback, and older weeks can be requested from the date
 picker.
+
+### Which week a Sunday-morning letter covers
+
+Letters are keyed by a Sunday (`week_end`) and cover Monday to that Sunday,
+as they always have. The 8 AM letter is the one for *that* Sunday, so it reads
+Monday to Saturday in full plus whatever Sunday already holds, usually last
+night's sleep. The other choice, the Monday-to-Sunday that ended a week
+earlier, would make every letter eight days stale. Anything logged later on
+Sunday is not in that letter; "Update with latest logs" on the Feed rewrites
+it. Until 8 AM on Sunday the Feed's latest week (`latest_week_end`) is the
+previous Sunday, and a week cannot be requested before its Sunday 8 AM: the
+Feed and the scheduler share `weekly_reviews.due_week_end()`.
+
+The time zone is the account's (`users.time_zone`, migration 039, read through
+`time_zones.user_time_zone()`; America/New_York until chosen), set in
+Settings under **Time zone** with `GET`/`PUT /api/account/time-zone`.
 
 ### The Sunday scheduler
 
 `weekly_reviews.py`. There is no cron in the container and no job queue, so a
 daemon thread in each Gunicorn worker (started from `post_fork` in
 `gunicorn.conf.py`, never in the dev server or tests) checks once a minute
-whether a week is due and not yet done.
+whether anyone's letter is due and not yet done.
 
-- **Due**: the most recent Sunday at 21:00 `America/New_York`, so daylight
-  saving moves the UTC hour, not the local one. If the box was down at 9 PM,
-  the run happens when it comes back, for that week only, never a backlog.
-- **Once**: `weekly_review_runs` (migration 025) records each finished week and
-  the tally of its latest attempt: accounts, written, templated, already
-  written, no activity, failed.
-- **Retried**: a run where any account failed (an expired key, the provider
-  down, a budget reached) is not finished. It runs again after 15 minutes, then
-  30 minutes, 1, 2, 4 and 6 hours, for up to 8 attempts (migration 026 adds
-  `attempts` and `last_attempt_at`). Accounts already written are skipped
-  without an AI call, so a retry costs only what the failed accounts cost.
-  This was added after the Dec 13, 2026 run: an expired key failed ten
-  accounts, and the week was recorded as done anyway.
+- **Due**: per account, the most recent Sunday at 08:00 in that account's
+  zone, so daylight saving moves the UTC hour, not the local one. Kolkata's
+  letters are written at 02:30 UTC, London's at 07:00 or 08:00, New York's at
+  12:00 or 13:00. If the box was down, a letter is written when it comes back,
+  for the person's latest week only, never a backlog.
+- **Once**: `weekly_review_accounts` (migration 039) records each account's
+  attempts and outcome for each week, and `finished_at` once it needs nothing
+  more. `weekly_review_runs` (025) stays as the per-week summary: accounts,
+  written, templated, already written, no activity, failed, and `finished_at`
+  once every account that has reached the week is done.
+- **Retried**: an account that failed (an expired key, the provider down, a
+  budget reached) is tried again after 15 minutes, then 30 minutes, 1, 2, 4
+  and 6 hours, for up to 8 attempts, on its own schedule. Accounts already
+  written are skipped without an AI call. This was added after the Dec 13,
+  2026 run: an expired key failed ten accounts, and the week was recorded as
+  done anyway.
+- **Zone changes**: the due week is worked out from the zone at that minute.
+  A change moves someone's Sunday morning by at most about a day, and a letter
+  is keyed by its Sunday (`weekly_posts` is UNIQUE on account and week), so a
+  change can neither skip a week nor write one twice.
+- **The switch from 9 PM Eastern** (Dec 2026): migration 039 marks the last
+  week the old job finished as done for every account. Old and new letters
+  use the same Sunday keys, so a letter the old job wrote is found, not
+  rewritten.
 - **One worker**: a lease in `job_leases`, renewed per account and expiring
   after five minutes, so a recycled worker hands over instead of blocking.
 - **One review per account**: it calls the same `write_review()` as the Feed,
@@ -96,9 +123,9 @@ whether a week is due and not yet done.
 
 Without an OpenAI key nothing runs and nothing is recorded, so configuring the
 assistant midweek still gets that week written. To run the due week by hand:
-`docker compose exec app python weekly_reviews.py`. Add `--retry` to rerun a
-week that is finished or waiting for its next retry, e.g. right after replacing
-a key.
+`docker compose exec app python weekly_reviews.py`. Add `--retry` to try
+every account's due week again, finished or waiting, e.g. right after
+replacing a key; accounts with a letter are skipped without an AI call.
 
 ### Sparse weeks: the template edition
 
@@ -185,7 +212,7 @@ flowchart LR
   subgraph API["Flask"]
     fapi["Feed API: write_review<br/>[feed_api.py]"]
     tmpl["Template edition<br/>[weekly_template.py]"]
-    sched["Sunday 9 PM scheduler<br/>[weekly_reviews.py]"]
+    sched["Sunday 8 AM local scheduler<br/>[weekly_reviews.py]"]
     gun["Worker start hook<br/>[gunicorn.conf.py]"]
     ws["Exercises, recipes, journal days<br/>[training_api.py, nutrition_api.py]"]
   end
@@ -196,7 +223,7 @@ flowchart LR
   end
 
   openai(["OpenAI chat model"])
-  db[("SQLite<br/>weekly_posts, weekly_review_runs,<br/>job_leases, plus the logs")]
+  db[("SQLite<br/>weekly_posts, weekly_review_accounts,<br/>weekly_review_runs, job_leases, plus the logs")]
 
   shelf --> books & feed
   books & feed --> engine
@@ -218,7 +245,8 @@ flowchart LR
 - `assistant/weekly.py` calls the model with a strict JSON schema, a 22-second
   timeout and no retries, validates the result, and records usage under
   `weekly_feed`.
-- `weekly_reviews.py` runs only under Gunicorn. Its tally of each run lives in
+- `weekly_reviews.py` runs only under Gunicorn. Each account's state for a
+  week lives in `weekly_review_accounts`, the week's summary in
   `weekly_review_runs`, and its lease in `job_leases`.
 - The exercise and recipe books read the same endpoints as Training and
   Nutrition. The journal reads and saves `lifestyle_days` through the Lifestyle
@@ -227,7 +255,7 @@ flowchart LR
 ## Tests
 
 Backend coverage is in `tests/test_weekly_posts.py`, `tests/test_feed_api.py`,
-`tests/test_weekly_reviews.py` and `tests/test_weekly_template.py`. Provider
+`tests/test_weekly_reviews.py`, `tests/test_time_zone.py` and `tests/test_weekly_template.py`. Provider
 calls are replaced with deterministic responses, including failures and
 malformed output, so no API key is needed.
 

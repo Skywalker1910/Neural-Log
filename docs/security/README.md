@@ -234,14 +234,68 @@ Unhandled errors return a fixed JSON message, with the traceback in the log.
 
 ### Account deletion
 
-Deleting an account (admin only, `delete_user` in `app.py`) removes the person's
-rows from every table explicitly, because SQLite foreign keys are not enforced
-on these connections and their `ON DELETE CASCADE` clauses never fire. That
-includes the assistant's records (conversations, messages, proposals, actions,
-suggestions, weekly letters, memories), Pulse notes, preferences and push
-subscriptions (`pulse_api.delete_account`), connected apps' grants, tokens and
-codes (`mcp_auth.delete_account`), the journal search index, and any leftover
-per-user files under `artifacts/`.
+People delete their own accounts (Settings, `POST /api/account/delete` in
+`account_api.py`), and the request is deliberately not the deletion. It needs
+the current password, checked against the same per-username lockout as sign-in
+so it cannot be used to guess one, and the username typed out. The last active
+admin cannot delete themselves.
+
+A request marks the account (`deletion_requested_at`, `purge_after`, migration
+036), sets `is_active = 0`, bumps `session_version` so every browser is signed
+out, and revokes every connected app with `mcp_auth.revoke_all`. Nothing is
+copied and nothing is removed: the rows in place are the 30-day recovery
+snapshot. Because the account is inactive, the leaderboard, the weekly letters,
+Pulse notes and connected apps all skip it.
+
+**Pending deletion is not suspension.** Both have `is_active = 0`; only an
+account with `deletion_requested_at` set is pending deletion. During the 30
+days, signing in with the right password gives a *recovery* cookie
+(`recovery_user_id`, never `user_id`), so `login_required` still refuses every
+page and endpoint. It opens only `/account/recovery` (restore, download, sign
+out), its restore button, and the data export. An admin-suspended account gets
+the ordinary refusal, whatever the password, and an admin's Restore only acts
+on pending deletions. Restoring re-activates the account; connected apps stay
+disconnected.
+
+**The purge.** A thread in each Gunicorn worker (started in `post_fork`, like
+the weekly reviews) checks hourly and takes the `account_purge` lease in
+`job_leases`, so one worker does the work. Every account whose `purge_after` has
+passed, still inactive and still pending, is deleted by `app.purge_account`,
+the same function the admin's delete button calls. Each account is its own
+transaction, and the condition is re-checked inside it, so an account restored
+a moment earlier is never purged.
+
+**What deletion removes.** `account_data.py` reads the schema: every table with
+a `user_id` column, plus the child tables listed in `CHILD_TABLES` (a workout's
+sets, a conversation's messages). A test fails if a table is in none of those
+groups and not listed in `SHARED_TABLES`, so a new table is a decision rather
+than a leak. Foreign keys are not enforced on these connections, so every table
+is deleted explicitly. `ai_usage` (the spend ledger) is kept and `ai_traces` is
+anonymised, since neither holds content. Leftover per-user files under
+`artifacts/` from older installs go too.
+
+### Download my data
+
+`GET /api/account/export` returns a ZIP of everything the account owns, built by
+`data_export.py` from the same table list deletion uses: `report.html` (an
+offline, self-contained report with inline CSS and JS, a CSP meta tag, and no
+external URLs), `report.pdf` (fpdf2 with built-in fonts; text outside Latin-1 is
+folded or replaced so no character can fail an export), `data.json`, one CSV per
+table, and `README.txt`.
+
+- **Never exported:** any column that looks like a credential (`*_hash`,
+  `secret`, `token`, `session_version`, `code_challenge`) and push endpoints and
+  keys, the `oauth_tokens` and `oauth_codes` tables, and the shared food and
+  exercise catalogues. Only the person's own custom foods and exercises are
+  included.
+- **Who can export:** a signed-in session, or a recovery cookie during the 30
+  days.
+- **Rate limit:** once every three minutes per account (`users.last_export_at`,
+  claimed with one conditional UPDATE). A failed build gives the slot back.
+- **Where it is built:** in a `SpooledTemporaryFile`, in memory up to 16 MB and
+  then in the OS temp directory. Never under `/app`.
+- **Inside the report:** user text sits in a `<script type="application/json">`
+  with `<`, `>` and `&` escaped, and is only ever written with `textContent`.
 
 ### Connected apps
 

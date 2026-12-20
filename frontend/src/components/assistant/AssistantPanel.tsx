@@ -16,6 +16,7 @@ import {
 } from '../../api/assistant'
 import { Button } from '../ui/Button'
 import { cn } from '../../lib/cn'
+import { reportPractice } from '../../lib/practiceBus'
 import { todayISO, weekdayMonthDay } from '../../lib/date'
 import { prepareImage } from '../../lib/imageCapture'
 import { usePrefersReducedMotion } from '../../lib/usePrefersReducedMotion'
@@ -218,7 +219,7 @@ export function AssistantPanel({
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [turns, setTurns] = useState<Turn[]>([])
-  const [input, setInput] = useState('')
+  const [input, setInput] = useState(request.draft ?? '')
   const [status, setStatus] = useState<string | null>(null)
   // The reply as it streams in. A preview only: the `done` event replaces it
   // with the stored reply, and a tool running in between clears it.
@@ -494,6 +495,7 @@ export function AssistantPanel({
           setInputCard(event.card)
         } else if (event.type === 'applied') {
           setApplied({ actions: event.actions, failed: event.failed, warnings: event.warnings ?? [] })
+          if (event.actions.some((action) => action.status === 'applied')) reportPractice('pulse-applied')
           void queryClient.invalidateQueries()
           if (!continues && shouldFollow(request.kind, event.actions)) navigate(event.actions[0].target!.path)
         } else if (event.type === 'error') {
@@ -532,6 +534,7 @@ export function AssistantPanel({
         await queryClient.invalidateQueries()
         if (result.actions?.length) {
           setApplied({ actions: result.actions, failed: result.failed ?? null, warnings: result.warnings ?? [] })
+          reportPractice('pulse-applied')
           if (shouldFollow(request.kind, result.actions)) navigate(result.actions[0].target!.path)
         } else {
           setTurns((current) => [...current, { at: now(), role: 'assistant', text: 'Done.' }])
@@ -575,6 +578,7 @@ export function AssistantPanel({
       transition={{ type: 'spring', stiffness: 380, damping: 38 }}
       role="dialog"
       aria-label="Pulse"
+      data-tour="pulse-panel"
       onKeyDown={(event) => {
         // Not from a list, or from a dialog opened on top (the photo card's food search).
         if (event.key === 'Escape' && !(event.target as HTMLElement).closest('[role="listbox"], [aria-modal="true"]')) onClose()
@@ -795,6 +799,7 @@ export function AssistantPanel({
       </div>
 
       <form
+        data-tour-keep-clear
         className="shrink-0 border-t border-line px-3 pb-3 pt-3"
         onSubmit={(event) => {
           event.preventDefault()

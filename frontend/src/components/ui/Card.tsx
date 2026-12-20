@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
 import { accentText, type Accent } from '../../navigation'
+import { CardAccentContext } from './cardAccent'
 
 interface CardProps {
   title?: ReactNode
@@ -31,6 +32,7 @@ export function Card({
   children,
 }: CardProps) {
   const hasHeader = Boolean(title || subtitle || action || Icon)
+  const tone = useContext(CardAccentContext) ?? accent
 
   return (
     <section
@@ -54,7 +56,7 @@ export function Card({
           <div className="flex min-w-0 items-center gap-3">
             {Icon && (
               // No tile behind it: the colour alone says which section this is.
-              <Icon size={20} className={cn('shrink-0', accentText[accent])} aria-hidden />
+              <Icon size={20} className={cn('shrink-0', accentText[tone])} aria-hidden />
             )}
             <div className="min-w-0">
               {title && <h2 className="truncate text-section text-ink">{title}</h2>}

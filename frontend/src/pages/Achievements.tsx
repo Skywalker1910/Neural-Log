@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { m } from 'motion/react'
 import {
-  Award, BookOpen, ChevronDown, Dumbbell, Flame, Info, Receipt, Sparkles, Sun,
-  Trophy, UtensilsCrossed,
+  Award, BookOpen, ChevronDown, Cpu, Dumbbell, Flame, Info, MessagesSquare, Receipt,
+  Sparkles, Sun, Trophy, UtensilsCrossed,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -36,6 +36,14 @@ const CATEGORY_META: Record<AchievementCategory, {
   lifestyle: { label: 'Lifestyle', icon: Sun, accent: 'recovery' },
   learning: { label: 'Learning', icon: BookOpen, accent: 'learning' },
   mastery: { label: 'Mastery', icon: Sparkles, accent: 'goals' },
+  pulse: { label: 'Pulse', icon: MessagesSquare, accent: 'brand' },
+  technology: { label: 'Technology', icon: Cpu, accent: 'learning' },
+}
+
+/** A line under a category's card, where it has something to add. */
+const CATEGORY_NOTE: Partial<Record<AchievementCategory, string>> = {
+  pulse: 'Counted from changes you make by telling Pulse. Undoing one takes it back out of the count.',
+  technology: 'Setting Neural Log up and reaching it from other apps. More technology badges arrive with new features.',
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -240,6 +248,12 @@ export function Achievements() {
                     icon={meta.icon}
                     accent={meta.accent}
                   >
+                    {CATEGORY_NOTE[category] && (
+                      <p className="mb-3 flex items-start gap-1.5 text-caption text-ink-subtle">
+                        <Info size={12} className="mt-0.5 shrink-0" aria-hidden />
+                        {CATEGORY_NOTE[category]}
+                      </p>
+                    )}
                     <div className="achievement-grid">
                       {items.map((achievement) => (
                         <AchievementCard key={achievement.code} achievement={achievement} />

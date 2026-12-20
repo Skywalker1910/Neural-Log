@@ -52,8 +52,12 @@ right trade: predictable, cheap, and easy to switch off one kind at a time.
 
 ## What Pulse notices
 
-Times are local to you (your time zone is a setting, US Eastern by default,
-the same zone the Sunday reviews use). Each kind is written at most once a
+Times are local to you, in your account time zone (Settings, **Time zone**;
+`users.time_zone` read through `time_zones.user_time_zone()`, US Eastern
+until chosen). It is the same zone the Sunday letter and connected apps use.
+The Pulse notes section only names it; `time_zone` sent to
+`/api/pulse/preferences` still works and changes the account's zone, and the
+old `pulse_preferences.time_zone` column is no longer read. Each kind is written at most once a
 day, the first minute inside its window that its condition holds.
 
 | Kind | Window | Condition | Model? |
@@ -194,6 +198,7 @@ The same pattern as the Sunday reviews (`weekly_reviews.py`):
 | `frontend/public/sw.js`, `manifest.webmanifest` | installable app, push display |
 | `frontend/src/components/assistant/PulseNotesInbox.tsx` | the inbox in the panel |
 | `frontend/src/components/settings/PulseNotesSettings.tsx` | the Settings section |
+| `time_zones.py`, `frontend/src/components/settings/TimeZoneSettings.tsx` | the account time zone the notes are judged in |
 | `tests/test_pulse_notes.py`, `frontend/tests/pulse-notes.mjs` | backend and phone-width browser checks |
 
 Every endpoint is scoped to the signed-in account: another person's note id is

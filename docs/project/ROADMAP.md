@@ -38,6 +38,7 @@ release by release; [CHANGELOG.md](CHANGELOG.md) has the detail of each.
 | v2.3.1 | Inventory category tiles, Analytics quadrants, docs grouped by area | Shipped 2026-12-18 |
 | v2.3.2 | Check-in saves fixed | Shipped 2026-12-18 |
 | v2.4.0 | MCP server: Neural Log in Claude and ChatGPT, behind its own sign-in | Shipped 2026-12-18 |
+| v2.5.0 | Settings in zones, data download and account deletion, privacy policy, Help and a hands-on tour, Technology badges, time zones and the Sunday 8 AM letter | Shipped 2026-12-20 |
 | Next | **UI improvements** - more pages with fewer boxes | In progress |
 
 Shipping is last. It used to carry a re-platform with it - Next.js 16 on Amplify

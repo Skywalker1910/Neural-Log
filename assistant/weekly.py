@@ -36,6 +36,8 @@ INSTRUCTIONS = (
     'Use the supplied previous week only for comparisons with observations in BOTH weeks. '
     'Null means unknown, and zero sessions means no recorded session, not proof of inactivity. '
     'Partial food logs cannot establish total intake. Logging coverage is not personal performance. '
+    'The post is read on Sunday morning, so the last day of the week is barely under way: '
+    'never count its missing logs as a gap, and treat Monday to Saturday as the week. '
     'Do not invent numbers, targets, causes, diagnoses, feelings, or food names. '
     'Do not prescribe diets, calorie deficits, supplements, treatments or exercise intensity. '
     'Never judge body size or mood. Acknowledge sparse evidence in coverage_note. '

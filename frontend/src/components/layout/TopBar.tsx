@@ -98,6 +98,7 @@ export function TopBar() {
             */}
             <Link
               to="/achievements"
+              data-tour="topbar-level"
               className="relative flex size-10 shrink-0 flex-col items-center justify-center rounded-pill text-discipline sm:hidden"
               aria-label={`Level ${summary.data.level}: ${summary.data.xp_into_level.toLocaleString()} of ${summary.data.xp_for_next_level.toLocaleString()} XP to level ${summary.data.level + 1}`}
               title={`Level ${summary.data.level} · ${summary.data.xp_into_level.toLocaleString()} / ${summary.data.xp_for_next_level.toLocaleString()} XP`}

@@ -15,3 +15,7 @@ openai==3.16.2
 # assistant/push.py, only in the worker that sends and only once VAPID keys are
 # set; brings cryptography, requests and py-vapid.
 pywebpush==2.5.0
+
+# The PDF in "Download my data" (data_export.py). Pure Python with built-in
+# fonts; brings fonttools and Pillow, both of which ship wheels for the slim image.
+fpdf2==2.9.0
