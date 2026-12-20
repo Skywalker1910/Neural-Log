@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 
 import { useOnboarding } from '../api/queries'
 import { PageHeader } from '../components/layout/PageHeader'
+import { AccountDataSettings } from '../components/settings/AccountDataSettings'
 import { PasswordSettings, PrivacySettings } from '../components/settings/AccountSettings'
 import { ConnectedApps } from '../components/settings/ConnectedApps'
 import { PulseNotesSettings } from '../components/settings/PulseNotesSettings'
@@ -153,6 +154,7 @@ export function Settings() {
         {/* Data snapshots, privacy policy and help sit beside these. */}
         <SettingsGroup id="data" title="Your data" icon={Download} wide
                        description="Take a copy of everything, whenever you like">
+          <Reveal><AccountDataSettings /></Reveal>
           <Reveal><ExportCard /></Reveal>
           {unfinished !== null && <Reveal><FinishSetupCard left={unfinished} /></Reveal>}
         </SettingsGroup>
