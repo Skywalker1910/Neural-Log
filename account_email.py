@@ -390,16 +390,25 @@ def forgot():
                         and _count(conn, 'forgot', 'user_id', user['id'], 3600) < FORGOT_PER_ACCOUNT)
         _note(conn, 'forgot', user_id=user['id'] if user else None, ip_hash=ip_hash)
         if sendable:
-            raw = mailer.issue_token(conn, user['id'], 'reset', address, RESET_TTL)
-            mailer.enqueue(conn, 'password_reset', address, {
-                'reset_url': f'{mailer.app_url()}/reset-password?t={raw}',
-                'expires_in': '30 minutes',
-                'requested_at': _local_moment(conn, user['id']),
-            }, user_id=user['id'])
+            send_reset(conn, user['id'], address)
         conn.commit()
         return jsonify({'success': True, 'message': FORGOT_MESSAGE})
     finally:
         conn.close()
+
+
+def send_reset(conn, user_id, address):
+    """Issue a reset link to `address` and queue the email. No commit.
+
+    The forgot-password form and the admin center's "Send reset email" both
+    come here, so the link, its lifetime and the email are the same either way.
+    """
+    raw = mailer.issue_token(conn, user_id, 'reset', address, RESET_TTL)
+    return mailer.enqueue(conn, 'password_reset', address, {
+        'reset_url': f'{mailer.app_url()}/reset-password?t={raw}',
+        'expires_in': '30 minutes',
+        'requested_at': _local_moment(conn, user_id),
+    }, user_id=user_id)
 
 
 def _live_reset(conn, token):

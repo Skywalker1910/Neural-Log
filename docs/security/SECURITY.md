@@ -65,14 +65,15 @@ not on an attacker, because an attacker was never going to register anyway.
 The code is compared with `secrets.compare_digest`, so a wrong guess takes the
 same time whether the first character is wrong or the last one is.
 
-### 3. Admin is assigned, not raced for
+### 3. Admins are not users
 
-The old rule was "whoever registers first becomes admin". On a laptop that is
-you. On a fresh production database it is whoever finds the sign-up form first,
-and they then own the app.
-
-`ADMIN_USERNAME` names the account instead, so there is no race to win. Without
-it the old rule stands, because locally there is no race.
+No sign-up, invitation or account setting can make anyone an admin. Admins are
+rows in their own `admins` table, created from a shell on the server
+(`python -m admin.cli`), and they sign in to a separate application on its own
+host. Reaching it takes an enrolled device certificate, a password and a TOTP
+code. [The admin center](../admin/ADMIN-CENTER.md) has the details. Until v2.7
+an admin was an app account with an `is_admin` bit, first assigned to whoever
+registered first and later to `ADMIN_USERNAME`; both rules are gone.
 
 ### 4. Login rate limiting
 

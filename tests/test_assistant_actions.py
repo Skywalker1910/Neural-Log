@@ -236,16 +236,14 @@ def test_a_choice_card_needs_options(app_module, client):
 
 # --- the measure ---------------------------------------------------------------------------
 
-def test_admin_report_counts_undone_and_corrected(client, app_module, monkeypatch):
+def test_admin_report_counts_undone_and_corrected(client, app_module, monkeypatch, admin_client):
     register(client)
     conn = app_module.get_db_connection()
-    conn.execute('UPDATE users SET is_admin = 1 WHERE id = 1')
-    conn.commit()
     use_fake(monkeypatch, turn(calls=[meal_call(conn)]), turn(text='ok'))
     action_id = next(e for e in chat(client) if e['type'] == 'applied')['actions'][0]['id']
     client.post(f'/api/assistant/actions/{action_id}/undo')
 
-    report = client.get('/api/admin/ai-actions').get_json()
+    report = admin_client.get('/api/admin/ai-actions').get_json()
 
     meal = next(item for item in report['types'] if item['type'] == 'meal')
     assert meal['applied'] == 1 and meal['undone'] == 1 and meal['revision_rate'] == 1.0

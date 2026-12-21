@@ -113,11 +113,12 @@ shipping an `artifacts/` folder. `daily_log` and `activities` hold the record.
 
 ## Request flow
 
-1. `login_required` / `admin_required` (`app.py`) gate every API route on the
-   signed session cookie, and re-read `is_admin`, `is_active` and
-   `session_version` from the database on each request, so a deactivated or
-   demoted account loses access immediately and a password change signs out
-   every other session.
+1. `login_required` (`app.py`) gates every API route on the signed session
+   cookie, and re-reads `is_active` and `session_version` from the database on
+   each request, so a deactivated account loses access immediately and a
+   password change signs out every other session. The main app has no admin
+   routes; the [admin center](../admin/ADMIN-CENTER.md) is a separate
+   application with its own sign-in.
 2. Every write must echo the CSRF cookie in an `X-CSRF-Token` header. The SPA does
    it in its one `request()` function; the sign-in page uses `static/js/csrf.js`.
 3. Writes to a logged day older than the edit window answer 423 from `locks.py`,

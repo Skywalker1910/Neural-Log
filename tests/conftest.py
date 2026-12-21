@@ -222,3 +222,72 @@ def core_survey(app_module):
 
 def login(client, username="alice", password="password123"):
     return client.post("/login", json={"username": username, "password": password})
+
+
+# --- the admin center (admin/) ---------------------------------------------------
+
+ADMIN_PASSWORD = "correct horse battery staple"
+ADMIN_DEVICE = "ab" * 32
+
+
+def make_admin(app_module, username="boss", email="boss@example.com", device=ADMIN_DEVICE):
+    """An admins row (not a user). Returns (admin_id, totp_secret)."""
+    from admin import auth
+
+    secret = auth.new_totp_secret()
+    conn = app_module.get_db_connection()
+    admin_id = conn.execute(
+        "INSERT INTO admins (username, password_hash, totp_secret, email, device_fingerprint, device_label) "
+        "VALUES (?, ?, ?, ?, ?, 'Test laptop')",
+        (username, auth.hash_password(ADMIN_PASSWORD), auth.seal(secret), email, device),
+    ).lastrowid
+    conn.commit()
+    conn.close()
+    return admin_id, secret
+
+
+def admin_code(secret, offset=0):
+    """The TOTP code for now (+ offset steps). Each step can be used once."""
+    import time
+    from admin import auth
+
+    return auth.totp_code(secret, int(time.time() // auth.TOTP_STEP) + offset)
+
+
+def fresh_admin_client():
+    """A new, signed-out client on the admin center app."""
+    from admin.server import app as admin_app
+
+    admin_app.config.update(TESTING=True)
+    admin_app.test_client_class = CsrfClient
+    client = admin_app.test_client()
+    client.get("/api/admin/auth/session")  # sets this host's csrf_token
+    return client
+
+
+@pytest.fixture()
+def admin_client(app_module):
+    """A client signed in to the admin center as `boss`, with step-up fresh.
+
+    `admin_client.secret` is the TOTP secret, for tests that step up again.
+    """
+    _, secret = make_admin(app_module)
+    client = fresh_admin_client()
+    response = client.post("/api/admin/auth/login", json={
+        "username": "boss", "password": ADMIN_PASSWORD, "code": admin_code(secret)})
+    assert response.status_code == 200, response.get_json()
+    client.secret = secret
+    return client
+
+
+def assert_admin_only(main_client, path, method="GET"):
+    """`path` is the admin center's alone: the main app has no such route, and
+    the admin center refuses it without a signed-in admin.
+
+    The main app's SPA catch-all answers GET only, so another method on a path
+    it does not have is 405 rather than 404: either way, no such route."""
+    expected = (404,) if method == "GET" else (404, 405)
+    assert main_client.open(path, method=method).status_code in expected
+    response = fresh_admin_client().open(path, method=method)
+    assert response.status_code == 401, (method, path, response.status_code)
+    assert response.get_json()["error"] == "signed_out"

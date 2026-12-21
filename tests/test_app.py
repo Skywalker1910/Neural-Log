@@ -6,15 +6,19 @@ app for everyone using it). Fixtures (app_module, client) come from conftest.py.
 """
 import pathlib
 
-from conftest import core_survey, register, login
+from conftest import core_survey, fresh_admin_client, register, login
 
 
-def test_register_creates_first_user_as_admin(client):
+def test_register_creates_an_ordinary_account_even_for_the_first_user(client, app_module):
     resp = register(client)
     assert resp.status_code == 201
     data = resp.get_json()
     assert data["success"] is True
-    assert data["is_admin"] is True  # first registered user is auto-promoted
+    # Admins live in their own table; signing up never makes one.
+    assert "is_admin" not in data
+    conn = app_module.get_db_connection()
+    assert conn.execute("SELECT COUNT(*) FROM admins").fetchone()[0] == 0
+    conn.close()
 
 
 def test_login_accepts_correct_and_rejects_wrong_password(client):
@@ -113,13 +117,13 @@ def test_every_survey_question_states_the_attributes_it_feeds(app_module):
         assert item.get("attributes"), item["name"]
 
 
-def test_deleting_a_user_removes_all_their_data(client, app_module):
+def test_deleting_a_user_removes_all_their_data(client, app_module, admin_client):
     """Deleting an account must not leave the person's data behind - neither the
     per-user SQL rows nor their Path/submission files on disk. Nothing cascades:
     SQLite foreign keys are not enabled, so every table is deleted explicitly."""
     import scoring
 
-    register(client)  # first user -> admin, stays logged in as the deleter
+    register(client)  # an ordinary member, who is not touched
 
     conn = app_module.get_db_connection()
     conn.execute("INSERT INTO users (username, password_hash) VALUES ('victim', 'x')")
@@ -148,7 +152,7 @@ def test_deleting_a_user_removes_all_their_data(client, app_module):
     paths_file.write_text("{}", encoding="utf-8")
     conn.close()
 
-    assert client.delete(f"/api/admin/users/{victim}").status_code == 200
+    assert admin_client.delete(f"/api/admin/users/{victim}").status_code == 200
 
     conn = app_module.get_db_connection()
     for table in ("activities", "milestones", "daily_xp", "user_badges",
@@ -165,26 +169,24 @@ def test_deleting_a_user_removes_all_their_data(client, app_module):
     assert not pathlib.Path("artifacts", "checklists").exists(), "deletion created a folder"
 
 
-def test_admin_can_suspend_and_resume_an_account(client):
+def test_admin_can_suspend_and_resume_an_account(client, admin_client):
     register(client, username="alice")
     client.post("/logout")
     register(client, username="bob")
     client.post("/logout")
-    login(client, username="alice")
 
-    users = client.get("/api/admin/users").get_json()
+    users = admin_client.get("/api/admin/users").get_json()
     bob = next(user for user in users if user["username"] == "bob")
     assert bob["is_active"] is True
+    assert "is_admin" not in bob
 
-    suspended = client.post(f"/api/admin/users/{bob['id']}/toggle-active")
+    suspended = admin_client.post(f"/api/admin/users/{bob['id']}/toggle-active")
     assert suspended.status_code == 200
     assert suspended.get_json()["is_active"] is False
 
-    client.post("/logout")
     assert login(client, username="bob").status_code == 401
 
-    login(client, username="alice")
-    resumed = client.post(f"/api/admin/users/{bob['id']}/toggle-active")
+    resumed = admin_client.post(f"/api/admin/users/{bob['id']}/toggle-active")
     assert resumed.status_code == 200
     assert resumed.get_json()["is_active"] is True
 
@@ -192,10 +194,10 @@ def test_admin_can_suspend_and_resume_an_account(client):
     assert login(client, username="bob").status_code == 200
 
 
-def test_admin_overview_reports_account_and_workspace_state(client):
+def test_admin_overview_reports_account_and_workspace_state(client, admin_client):
     register(client)
 
-    overview = client.get("/api/admin/stats")
+    overview = admin_client.get("/api/admin/stats")
 
     assert overview.status_code == 200
     payload = overview.get_json()
@@ -203,23 +205,28 @@ def test_admin_overview_reports_account_and_workspace_state(client):
         "total": 1,
         "synthetic": 0,
         "active": 1,
-        "admins": 1,
         "active_this_week": 0,
     }
     assert payload["database_integrity"] == "ok"
     assert set(payload["features"]) == {"workouts", "meals", "learning_sessions", "goals", "habits"}
 
 
-def test_admin_route_serves_the_spa_for_an_admin(client):
+def test_the_main_app_has_no_admin_page_even_when_signed_in(client):
     register(client)
 
-    response = client.get("/admin")
+    assert client.get("/admin").status_code == 404
+    assert client.get("/admin/people").status_code == 404
 
-    assert response.status_code == 200
-    assert (
-        b'<div id="root"></div>' in response.data
-        or b"The app hasn't been built yet" in response.data
-    )
+
+def test_the_admin_center_serves_its_own_spa(app_module):
+    response = fresh_admin_client().get("/")
+
+    # Built, it is the admin SPA; unbuilt, it says so. Never the main app's shell.
+    assert response.status_code in (200, 503)
+    if response.status_code == 200:
+        assert b"<html" in response.data.lower()
+    else:
+        assert b"admin center has not been built" in response.data
 
 
 def test_excel_export_downloads_the_check_ins_and_leaves_nothing_on_disk(client, app_module, tmp_path):

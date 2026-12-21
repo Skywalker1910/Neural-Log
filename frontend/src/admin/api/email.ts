@@ -3,8 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 
 /**
- * The admin's email console (email_admin.py): what the outbox holds, product
- * news, and the do-not-send list. Admin only on the server.
+ * The Email zone: what the outbox holds, product news, and the do-not-send
+ * list. Sending news needs a fresh one-time code (the client asks for it).
  */
 
 export type EmailBackend = 'smtp' | 'file' | 'memory' | 'off' | string

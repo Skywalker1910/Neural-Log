@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import login, register
+from conftest import assert_admin_only, login, register
 
 
 def _uid(app_module, username):
@@ -23,7 +23,7 @@ def _user(app_module, user_id):
 
 
 def _two_accounts(client):
-    """alice (the admin, first account) and bob, signed in as bob."""
+    """alice and bob, signed in as bob."""
     register(client, username='alice')
     client.post('/logout')
     register(client, username='bob')
@@ -70,13 +70,14 @@ def test_the_username_must_be_typed_to_confirm(client, app_module):
     assert _user(app_module, _uid(app_module, 'bob'))['is_active'] == 1
 
 
-def test_the_last_admin_cannot_delete_themselves(client, app_module):
+def test_the_first_and_only_account_can_delete_itself(client, app_module):
+    """Admins are not users, so no account is ever 'the last admin'."""
     register(client, username='alice')
 
     response = client.post('/api/account/delete', json={'password': 'password123', 'confirm': 'alice'})
 
-    assert response.status_code == 400
-    assert response.get_json()['error'] == 'last_admin'
+    assert response.status_code == 200
+    assert _user(app_module, _uid(app_module, 'alice'))['deletion_requested_at']
 
 
 def test_deletion_marks_the_account_signs_out_and_disconnects_apps(client, app_module):
@@ -170,13 +171,11 @@ def test_recovery_page_without_a_recovery_cookie_goes_to_login(client):
     assert client.post('/account/recovery/restore').status_code == 302
 
 
-def test_an_admin_suspended_account_is_still_refused(client, app_module):
+def test_an_admin_suspended_account_is_still_refused(client, app_module, admin_client):
     _two_accounts(client)
     bob = _uid(app_module, 'bob')
     client.post('/logout')
-    login(client, username='alice')
-    client.post(f'/api/admin/users/{bob}/toggle-active')
-    client.post('/logout')
+    assert admin_client.post(f'/api/admin/users/{bob}/toggle-active').get_json()['is_active'] is False
 
     response = login(client, username='bob')
 
@@ -184,8 +183,7 @@ def test_an_admin_suspended_account_is_still_refused(client, app_module):
     assert client.get('/account/recovery').status_code == 302
     assert client.get('/api/account/export').status_code == 401
     # Nor can an admin's "restore" turn a suspension into an active account.
-    login(client, username='alice')
-    assert client.post(f'/api/admin/users/{bob}/restore').status_code == 404
+    assert admin_client.post(f'/api/admin/users/{bob}/restore').status_code == 404
     assert _user(app_module, bob)['is_active'] == 0
 
 
@@ -199,26 +197,25 @@ def test_after_the_window_the_password_no_longer_opens_recovery(client, app_modu
     assert login(client, username='bob').status_code == 401
 
 
-def test_admin_sees_pending_deletions_and_can_restore(client, app_module):
+def test_admin_sees_pending_deletions_and_can_restore(client, app_module, admin_client):
     _two_accounts(client)
     bob = _uid(app_module, 'bob')
     _delete(client)
-    login(client, username='alice')
 
-    pending = client.get('/api/admin/account-deletions').get_json()
+    pending = admin_client.get('/api/admin/account-deletions').get_json()
 
     assert [p['username'] for p in pending] == ['bob']
     assert pending[0]['purge_after']
-    assert client.post(f'/api/admin/users/{bob}/restore').get_json()['success'] is True
-    assert client.get('/api/admin/account-deletions').get_json() == []
+    assert admin_client.post(f'/api/admin/users/{bob}/restore').get_json()['success'] is True
+    assert admin_client.get('/api/admin/account-deletions').get_json() == []
     assert _user(app_module, bob)['is_active'] == 1
 
 
-def test_pending_deletions_are_admin_only(client, app_module):
+def test_pending_deletions_are_admin_center_only(client, app_module):
     _two_accounts(client)
 
-    assert client.get('/api/admin/account-deletions').status_code == 403
-    assert client.post(f"/api/admin/users/{_uid(app_module, 'alice')}/restore").status_code == 403
+    assert_admin_only(client, '/api/admin/account-deletions')
+    assert_admin_only(client, f"/api/admin/users/{_uid(app_module, 'alice')}/restore", 'POST')
 
 
 def _fill(app_module, user_id):
@@ -297,14 +294,14 @@ def test_the_purge_waits_thirty_days_then_removes_everything(client, app_module)
                                now=now + timedelta(days=31)) == []
 
 
-def test_the_purge_never_touches_a_restored_or_suspended_account(client, app_module):
+def test_the_purge_never_touches_a_restored_or_suspended_account(client, app_module, admin_client):
     import account_api
     _two_accounts(client)
     bob = _uid(app_module, 'bob')
     _delete(client)
-    login(client, username='alice')
-    client.post(f'/api/admin/users/{bob}/restore')
-    client.post(f'/api/admin/users/{bob}/toggle-active')  # now suspended instead
+    assert admin_client.post(f'/api/admin/users/{bob}/restore').get_json()['success'] is True
+    # now suspended instead
+    assert admin_client.post(f'/api/admin/users/{bob}/toggle-active').get_json()['is_active'] is False
 
     purged = account_api.run_due(app_module.get_db_connection, app_module.purge_account,
                                  now=datetime.now(timezone.utc) + timedelta(days=60))
@@ -330,14 +327,12 @@ def test_the_purge_waits_for_another_workers_lease(client, app_module):
     assert _user(app_module, _uid(app_module, 'bob'))['username'] == 'bob'
 
 
-def test_admin_delete_still_removes_everything_through_the_shared_path(client, app_module):
+def test_admin_delete_still_removes_everything_through_the_shared_path(client, app_module, admin_client):
     _two_accounts(client)
     bob = _uid(app_module, 'bob')
     _fill(app_module, bob)
-    client.post('/logout')
-    login(client, username='alice')
 
-    assert client.delete(f'/api/admin/users/{bob}').status_code == 200
+    assert admin_client.delete(f'/api/admin/users/{bob}').status_code == 200
     assert _rows_left(app_module, bob) == {}
 
 
@@ -362,17 +357,16 @@ def test_child_tables_are_known(app_module, table):
     assert table in {name for name, _ in account_data.CHILD_TABLES}
 
 
-def test_reactivating_with_the_admin_toggle_cancels_the_deletion(client, app_module):
+def test_reactivating_with_the_admin_toggle_cancels_the_deletion(client, app_module, admin_client):
     """The plain on/off switch is a restore too, so a later suspension can't be purged."""
     import account_api
     _two_accounts(client)
     bob = _uid(app_module, 'bob')
     _delete(client)
-    login(client, username='alice')
-    client.post(f'/api/admin/users/{bob}/toggle-active')   # on: cancels the deletion
+    admin_client.post(f'/api/admin/users/{bob}/toggle-active')   # on: cancels the deletion
     assert _user(app_module, bob)['deletion_requested_at'] is None
     assert _user(app_module, bob)['purge_after'] is None
-    client.post(f'/api/admin/users/{bob}/toggle-active')   # off: an ordinary suspension
+    admin_client.post(f'/api/admin/users/{bob}/toggle-active')   # off: an ordinary suspension
 
     purged = account_api.run_due(app_module.get_db_connection, app_module.purge_account,
                                  now=datetime.now(timezone.utc) + timedelta(days=60))

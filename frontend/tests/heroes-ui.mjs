@@ -9,7 +9,7 @@ mkdirSync(artifacts, { recursive: true })
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH, headless: true })
 const errors = []
 const targets = { calories: 2200, protein_g: 130, carbs_g: 250, fat_g: 70, fibre_g: 30, water_ml: 2500, steps: 8000, sleep_minutes: 480, sources: { calories: 'estimated', protein: 'estimated', carbs: 'estimated', fat: 'estimated' }, tdee: null }
-const routes = ['/training', '/nutrition', '/lifestyle', '/learning', '/goals', '/analytics', '/library', '/feed', '/profile', '/achievements', '/settings', '/today', '/admin']
+const routes = ['/training', '/nutrition', '/lifestyle', '/learning', '/goals', '/analytics', '/library', '/feed', '/profile', '/achievements', '/settings', '/today']
 const buttonColours = { training: '#dcaa7e', nutrition: '#a4c39a', lifestyle: '#b6a5d3', learning: '#9eb7ce', analytics: '#9eb7ce', goals: '#d5bd86', library: '#d5bd86', achievements: '#d5bd86', today: '#d5bd86' }
 function rgb(hex) {
   return `rgb(${[1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16)).join(', ')})`
@@ -20,7 +20,7 @@ async function setup(width) {
   await context.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname
     let body
-    if (path === '/api/current-user') body = { id: 1, username: 'AlexandraMorganWithAnExtraLongName', is_admin: true }
+    if (path === '/api/current-user') body = { id: 1, username: 'AlexandraMorganWithAnExtraLongName' }
     else if (path === '/api/gamification/summary') body = { level: 3, xp_for_next_level: 100, xp_into_level: 20, current_streak: 0, badges: [] }
     else if (path === '/api/assistant/state') body = { configured: true }
     else if (path === '/api/training') body = { total_sessions: 3, total_volume: 1250, recent: [], volume_trend: [], by_muscle: [], records: [], measurements: [] }
@@ -38,14 +38,10 @@ async function setup(width) {
 
 async function checkHero(page, path, width) {
   console.log(`Checking ${path} at ${width}px`)
-  if (path === '/admin') {
-    await page.goto(baseURL + '/settings')
-    if (width < 1024) {
-      await page.getByRole('button', { name: 'More', exact: true }).click()
-      await page.getByRole('dialog').getByRole('link', { name: 'Admin', exact: true }).click()
-    } else await page.getByRole('link', { name: 'Admin', exact: true }).click()
-  } else await page.goto(baseURL + path)
+  await page.goto(baseURL + path)
   await page.locator('.page-hero h1').waitFor()
+  // The admin center is its own app on its own host: the main app never links to it.
+  assert.equal(await page.getByRole('link', { name: 'Admin', exact: true }).count(), 0, 'no Admin link in the app')
   await page.mouse.move(0, 0)
   const accent = buttonColours[path.split('/')[1]] || '#d0aa97'
   assert.equal(await page.locator('#main').evaluate(element => getComputedStyle(element).getPropertyValue('--button-accent').trim()), accent)

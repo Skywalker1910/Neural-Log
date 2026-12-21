@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, ThumbsDown, ThumbsUp, Timer } from 'lucide-react'
 
-import { useAdminPulseTraces } from '../../api/queries'
-import type { PulseTrace } from '../../api/types'
-import { Badge } from '../ui/Badge'
-import { Button } from '../ui/Button'
-import { Card } from '../ui/Card'
-import { DataTable } from '../ui/DataTable'
+import { usePulseTraces } from '../api/queries'
+import type { PulseTrace } from '../api/types'
+import { Badge } from '../../components/ui/Badge'
+import { Button } from '../../components/ui/Button'
+import { Card } from '../../components/ui/Card'
+import { DataTable } from '../../components/ui/DataTable'
 
 /**
  * One row per Pulse turn: what it ran on, why, what it did and what it cost.
@@ -51,9 +51,16 @@ function Tools({ trace }: { trace: PulseTrace }) {
 
 export function PulseTraces() {
   const [page, setPage] = useState(1)
-  const query = useAdminPulseTraces(30, page)
+  const query = usePulseTraces(30, page)
   const data = query.data
-  if (!data || data.total === 0) return null
+  if (!data) return null
+  if (data.total === 0) {
+    return (
+      <Card title="Pulse traces" subtitle="Last 30 days" icon={Timer} accent="brand">
+        <p className="text-label text-ink-subtle">No Pulse turns in the last 30 days.</p>
+      </Card>
+    )
+  }
 
   const { summary } = data
   return (

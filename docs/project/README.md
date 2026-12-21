@@ -85,6 +85,7 @@ timeline
                    : v2.4.0 : Neural Log in Claude and ChatGPT over MCP
         2026-12-20 : v2.5.0 : Settings in zones : Your data and leaving : Hands-on tour : Sunday 8 AM letter
         2026-12-21 : v2.6.0 : Email through SES : Request access : Forgot password : Letter by email
+        2026-12-21 : v2.7.0 : Admin center on its own host : One trusted device : TOTP : Zones
     section Next
         In progress : UI improvements : More pages, fewer boxes
 ```

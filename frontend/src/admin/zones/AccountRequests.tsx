@@ -8,23 +8,23 @@ import {
   useInviteByEmail,
   type AccountRequest,
   type InvitationResult,
-} from '../../api/accountRequests'
-import { ApiError } from '../../api/client'
-import { Badge } from '../ui/Badge'
-import { Button } from '../ui/Button'
-import { Card } from '../ui/Card'
-import { ConfirmationDialog } from '../ui/ConfirmationDialog'
-import { Field, TextInput } from '../ui/Field'
-import { Modal } from '../ui/Modal'
-import { QueryBoundary } from '../ui/QueryBoundary'
-import { SkeletonGrid } from '../ui/Skeleton'
+} from '../api/accountRequests'
+import { failure } from '../api/client'
+import { Badge } from '../../components/ui/Badge'
+import { Button } from '../../components/ui/Button'
+import { Card } from '../../components/ui/Card'
+import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
+import { Field, TextInput } from '../../components/ui/Field'
+import { Modal } from '../../components/ui/Modal'
+import { QueryBoundary } from '../../components/ui/QueryBoundary'
+import { SkeletonGrid } from '../../components/ui/Skeleton'
 
 /**
  * People asking for an account, and inviting someone by email.
  *
  * The public form at /request-access fills this queue (account_requests.py).
  * Approving creates a single-use invite code - it appears in the Invite codes
- * card too - and emails it with a link that opens the sign-up form already
+ * list too - and emails it with a link that opens the sign-up form already
  * filled in. Declining can send a short note with no reasons, or nothing.
  * "Invite by email" does the same for someone who never asked.
  */
@@ -35,8 +35,6 @@ const asked = (value: string) =>
   new Date(`${value.replace(' ', 'T')}Z`).toLocaleDateString(undefined, {
     month: 'short', day: 'numeric', year: 'numeric',
   })
-
-const failure = (error: unknown, fallback: string) => (error instanceof ApiError ? error.message : fallback)
 
 function invitedNotice(result: InvitationResult, who: string): Notice {
   return result.emailed

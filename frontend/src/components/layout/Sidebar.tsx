@@ -7,7 +7,7 @@ import { useCurrentUser } from '../../api/queries'
 import { cn } from '../../lib/cn'
 import { UserAvatar } from '../ui/UserAvatar'
 import logoUrl from '../../assets/brand/logo.png'
-import { ADMIN_SECTION, accentText, HELP_SECTION, NAV_SECTIONS, SETTINGS_SECTION, tourId, type NavSection } from '../../navigation'
+import { accentText, HELP_SECTION, NAV_SECTIONS, SETTINGS_SECTION, tourId, type NavSection } from '../../navigation'
 
 interface SidebarProps {
   collapsed: boolean
@@ -101,7 +101,6 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       <div className="space-y-0.5 border-t border-line px-3 py-3">
         <SidebarLink section={SETTINGS_SECTION} collapsed={collapsed} />
         <SidebarLink section={HELP_SECTION} collapsed={collapsed} />
-        {user.data?.is_admin && <SidebarLink section={ADMIN_SECTION} collapsed={collapsed} />}
         {/*
           A button, not a link. Signing out changes state, and a GET that changes
           state is a link any other site can follow on your behalf - so /logout

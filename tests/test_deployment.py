@@ -13,7 +13,7 @@ import pathlib
 from datetime import datetime, timedelta, timezone
 
 import security
-from conftest import register
+from conftest import assert_admin_only, register
 
 
 # --- health ------------------------------------------------------------------
@@ -268,24 +268,25 @@ def test_a_status_file_with_a_nonsense_timestamp_still_reads(app_module):
     assert status['stale'] is False
 
 
-def test_the_admin_overview_carries_the_backup_status(client, app_module):
+def test_the_admin_overview_carries_the_backup_status(client, app_module, admin_client):
     """Folded into the existing call rather than a new one - the admin page
     already fetches this, and a second round trip buys nothing."""
     register(client)
     write_status(app_module)
 
-    payload = client.get('/api/admin/stats').get_json()
+    payload = admin_client.get('/api/admin/stats').get_json()
 
     assert payload['backup']['ok'] is True
     assert payload['backup']['offsite'] is True
 
 
-def test_a_non_admin_cannot_read_the_backup_status(client):
+def test_a_member_cannot_read_the_backup_status(client):
     register(client, username='owner')
     client.post('/logout')
     register(client, username='friend')
 
-    assert client.get('/api/admin/stats').status_code == 403
+    assert_admin_only(client, '/api/admin/stats')
+    assert_admin_only(client, '/api/admin/system')
 
 
 # --- knowing what is running ---------------------------------------------------

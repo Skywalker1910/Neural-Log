@@ -6,7 +6,6 @@ import type { AttributeScore, OnboardingState } from '../api/types'
 import { PageHeader } from '../components/layout/PageHeader'
 import { ProfileIdentity } from '../components/ui/ProfileIdentity'
 import { AttributeBadge } from '../components/ui/AttributeBadge'
-import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { QueryBoundary } from '../components/ui/QueryBoundary'
@@ -161,9 +160,6 @@ export function Profile() {
         description="Your details, the baselines they produce, and the attributes you have earned."
         icon={User}
         accent="brand"
-        actions={
-          user.data?.is_admin ? <Badge tone="neutral">Admin</Badge> : undefined
-        }
       />
 
       <Reveal className="mb-5"><ProfileIdentity /></Reveal>

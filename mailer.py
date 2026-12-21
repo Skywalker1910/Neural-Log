@@ -139,7 +139,9 @@ KINDS = {
     'confirm_email': Kind('hello', 'Confirm your email for Neural Log', confirmed_only=False,
                           has_link_secret=True),
     'welcome': Kind('hello', 'Welcome to Neural Log, {{ username }}'),
-    'admin_new_request': Kind('hello', 'New request for a Neural Log account'),
+    'admin_new_request': Kind('hello', 'New request for a Neural Log account',
+                               # To an admin (admins.email), never an account.
+                               confirmed_only=False),
     # security@ - the account's keys
     'password_reset': Kind('security', 'Reset your Neural Log password', has_link_secret=True),
     'password_changed': Kind('security', 'Your Neural Log password was changed'),
@@ -154,6 +156,9 @@ KINDS = {
     # letter@ and news@ - optional
     'weekly_letter': Kind('letter', 'Your week in Neural Log: {{ week_label }}', category=LETTER),
     'news': Kind('news', '{{ subject }}', category=NEWS),
+    # The admin center's "Send a test": the news template, to the admin's own
+    # address (admins.email). No account behind it, so no unsubscribe link.
+    'news_test': Kind('news', '{{ subject }}', confirmed_only=False),
 }
 
 WEEKLY_LETTER_MODES = ('off', 'notice', 'full')

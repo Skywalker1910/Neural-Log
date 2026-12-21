@@ -462,7 +462,7 @@ def test_the_endpoints_need_a_session(client):
     assert client.get('/api/memories').status_code in (302, 401)
 
 
-def test_deleting_an_account_removes_its_memories_and_journal_index(client, app_module):
+def test_deleting_an_account_removes_its_memories_and_journal_index(client, app_module, admin_client):
     register(client, username='owner')
     client.post('/logout')
     register(client, username='bob')
@@ -473,10 +473,8 @@ def test_deleting_an_account_removes_its_memories_and_journal_index(client, app_
     finished_conversation(conn, bob, TALK)
     conn.execute('INSERT INTO ai_memory_scans (conversation_id, user_id) VALUES (999, ?)', (bob,))
     conn.commit()
-    client.post('/logout')
-    login(client, 'owner')
 
-    assert client.delete(f'/api/admin/users/{bob}').get_json()['success'] is True
+    assert admin_client.delete(f'/api/admin/users/{bob}').get_json()['success'] is True
 
     for table in ('ai_memories', 'ai_memory_scans'):
         assert conn.execute(f'SELECT COUNT(*) FROM {table} WHERE user_id = ?', (bob,)).fetchone()[0] == 0

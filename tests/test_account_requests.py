@@ -10,7 +10,7 @@ import pytest
 
 import account_requests
 import mailer
-from conftest import login, register
+from conftest import assert_admin_only, login, register
 
 
 # --- helpers ----------------------------------------------------------------------
@@ -62,8 +62,12 @@ def _set(app_module, sql, params=()):
 
 
 @pytest.fixture()
-def admin(client, app_module, monkeypatch):
-    """alice, the admin, with a confirmed address; registration by invite; signed out."""
+def admin(client, app_module, monkeypatch, admin_client):
+    """The admin center, signed in as `boss` (boss@example.com).
+
+    alice is an ordinary member with a confirmed address, so an address with an
+    account exists; registration is by invite; the main client is signed out.
+    """
     register(client, username='alice')
     _confirm(app_module, 'alice', 'alice@example.com')
     # Signing up queued alice's own confirmation link; these tests count what
@@ -73,7 +77,15 @@ def admin(client, app_module, monkeypatch):
     client.post('/logout')
     monkeypatch.setenv('REGISTRATION_MODE', 'invite')
     monkeypatch.delenv('REGISTRATION_CODE', raising=False)
-    return _uid(app_module, 'alice')
+    return admin_client
+
+
+def _admin_id(app_module, username='boss'):
+    conn = _db(app_module)
+    try:
+        return conn.execute('SELECT id FROM admins WHERE username = ?', (username,)).fetchone()['id']
+    finally:
+        conn.close()
 
 
 def _ask(client, name='Dana Scully', email='dana@example.com', note='Friend of Alice', **extra):
@@ -110,21 +122,35 @@ def test_a_request_is_recorded_acknowledged_and_admins_are_told(client, app_modu
     # Nothing typed into the form is repeated back to the address it names.
     assert 'Dana' not in ack['text_body'] and 'Friend of Alice' not in ack['html_body']
 
+    # Admins are told at their admins.email, not as users.
     [note] = _outbox(app_module, 'admin_new_request')
-    assert note['to_address'] == 'alice@example.com' and note['user_id'] == admin
+    assert note['to_address'] == 'boss@example.com' and note['user_id'] is None
     assert 'Dana Scully' in note['text_body'] and 'Friend of Alice' in note['text_body']
-    assert '/admin' in note['text_body']
+    assert '/#/access' in note['text_body']
 
     assert mailer.run_due(app_module.get_db_connection, sleep=None) == 2
     froms = {msg['From'] for msg in mailer.SENT}
     assert froms == {'Neural Log <hello@neurallog.adityamore.dev>'}
 
 
-def test_admins_without_a_confirmed_address_are_not_emailed(client, app_module, admin):
-    _set(app_module, 'UPDATE users SET email_verified_at = NULL WHERE id = ?', (admin,))
+@pytest.mark.parametrize('change', [
+    'UPDATE admins SET email = NULL',
+    "UPDATE admins SET email = ''",
+    "UPDATE admins SET disabled_at = CURRENT_TIMESTAMP",
+])
+def test_admins_without_an_address_or_disabled_are_not_emailed(client, app_module, admin, change):
+    _set(app_module, change)
     _ask(client)
     assert _outbox(app_module, 'admin_new_request') == []
     assert len(_requests(app_module)) == 1
+
+
+def test_every_enabled_admin_with_an_address_is_told(client, app_module, admin):
+    from conftest import make_admin
+    make_admin(app_module, username='deputy', email='deputy@example.com', device='cd' * 32)
+    _ask(client)
+    assert {n['to_address'] for n in _outbox(app_module, 'admin_new_request')} == {
+        'boss@example.com', 'deputy@example.com'}
 
 
 def test_the_reply_is_the_same_whatever_the_address(client, app_module, admin):
@@ -190,10 +216,8 @@ def test_the_whole_form_has_a_daily_ceiling(client, app_module, admin, monkeypat
 
 def test_an_address_is_acknowledged_at_most_once_a_month(client, app_module, admin):
     _ask(client)
-    login(client)
     [row] = _requests(app_module)
-    client.post(f"/api/admin/account-requests/{row['id']}/decline", json={'notify': False})
-    client.post('/logout')
+    admin.post(f"/api/admin/account-requests/{row['id']}/decline", json={'notify': False})
     # Declined just now: asking again is answered and dropped.
     _ask(client)
     assert len(_requests(app_module)) == 1
@@ -236,49 +260,49 @@ def test_open_mode_has_no_request_tab(client, app_module, admin, monkeypatch):
     ('post', '/api/admin/account-requests/1/decline'),
     ('post', '/api/admin/invitations'),
 ])
-def test_the_queue_is_admin_only(client, app_module, admin, monkeypatch, method, path):
+def test_the_queue_is_admin_center_only(client, app_module, admin, monkeypatch, method, path):
     _ask(client)
-    anonymous = getattr(client, method)(path, json={})
-    assert anonymous.status_code == 302
+    assert_admin_only(client, path, method.upper())
+    # A signed-in member of the main app is no closer.
     monkeypatch.setenv('REGISTRATION_MODE', 'open')
     register(client, username='bob')
-    member = getattr(client, method)(path, json={'name': 'X', 'email': 'x@example.com'})
-    assert member.status_code == 403
+    assert_admin_only(client, path, method.upper())
     assert [r['status'] for r in _requests(app_module)] == ['pending']
 
 
 def test_the_list_shows_pending_then_everything(client, app_module, admin):
     _ask(client)
     _ask(client, name='Fox Mulder', email='fox@example.com', note='')
-    login(client)
-    pending = client.get('/api/admin/account-requests').get_json()
+    pending = admin.get('/api/admin/account-requests').get_json()
     assert pending['pending'] == 2 and pending['retention_days'] == 90
     assert {r['email'] for r in pending['requests']} == {'dana@example.com', 'fox@example.com'}
     fox = next(r for r in pending['requests'] if r['email'] == 'fox@example.com')
     assert fox['note'] is None and fox['has_account'] is False and 'ip' not in fox
-    client.post(f"/api/admin/account-requests/{fox['id']}/decline", json={})
-    assert [r['email'] for r in client.get('/api/admin/account-requests').get_json()['requests']] == [
+    admin.post(f"/api/admin/account-requests/{fox['id']}/decline", json={})
+    assert [r['email'] for r in admin.get('/api/admin/account-requests').get_json()['requests']] == [
         'dana@example.com']
-    everything = client.get('/api/admin/account-requests?status=all').get_json()['requests']
+    everything = admin.get('/api/admin/account-requests?status=all').get_json()['requests']
     assert [r['status'] for r in everything] == ['pending', 'declined']
-    assert everything[1]['decided_by'] == 'alice'
+    assert everything[1]['decided_by'] == 'boss'  # the acting admin, by name
 
 
 def test_approving_sends_a_working_single_use_invitation(client, app_module, admin):
     _ask(client)
-    login(client)
     [row] = _requests(app_module)
-    response = client.post(f"/api/admin/account-requests/{row['id']}/approve")
+    response = admin.post(f"/api/admin/account-requests/{row['id']}/approve")
     assert response.status_code == 200
     body = response.get_json()
     assert body['emailed'] is True and body['code']
 
     [approved] = _requests(app_module)
-    assert approved['status'] == 'approved' and approved['decided_by'] == admin
+    # Recorded against the admin (admins.id, and the name for history).
+    assert approved['status'] == 'approved' and approved['decided_by'] == _admin_id(app_module)
+    assert approved['decided_by_name'] == 'boss'
     conn = _db(app_module)
     code = dict(conn.execute('SELECT * FROM invite_codes WHERE id = ?', (approved['invite_code_id'],)).fetchone())
     conn.close()
-    assert code['code'] == body['code'] and code['created_by'] == admin
+    assert code['code'] == body['code'] and code['created_by'] == _admin_id(app_module)
+    assert code['created_by_name'] == 'boss'
     assert code['label'] == 'Dana Scully <dana@example.com>'
 
     [invite] = _outbox(app_module, 'invitation')
@@ -296,7 +320,7 @@ def test_approving_sends_a_working_single_use_invitation(client, app_module, adm
     assert body['code'] not in _outbox(app_module, 'invitation')[0]['text_body']
 
     # Approving twice is refused.
-    assert client.post(f"/api/admin/account-requests/{row['id']}/approve").status_code == 409
+    assert admin.post(f"/api/admin/account-requests/{row['id']}/approve").status_code == 409
 
     # The code signs Dana up, once.
     client.post('/logout')
@@ -315,19 +339,17 @@ def test_the_sign_in_page_fills_in_the_invitation(client, admin):
 
 def test_approving_an_address_that_has_an_account_is_refused(client, app_module, admin):
     _ask(client, email='carol@example.com')
-    login(client)
     _set(app_module, "INSERT INTO users (username, password_hash, email) VALUES ('carol', 'x', 'Carol@example.com')")
     [row] = _requests(app_module)
-    assert client.post(f"/api/admin/account-requests/{row['id']}/approve").status_code == 409
+    assert admin.post(f"/api/admin/account-requests/{row['id']}/approve").status_code == 409
     assert _outbox(app_module, 'invitation') == []
 
 
 @pytest.mark.parametrize('notify', [True, False])
 def test_declining_sends_a_short_note_only_when_asked(client, app_module, admin, notify):
     _ask(client)
-    login(client)
     [row] = _requests(app_module)
-    response = client.post(f"/api/admin/account-requests/{row['id']}/decline", json={'notify': notify})
+    response = admin.post(f"/api/admin/account-requests/{row['id']}/decline", json={'notify': notify})
     assert response.status_code == 200 and response.get_json()['emailed'] is notify
     assert _requests(app_module)[0]['status'] == 'declined'
     sent = _outbox(app_module, 'request_declined')
@@ -339,14 +361,13 @@ def test_declining_sends_a_short_note_only_when_asked(client, app_module, admin,
     else:
         assert sent == []
     assert _outbox(app_module, 'invitation') == []
-    assert client.post(f"/api/admin/account-requests/{row['id']}/decline").status_code == 409
+    assert admin.post(f"/api/admin/account-requests/{row['id']}/decline").status_code == 409
 
 
 def test_an_admin_can_invite_someone_directly(client, app_module, admin):
-    login(client)
-    bad = client.post('/api/admin/invitations', json={'name': 'Walter', 'email': 'nope'})
+    bad = admin.post('/api/admin/invitations', json={'name': 'Walter', 'email': 'nope'})
     assert bad.status_code == 400
-    response = client.post('/api/admin/invitations', json={'name': 'Walter Skinner', 'email': 'Walter@Example.com'})
+    response = admin.post('/api/admin/invitations', json={'name': 'Walter Skinner', 'email': 'Walter@Example.com'})
     assert response.status_code == 200
     [row] = _requests(app_module)
     assert (row['name'], row['email'], row['status'], row['ip']) == (
@@ -355,14 +376,13 @@ def test_an_admin_can_invite_someone_directly(client, app_module, admin):
     assert invite['to_address'] == 'walter@example.com'
     assert response.get_json()['code'] in invite['text_body']
     # An address with an account is refused.
-    assert client.post('/api/admin/invitations',
+    assert admin.post('/api/admin/invitations',
                        json={'name': 'Alice', 'email': 'alice@example.com'}).status_code == 409
 
 
 def test_inviting_directly_answers_a_waiting_request(client, app_module, admin):
     _ask(client)
-    login(client)
-    client.post('/api/admin/invitations', json={'name': 'Dana K. Scully', 'email': 'dana@example.com'})
+    admin.post('/api/admin/invitations', json={'name': 'Dana K. Scully', 'email': 'dana@example.com'})
     [row] = _requests(app_module)
     assert row['status'] == 'approved' and row['name'] == 'Dana K. Scully'
 
@@ -373,9 +393,8 @@ def test_a_suppressed_address_is_approved_but_not_emailed(client, app_module, ad
     mailer.suppress(conn, 'dana@example.com', 'bounce')
     conn.commit()
     conn.close()
-    login(client)
     [row] = _requests(app_module)
-    body = client.post(f"/api/admin/account-requests/{row['id']}/approve").get_json()
+    body = admin.post(f"/api/admin/account-requests/{row['id']}/approve").get_json()
     assert body['emailed'] is False and body['code'] and 'Share the code' in body['message']
 
 
@@ -392,10 +411,9 @@ def test_requests_are_deleted_ninety_days_on(client, app_module, admin):
                                'recent-decided@example.com', 'new@example.com']):
         client.post('/api/account-requests', json={'name': 'N', 'email': email},
                     headers={'X-Forwarded-For': f'192.0.2.{n}'})
-    login(client)
     ids = {r['email']: r['id'] for r in _requests(app_module)}
-    client.post(f"/api/admin/account-requests/{ids['old-decided@example.com']}/approve")
-    client.post(f"/api/admin/account-requests/{ids['recent-decided@example.com']}/decline", json={})
+    admin.post(f"/api/admin/account-requests/{ids['old-decided@example.com']}/approve")
+    admin.post(f"/api/admin/account-requests/{ids['recent-decided@example.com']}/decline", json={})
     _set(app_module, "UPDATE account_requests SET created_at = datetime('now', '-120 days') "
                      "WHERE email != 'new@example.com'")
     _set(app_module, "UPDATE account_requests SET decided_at = datetime('now', '-91 days') "
@@ -418,9 +436,8 @@ def test_purging_an_account_forgets_its_requests(client, app_module, admin):
     import account_api
     _ask(client, email='bob@example.com')
     _ask(client, email='other@example.com')
-    login(client)
     bob_request = next(r for r in _requests(app_module) if r['email'] == 'bob@example.com')
-    code = client.post(f"/api/admin/account-requests/{bob_request['id']}/approve").get_json()['code']
+    code = admin.post(f"/api/admin/account-requests/{bob_request['id']}/approve").get_json()['code']
     client.post('/logout')
     register(client, username='bob', email='Bob@example.com', invite_code=code)
     client.post('/api/account/delete', json={'password': 'password123', 'confirm': 'bob'})
@@ -434,7 +451,7 @@ def test_purging_an_account_forgets_its_requests(client, app_module, admin):
 # --- account notices (update@) -----------------------------------------------------
 
 def _bob(client, app_module, confirmed=True):
-    """alice (admin) and bob, signed in as bob; bob's address confirmed if asked."""
+    """alice and bob, signed in as bob; bob's address confirmed if asked."""
     register(client, username='alice')
     client.post('/logout')
     register(client, username='bob')
@@ -465,14 +482,13 @@ def test_deleting_queues_the_scheduled_notice(client, app_module):
     assert mailer.SENT[0]['From'] == 'Neural Log Account <update@neurallog.adityamore.dev>'
 
 
-def test_no_notice_goes_to_an_unconfirmed_address(client, app_module):
+def test_no_notice_goes_to_an_unconfirmed_address(client, app_module, admin_client):
     import account_api
     bob = _bob(client, app_module, confirmed=False)
     _set(app_module, "UPDATE users SET email = 'bob@example.com' WHERE id = ?", (bob,))
     _delete(client)
     _run(app_module, datetime.now(timezone.utc) + timedelta(days=account_api.RECOVERY_DAYS - 3))
-    login(client, username='alice')
-    client.post(f'/api/admin/users/{bob}/restore')
+    admin_client.post(f'/api/admin/users/{bob}/restore')
     assert _outbox(app_module) == []
 
 
@@ -497,7 +513,7 @@ def test_the_week_left_reminder_goes_once(client, app_module):
     assert 'Restore my account' in reminder['text_body']
 
 
-def test_restoring_queues_the_restored_notice(client, app_module):
+def test_restoring_queues_the_restored_notice(client, app_module, admin_client):
     bob = _bob(client, app_module)
     _delete(client)
     # The owner restores from the recovery page.
@@ -509,19 +525,17 @@ def test_restoring_queues_the_restored_notice(client, app_module):
 
     # Deleted again and restored by an admin.
     _delete(client)
-    login(client, username='alice')
-    assert client.post(f'/api/admin/users/{bob}/restore').status_code == 200
+    assert admin_client.post(f'/api/admin/users/{bob}/restore').status_code == 200
     notices = _outbox(app_module, 'account_restored')
     assert len(notices) == 2 and 'An admin restored it' in notices[1]['text_body']
     # A second deletion got its own scheduled notice.
     assert len(_outbox(app_module, 'deletion_scheduled')) == 2
 
 
-def test_restoring_an_account_that_is_not_pending_sends_nothing(client, app_module):
+def test_restoring_an_account_that_is_not_pending_sends_nothing(client, app_module, admin_client):
     bob = _bob(client, app_module)
     client.post('/logout')
-    login(client, username='alice')
-    assert client.post(f'/api/admin/users/{bob}/restore').status_code == 404
+    assert admin_client.post(f'/api/admin/users/{bob}/restore').status_code == 404
     assert _outbox(app_module) == []
 
 
@@ -540,9 +554,8 @@ def test_every_kind_here_renders_both_parts(kind):
 
 def test_signing_up_from_the_invitation_confirms_that_address(client, app_module, admin):
     _ask(client)
-    login(client)
     [row] = _requests(app_module)
-    code = client.post(f"/api/admin/account-requests/{row['id']}/approve").get_json()['code']
+    code = admin.post(f"/api/admin/account-requests/{row['id']}/approve").get_json()['code']
     client.post('/logout')
     assert register(client, username='dana', email='Dana@Example.com', invite_code=code).status_code == 201
     conn = _db(app_module)
@@ -557,9 +570,8 @@ def test_signing_up_from_the_invitation_confirms_that_address(client, app_module
 def test_signing_up_from_the_invitation_with_another_address_still_asks_to_confirm(
         client, app_module, admin):
     _ask(client)
-    login(client)
     [row] = _requests(app_module)
-    code = client.post(f"/api/admin/account-requests/{row['id']}/approve").get_json()['code']
+    code = admin.post(f"/api/admin/account-requests/{row['id']}/approve").get_json()['code']
     client.post('/logout')
     assert register(client, username='dana', email='other@example.com', invite_code=code).status_code == 201
     conn = _db(app_module)

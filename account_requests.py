@@ -57,15 +57,15 @@ those requests age out with the rest.
 """
 import logging
 import re
+import os
 import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from flask import Blueprint, jsonify, redirect, request, session
+from flask import Blueprint, jsonify, redirect, request
 
 import mailer
 import security
-from api_support import deferred
 
 log = logging.getLogger(__name__)
 
@@ -88,17 +88,14 @@ GENERIC_REPLY = ('Thanks. Your request is with the people who run this Neural Lo
 _CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 
 _get_db = None
-_admin_required = None
 
 
-def init_account_requests(app, get_db_connection, admin_required):
-    global _get_db, _admin_required
+def init_account_requests(app, get_db_connection):
+    global _get_db
     _get_db = get_db_connection
-    _admin_required = admin_required
     app.register_blueprint(requests_bp)
 
 
-_admin = deferred(lambda: _admin_required)
 
 
 def now_utc():
@@ -243,13 +240,21 @@ def _acknowledge(conn, email, now):
     return mailer.enqueue(conn, 'request_received', email, {'login_url': f'{mailer.app_url()}/login'})
 
 
+def admin_center_url():
+    host = (os.environ.get('NEURAL_LOG_ADMIN_HOST') or '').strip()
+    return f'https://{host}' if host else os.environ.get('NEURAL_LOG_ADMIN_URL', 'http://127.0.0.1:5001')
+
+
 def _tell_admins(conn, name, email, note):
-    admins = conn.execute('SELECT id FROM users WHERE is_admin = 1 AND is_active = 1 '
-                          'AND email_verified_at IS NOT NULL ORDER BY id').fetchall()
-    context = {'name': name, 'email': email, 'note': note or '',
-               'admin_url': f'{mailer.app_url()}/admin'}
-    for (admin_id,) in admins:
-        mailer.enqueue_for_user(conn, 'admin_new_request', admin_id, context)
+    """Email every enabled admin that has an address (admins, not users)."""
+    admins = conn.execute(
+        "SELECT username, email FROM admins WHERE disabled_at IS NULL AND email IS NOT NULL AND TRIM(email) != '' "
+        'ORDER BY id').fetchall()
+    for admin in admins:
+        if mailer.looks_like_email(admin['email']):
+            mailer.enqueue(conn, 'admin_new_request', admin['email'], {
+                'username': admin['username'], 'name': name, 'email': email, 'note': note or '',
+                'admin_url': f'{admin_center_url()}/#/access'})
 
 
 # --- the admin's queue ------------------------------------------------------------
@@ -285,116 +290,12 @@ def _reply_invited(code, email, emailed):
                     'signup_url': signup_url(code, email), 'message': message})
 
 
-@requests_bp.route('/api/admin/account-requests', methods=['GET'])
-@_admin
-def list_requests():
-    show = request.args.get('status', 'pending')
-    where = "WHERE r.status = 'pending'" if show != 'all' else ''
-    conn = _get_db()
-    try:
-        rows = conn.execute(
-            'SELECT r.id, r.name, r.email, r.note, r.status, r.created_at, r.decided_at, '
-            'decider.username AS decided_by, ic.code AS invite_code, '
-            'redeemer.username AS invite_used_by, ic.revoked AS invite_revoked, '
-            'EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = r.email) AS has_account '
-            'FROM account_requests r '
-            'LEFT JOIN users decider ON decider.id = r.decided_by '
-            'LEFT JOIN invite_codes ic ON ic.id = r.invite_code_id '
-            'LEFT JOIN users redeemer ON redeemer.id = ic.used_by '
-            f'{where} ORDER BY (r.status = \'pending\') DESC, r.created_at DESC, r.id DESC LIMIT 500'
-        ).fetchall()
-        pending = conn.execute("SELECT COUNT(*) FROM account_requests WHERE status = 'pending'").fetchone()[0]
-    finally:
-        conn.close()
-    items = []
-    for row in rows:
-        item = dict(row)
-        item['has_account'] = bool(item['has_account'])
-        item['invite_revoked'] = bool(item['invite_revoked'])
-        items.append(item)
-    return jsonify({'requests': items, 'pending': pending, 'retention_days': RETENTION_DAYS})
-
-
 def _pending_request(conn, request_id):
     return conn.execute("SELECT * FROM account_requests WHERE id = ?", (request_id,)).fetchone()
 
 
-@requests_bp.route('/api/admin/account-requests/<int:request_id>/approve', methods=['POST'])
-@_admin
-def approve_request(request_id):
-    conn = _get_db()
-    try:
-        row = _pending_request(conn, request_id)
-        if not row:
-            return jsonify({'success': False, 'message': 'That request is gone.'}), 404
-        if row['status'] != 'pending':
-            return jsonify({'success': False, 'message': f"That request was already {row['status']}."}), 409
-        if _has_account(conn, row['email']):
-            return jsonify({'success': False, 'message': 'That address already has an account.'}), 409
-        code, emailed = _invite(conn, row['id'], row['name'], row['email'], session['user_id'])
-        conn.commit()
-    finally:
-        conn.close()
-    log.info('account request %s approved', request_id)
-    return _reply_invited(code, row['email'], emailed)
-
-
-@requests_bp.route('/api/admin/account-requests/<int:request_id>/decline', methods=['POST'])
-@_admin
-def decline_request(request_id):
-    data = request.get_json(silent=True)
-    data = data if isinstance(data, dict) else {}
-    notify = data.get('notify') is True
-    conn = _get_db()
-    try:
-        row = _pending_request(conn, request_id)
-        if not row:
-            return jsonify({'success': False, 'message': 'That request is gone.'}), 404
-        if row['status'] != 'pending':
-            return jsonify({'success': False, 'message': f"That request was already {row['status']}."}), 409
-        conn.execute("UPDATE account_requests SET status = 'declined', decided_at = ?, decided_by = ? "
-                     'WHERE id = ?', (_stamp(now_utc()), session['user_id'], request_id))
-        emailed = False
-        if notify:
-            emailed = mailer.enqueue(conn, 'request_declined', row['email'], {}) is not None
-        conn.commit()
-    finally:
-        conn.close()
-    log.info('account request %s declined', request_id)
-    return jsonify({'success': True, 'emailed': emailed})
-
-
-@requests_bp.route('/api/admin/invitations', methods=['POST'])
-@_admin
-def invite_directly():
-    """Invite someone who never filed a request. Recorded as an approved request."""
-    data = request.get_json(silent=True)
-    data = data if isinstance(data, dict) else {}
-    name, problem = clean_name(data.get('name'))
-    email, email_problem = clean_email(data.get('email'))
-    problem = problem or email_problem
-    if problem:
-        return jsonify({'success': False, 'message': problem}), 400
-    conn = _get_db()
-    try:
-        if _has_account(conn, email):
-            return jsonify({'success': False, 'message': 'That address already has an account.'}), 409
-        # A request already waiting for this address is the one being answered.
-        row = conn.execute("SELECT id FROM account_requests WHERE email = ? AND status = 'pending' "
-                           'ORDER BY id LIMIT 1', (email,)).fetchone()
-        if row:
-            conn.execute('UPDATE account_requests SET name = ? WHERE id = ?', (name, row['id']))
-            request_id = row['id']
-        else:
-            request_id = conn.execute(
-                "INSERT INTO account_requests (name, email, status, created_at) VALUES (?, ?, 'pending', ?)",
-                (name, email, _stamp(now_utc()))).lastrowid
-        code, emailed = _invite(conn, request_id, name, email, session['user_id'])
-        conn.commit()
-    finally:
-        conn.close()
-    log.info('direct invitation %s sent', request_id)
-    return _reply_invited(code, email, emailed)
+# The admin's queue (list, approve, decline, invite directly) is in the admin
+# center, admin/zones/access.py, which calls the helpers above.
 
 
 # --- retention (run by account_api's hourly job) ----------------------------------

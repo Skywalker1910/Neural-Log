@@ -17,7 +17,7 @@ import assistant.config as config
 import assistant.context as context
 import assistant.router as router
 import assistant.traces as traces
-from conftest import register
+from conftest import assert_admin_only, register
 from test_assistant_api import FakeClient, call, drain, food_id, sse, turn, use_fake
 
 
@@ -453,14 +453,14 @@ def test_feedback_needs_login_and_csrf(client, raw_client, monkeypatch):
     assert raw_client.post('/api/assistant/traces/1/feedback', json={'value': 1}).status_code in (302, 403)
 
 
-def test_traces_are_admin_only(client):
+def test_traces_are_admin_center_only(client):
     register(client, username='owner')
     client.post('/logout')
     register(client, username='friend')
-    assert client.get('/api/admin/pulse-traces').status_code == 403
+    assert_admin_only(client, '/api/admin/pulse-traces')
 
 
-def test_the_admin_view_aggregates_and_pages(client, app_module, monkeypatch):
+def test_the_admin_view_aggregates_and_pages(client, app_module, monkeypatch, admin_client):
     register(client, username='owner')
     conn = app_module.get_db_connection()
     for index in range(30):
@@ -472,8 +472,8 @@ def test_the_admin_view_aggregates_and_pages(client, app_module, monkeypatch):
         trace.finish(conn, 'reply')
     traces.set_feedback(conn, 1, 1, 1)
 
-    first = client.get('/api/admin/pulse-traces?per_page=25').get_json()
-    second = client.get('/api/admin/pulse-traces?per_page=25&page=2').get_json()
+    first = admin_client.get('/api/admin/pulse-traces?per_page=25').get_json()
+    second = admin_client.get('/api/admin/pulse-traces?per_page=25&page=2').get_json()
 
     assert first['total'] == 30 and first['pages'] == 2
     assert len(first['traces']) == 25 and len(second['traces']) == 5

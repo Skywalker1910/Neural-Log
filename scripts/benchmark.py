@@ -320,8 +320,8 @@ def command_scale(args):
     for n in range(have, args.total):
         source = templates[n % len(templates)]
         with conn:
-            uid = conn.execute('INSERT INTO users (username, password_hash, email, is_admin, is_active, is_synthetic, leaderboard_opt_out) '
-                               'VALUES (?, ?, ?, 0, 1, 1, ?)',
+            uid = conn.execute('INSERT INTO users (username, password_hash, email, is_active, is_synthetic, leaderboard_opt_out) '
+                               'VALUES (?, ?, ?, 1, 1, ?)',
                                (f'synthetic_scale_{n:06d}', template_hash, f'synthetic_scale_{n:06d}@example.invalid',
                                 0 if args.on_leaderboard else 1)).lastrowid
             for table in tables:

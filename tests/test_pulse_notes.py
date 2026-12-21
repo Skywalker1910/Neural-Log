@@ -663,7 +663,7 @@ def test_the_real_sender_encrypts_and_posts_without_the_network(monkeypatch):
 
 # --- account deletion and the installable shell ------------------------------------
 
-def test_deleting_an_account_removes_its_notes_preferences_and_devices(pulse, client, push_on):
+def test_deleting_an_account_removes_its_notes_preferences_and_devices(pulse, client, push_on, admin_client):
     client.post('/logout')
     register(client, username='bob')
     client.put('/api/pulse/preferences', json={'brief_time': '06:00'})
@@ -671,10 +671,7 @@ def test_deleting_an_account_removes_its_notes_preferences_and_devices(pulse, cl
     bob = pulse.uid('bob')
     pulse.sql("INSERT INTO pulse_notes (user_id, kind, local_date, title, body) VALUES (?, 'task', ?, 't', 'b')",
               (bob, TODAY))
-    client.post('/logout')
-    login(client, 'alice')                    # the first account is the admin
-
-    assert client.delete(f'/api/admin/users/{bob}').get_json()['success'] is True
+    assert admin_client.delete(f'/api/admin/users/{bob}').get_json()['success'] is True
     conn = pulse.db()
     try:
         for table in ('pulse_notes', 'pulse_preferences', 'push_subscriptions'):

@@ -96,13 +96,13 @@ template fills in only its words. Every kind also has a plain-text twin.
 | Flow | Where | Notes |
 |---|---|---|
 | Request an account | The sign-in page's **Request access** tab (`/request-access` opens it), `account_requests.py` | Same answer every time; honeypot; 5 per IP and 50 overall a day; one pending request per address; admins told by email |
-| Approve, decline, invite | Admin page, Account requests | Approving creates a single-use invite code and emails a link that fills in the code and address |
+| Approve, decline, invite | Admin center, Access zone | Approving creates a single-use invite code and emails a link that fills in the code and address |
 | Sign up | `/register`, `account_email.py` | Email is required. Signing up from an invitation to that same address confirms it; otherwise a confirmation link goes out |
 | Confirm | `/email/confirm?t=` | The GET only shows a button, because mail scanners open links; the POST spends the token. Welcome goes on first confirmation |
 | Change address | Settings, Account and security, Email card | Needs the password; the old confirmed address is told |
 | Forgot password | Sign-in page, `/reset-password?t=` | Same answer whether or not anything matched; per-IP and per-account limits; resetting signs out every session and disconnects connected apps |
 | The Sunday letter | `email_letter.py`, from `weekly_reviews.run_due` | Queued with the letter; a failure to queue never loses the letter |
-| Product news | Admin page, Email console (`email_admin.py`) | Preview, test to yourself, then send against a fresh recipient count |
+| Product news | Admin center, Email zone (`admin/zones/mail.py`) | Preview, test to your admin address, then send against a fresh recipient count (needs a fresh code) |
 | Deletion notices | `account_api.py` | On request, 7 days before the purge, and on restore |
 | An app connected | `mcp_auth.py` | Once per new grant, not on token refresh |
 
@@ -151,7 +151,7 @@ Set up on 2026-12-21 in `us-east-1`:
 
 ## Checking it in production
 
-The Admin page's Email console shows the backend in use, counts by status, the
+The admin center's Email zone shows the backend in use, counts by status, the
 most recent messages (without their bodies) and each news campaign's delivery.
 `failed` rows keep their last error. A row stuck in `queued` with attempts
 climbing means the SMTP settings are wrong; the app's log says why.

@@ -60,6 +60,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY --chown=neurallog:neurallog . .
 COPY --from=frontend --chown=neurallog:neurallog /build/dist ./frontend/dist
+# The admin center's SPA, served only by the `admin` service (admin/server.py),
+# never by the app. The same image runs both, with a different command.
+COPY --from=frontend --chown=neurallog:neurallog /build/dist-admin ./frontend/dist-admin
 
 # The database lives on a mounted volume, never in the image. /data is where the
 # compose file mounts the host directory; DATABASE points at it.

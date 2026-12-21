@@ -130,7 +130,7 @@ The security list is done — all seven items, plus the leaderboard opt-out.
 |---|---|
 | No hard-coded secret fallback | Done — production refuses to boot without `SECRET_KEY` |
 | Registration closed by default | Done — `REGISTRATION_MODE` defaults to invite in production |
-| Admin assigned, not raced for | Done — `ADMIN_USERNAME` |
+| Admin assigned, not raced for | Done — admins are not users; `admin.cli create` (v2.7.0) |
 | Login rate limiting | Done — 10/username, 30/IP, 15-minute window |
 | CSRF protection | Done — `SameSite=Lax` plus a double-submit token |
 | `GET /logout` changed state | Done — POST signs out, GET confirms |

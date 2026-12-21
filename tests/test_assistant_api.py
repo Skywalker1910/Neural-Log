@@ -17,7 +17,7 @@ import assistant.config as config
 import assistant.usage as usage
 import pytest
 
-from conftest import register
+from conftest import assert_admin_only, register
 
 
 # --- a provider that does what the test says ----------------------------------
@@ -583,21 +583,21 @@ def test_a_pending_proposal_survives_a_reload(client, app_module, monkeypatch):
 
 # --- the bill ------------------------------------------------------------------
 
-def test_spend_is_admin_only(client, monkeypatch):
+def test_spend_is_admin_center_only(client, monkeypatch):
     register(client, username='owner')
     client.post('/logout')
     register(client, username='friend')
 
-    assert client.get('/api/admin/ai-usage').status_code == 403
+    assert_admin_only(client, '/api/admin/ai-usage')
 
 
-def test_spend_is_broken_down_by_feature(client, app_module):
+def test_spend_is_broken_down_by_feature(client, app_module, admin_client):
     register(client, username='owner')
     conn = app_module.get_db_connection()
     usage.record(conn, 1, 'today', 'gpt-5.6-terra', {'input_tokens': 20_000, 'output_tokens': 900})
     usage.record(conn, 1, 'label', 'gpt-5.6-luna', {'input_tokens': 3_000, 'output_tokens': 200})
 
-    payload = client.get('/api/admin/ai-usage?days=7').get_json()
+    payload = admin_client.get('/api/admin/ai-usage?days=7').get_json()
 
     assert payload['estimated'] is True
     assert payload['days'] == 7

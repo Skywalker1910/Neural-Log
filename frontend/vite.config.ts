@@ -21,7 +21,6 @@ export default defineConfig({
       '/login': { target: FLASK, changeOrigin: false },
       '/logout': { target: FLASK, changeOrigin: false },
       '/register': { target: FLASK, changeOrigin: false },
-      '/admin': { target: FLASK, changeOrigin: false },
     },
   },
   build: {

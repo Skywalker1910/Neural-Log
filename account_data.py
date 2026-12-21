@@ -45,6 +45,9 @@ SHARED_TABLES = frozenset({
     'achievements', 'invite_codes', 'job_leases', 'login_attempts', 'oauth_clients',
     'schema_migrations', 'sqlite_sequence', 'sqlite_stat1', 'weekly_review_runs',
     'account_requests', 'email_campaigns', 'email_suppressions',
+    # The admin center's own accounts and records (admin/): admins are not users,
+    # so nothing here belongs to anyone's export or purge.
+    'admins', 'admin_sessions', 'admin_audit', 'admin_login_attempts',
 })
 
 # Kept when an account is purged, because they are operating ledgers that hold

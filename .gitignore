@@ -61,6 +61,7 @@ frontend/vite.pid
 # Frontend (Vite + React). dist/ is a build artifact - rebuilt via `npm run build`.
 frontend/node_modules/
 frontend/dist/
+frontend/dist-admin/
 
 # Per-user data written at runtime - personal log content (wake times, workouts,
 # notes) and the Path templates older versions wrote. This repo is public; none
@@ -74,3 +75,11 @@ deploy/bench/bench.env
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# The admin center's device certificate and CA (scripts/admin_device_cert.py).
+# They belong in ~/.neurallog-admin on the admin's own device, never here.
+*.p12
+*.pfx
+ca.key
+admin-ca.crt
+.neurallog-admin/

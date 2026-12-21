@@ -49,13 +49,15 @@ _auth = deferred(lambda: _login_required)
 
 SURVEY_TYPES = ('yes-no', 'time', 'rating', 'text')
 
-CORE_REFUSAL = ('That question is part of the shared survey. Only an admin can '
-                'change it, and the change applies to everyone.')
+CORE_REFUSAL = ('That question is part of the shared survey. It is changed in the '
+                'admin center, and the change applies to everyone.')
 
 
 def _is_admin(conn, user_id):
-    row = conn.execute('SELECT is_admin FROM users WHERE id = ?', (user_id,)).fetchone()
-    return bool(row and row['is_admin'])
+    """No account edits the shared core here: that is the admin center's Content
+    zone (admin/zones/content.py). Kept as a function so the refusals read the
+    same as they always have."""
+    return False
 
 
 def _stored_options(row):

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FlaskConical, Inbox, Mail, MailX, PenLine, Plus, Send, Trash2 } from 'lucide-react'
 
-import { ApiError } from '../../api/client'
+import { ApiError } from '../api/client'
 import {
   type Campaign,
   type EmailBackend,
@@ -17,24 +17,26 @@ import {
   useSendNews,
   useSendNewsTest,
   useSuppressions,
-} from '../../api/email'
-import { Badge } from '../ui/Badge'
-import { Button } from '../ui/Button'
-import { Card } from '../ui/Card'
-import { ConfirmationDialog } from '../ui/ConfirmationDialog'
-import { DataTable } from '../ui/DataTable'
-import { Field, TextInput } from '../ui/Field'
+} from '../api/email'
+import { Badge } from '../../components/ui/Badge'
+import { Button } from '../../components/ui/Button'
+import { Card } from '../../components/ui/Card'
+import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
+import { DataTable } from '../../components/ui/DataTable'
+import { Field, TextInput } from '../../components/ui/Field'
 
 /**
- * Email on /admin: is it sending, what went out, product news, and who never
+ * The Email zone: is it sending, what went out, product news, and who never
  * gets mail (email_admin.py, mailer.py).
  *
  * Four cards. The status card says in plain words what the backend means -
  * "off" is the production default until SMTP is configured, and mail queued
  * meanwhile goes once it is. The composer previews the draft through the real
  * template in a sandboxed iframe (no scripts, no same-origin), sends a test to
- * the admin only, and sends to everyone only after a dialog naming a freshly
- * counted number of people; the server refuses if that number has moved.
+ * the admin's own address (admins.email) only, and sends to everyone only after
+ * a dialog naming a freshly counted number of people; the server refuses if
+ * that number has moved. Sending to everyone also asks for a fresh one-time
+ * code, which the client handles.
  */
 
 const SUBJECT_MAX = 120
@@ -211,7 +213,8 @@ function Composer() {
             )}
           </Field>
           <div className="flex flex-wrap items-center gap-2">
-            <Button icon={FlaskConical} disabled={!complete || tooLong} loading={test.isPending} onClick={sendTest}>
+            <Button icon={FlaskConical} disabled={!complete || tooLong} loading={test.isPending} onClick={sendTest}
+                    title="Goes to your admin email address">
               Send test to me
             </Button>
             <Button variant="primary" icon={Send} disabled={!complete || tooLong || send.isPending}
@@ -219,6 +222,9 @@ function Composer() {
               Send to {people(count)}
             </Button>
           </div>
+          <p className="text-meta text-ink-subtle">
+            A test goes only to your own admin address. Sending to everyone asks for your one-time code.
+          </p>
           {notice && (
             <p role="status" className={notice.tone === 'error' ? 'text-label text-danger' : 'text-label text-success'}>
               {notice.text}

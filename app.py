@@ -11,7 +11,6 @@ from pathlib import Path
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 import os
-import secrets
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 from dotenv import load_dotenv
@@ -746,7 +745,7 @@ def login_required(f):
 
         conn = get_db_connection()
         user = conn.execute(
-            'SELECT is_admin, is_active, session_version FROM users WHERE id = ?',
+            'SELECT is_active, session_version FROM users WHERE id = ?',
             (session['user_id'],),
         ).fetchone()
         conn.close()
@@ -755,32 +754,6 @@ def login_required(f):
             session.clear()
             return redirect(url_for('login'))
 
-        session['is_admin'] = bool(user['is_admin'])
-        return f(*args, **kwargs)
-    return decorated_function
-
-# Decorator for routes that require admin access
-def admin_required(f):
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        if 'user_id' not in session:
-            return redirect(url_for('login'))
-        
-        conn = get_db_connection()
-        user = conn.execute(
-            'SELECT is_admin, is_active, session_version FROM users WHERE id = ?',
-            (session['user_id'],),
-        ).fetchone()
-        conn.close()
-
-        if not _session_is_current(user):
-            session.clear()
-            return redirect(url_for('login'))
-
-        session['is_admin'] = bool(user['is_admin'])
-        if not user['is_admin']:
-            return jsonify({'error': 'Admin access required'}), 403
-        
         return f(*args, **kwargs)
     return decorated_function
 
@@ -856,7 +829,6 @@ def login():
             session.clear()
             session['user_id'] = user['id']
             session['username'] = user['username']
-            session['is_admin'] = bool(user['is_admin'])
             session['session_version'] = user['session_version']
             paths_payload = load_user_paths(user)
             selected_path = get_selected_path(paths_payload)
@@ -864,7 +836,6 @@ def login():
             return jsonify({
                 'success': True,
                 'username': user['username'],
-                'is_admin': bool(user['is_admin']),
                 'selected_path': selected_path['name'] if selected_path else 'Batman Path',
                 'selected_path_id': paths_payload.get('selected_path_id')
             })
@@ -922,14 +893,8 @@ def register():
             conn.close()
             return jsonify({'success': False, 'message': 'Username already exists'}), 400
         
-        # Who gets the admin bit. `ADMIN_USERNAME` names the account outright;
-        # without it the old first-user-wins rule stands, which is fine on a
-        # laptop and a land-grab on a fresh public database.
-        user_count = conn.execute('SELECT COUNT(*) as count FROM users').fetchone()['count']
-        admin_count = conn.execute(
-            'SELECT COUNT(*) AS count FROM users WHERE is_admin = 1').fetchone()['count']
-        is_admin = 1 if security.grants_admin(username, user_count, admin_count) else 0
-        
+        # No account is ever an admin: admins are their own accounts in the
+        # admin center (docs/admin/ADMIN-CENTER.md).
         # Create new user
         password_hash = generate_password_hash(password)
         cursor = conn.cursor()
@@ -943,9 +908,9 @@ def register():
         zone = data.get('time_zone')
         zone = zone if time_zones.is_valid(zone) else None
         cursor.execute(
-            'INSERT INTO users (username, password_hash, email, is_admin, selected_path, time_zone) '
-            'VALUES (?, ?, ?, ?, NULL, ?)',
-            (username, password_hash, email, is_admin, zone)
+            'INSERT INTO users (username, password_hash, email, selected_path, time_zone) '
+            'VALUES (?, ?, ?, NULL, ?)',
+            (username, password_hash, email, zone)
         )
         user_id = cursor.lastrowid
 
@@ -976,13 +941,11 @@ def register():
         session.clear()
         session['user_id'] = user_id
         session['username'] = username
-        session['is_admin'] = bool(is_admin)
         session['session_version'] = 0
         
         return jsonify({
             'success': True,
             'username': username,
-            'is_admin': bool(is_admin),
         }), 201
     
     return render_login_page()
@@ -1035,7 +998,6 @@ def current_user():
     return jsonify({
         'user_id': session.get('user_id'),
         'username': session.get('username'),
-        'is_admin': session.get('is_admin', False),
         'selected_path': selected_path['name'] if selected_path else 'Batman Path',
         'selected_path_id': paths_payload.get('selected_path_id'),
         'leaderboard_opt_out': bool(user['leaderboard_opt_out']) if user else False,
@@ -1886,41 +1848,6 @@ def export_excel():
         mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     )
 
-# Admin Routes
-@app.route('/admin')
-@admin_required
-def admin_dashboard():
-    """Serve the admin route inside the main React application."""
-    return serve_spa_shell()
-
-@app.route('/api/admin/users')
-@admin_required
-def get_all_users():
-    """Get all users (admin only)"""
-    conn = get_db_connection()
-    users = conn.execute('''
-        SELECT users.id, users.username, users.email, users.is_admin, users.is_active,
-               users.leaderboard_opt_out, users.is_synthetic, users.created_at,
-               (SELECT COUNT(*) FROM activities WHERE user_id = users.id) AS activity_count,
-               (SELECT COUNT(*) FROM daily_log WHERE user_id = users.id) AS logged_days,
-               (SELECT MAX(date) FROM daily_log WHERE user_id = users.id) AS last_logged_on,
-               COALESCE((SELECT SUM(total_xp) FROM daily_xp WHERE user_id = users.id), 0) AS total_xp
-        FROM users
-        ORDER BY users.is_active DESC, users.created_at DESC
-    ''').fetchall()
-    conn.close()
-
-    payload = []
-    for row in users:
-        user = dict(row)
-        user['is_admin'] = bool(user['is_admin'])
-        user['is_active'] = bool(user['is_active'])
-        user['leaderboard_opt_out'] = bool(user['leaderboard_opt_out'])
-        user['is_synthetic'] = bool(user['is_synthetic'])
-        payload.append(user)
-
-    return jsonify(payload)
-
 def purge_account(conn, user_id):
     """Delete an account and everything that is the person's. No commit.
 
@@ -1956,135 +1883,6 @@ def account_streaks(conn, user_id):
     return {'current_streak': calculate_current_streak(conn, user_id),
             'longest_streak': calculate_longest_streak(conn, user_id)}
 
-
-@app.route('/api/admin/users/<int:user_id>', methods=['DELETE'])
-@admin_required
-def delete_user(user_id):
-    """Delete a user and all their data (admin only)"""
-    # Prevent deleting yourself
-    if user_id == session.get('user_id'):
-        return jsonify({'success': False, 'message': 'Cannot delete your own account'}), 400
-    
-    conn = get_db_connection()
-
-    user_row = conn.execute(
-        'SELECT username, is_admin, is_active FROM users WHERE id = ?', (user_id,)
-    ).fetchone()
-    if not user_row:
-        conn.close()
-        return jsonify({'success': False, 'message': 'User not found'}), 404
-
-    if user_row['is_admin'] and user_row['is_active']:
-        active_admins = conn.execute(
-            'SELECT COUNT(*) AS count FROM users WHERE is_admin = 1 AND is_active = 1'
-        ).fetchone()['count']
-        if active_admins <= 1:
-            conn.close()
-            return jsonify({'success': False, 'message': 'Cannot remove the last active admin'}), 400
-
-    purge_account(conn, user_id)
-    conn.commit()
-    conn.close()
-
-    return jsonify({'success': True})
-
-@app.route('/api/admin/users/<int:user_id>/toggle-admin', methods=['POST'])
-@admin_required
-def toggle_admin(user_id):
-    """Toggle admin status for a user (admin only)"""
-    # Prevent removing your own admin status
-    if user_id == session.get('user_id'):
-        return jsonify({'success': False, 'message': 'Cannot modify your own admin status'}), 400
-    
-    conn = get_db_connection()
-    user = conn.execute(
-        'SELECT is_admin, is_active FROM users WHERE id = ?', (user_id,)
-    ).fetchone()
-    
-    if not user:
-        conn.close()
-        return jsonify({'success': False, 'message': 'User not found'}), 404
-    
-    new_admin_status = 0 if user['is_admin'] else 1
-    if user['is_admin'] and user['is_active']:
-        active_admins = conn.execute(
-            'SELECT COUNT(*) AS count FROM users WHERE is_admin = 1 AND is_active = 1'
-        ).fetchone()['count']
-        if active_admins <= 1:
-            conn.close()
-            return jsonify({'success': False, 'message': 'Cannot remove the last active admin'}), 400
-
-    conn.execute('UPDATE users SET is_admin = ? WHERE id = ?', (new_admin_status, user_id))
-    conn.commit()
-    conn.close()
-    
-    return jsonify({'success': True, 'is_admin': bool(new_admin_status)})
-
-@app.route('/api/admin/users/<int:user_id>/toggle-active', methods=['POST'])
-@admin_required
-def toggle_user_active(user_id):
-    """Suspend or resume an account without deleting its history."""
-    if user_id == session.get('user_id'):
-        return jsonify({'success': False, 'message': 'Cannot suspend your own account'}), 400
-
-    conn = get_db_connection()
-    user = conn.execute(
-        'SELECT is_admin, is_active FROM users WHERE id = ?', (user_id,)
-    ).fetchone()
-    if not user:
-        conn.close()
-        return jsonify({'success': False, 'message': 'User not found'}), 404
-
-    new_active_status = 0 if user['is_active'] else 1
-    if user['is_admin'] and user['is_active']:
-        active_admins = conn.execute(
-            'SELECT COUNT(*) AS count FROM users WHERE is_admin = 1 AND is_active = 1'
-        ).fetchone()['count']
-        if active_admins <= 1:
-            conn.close()
-            return jsonify({'success': False, 'message': 'Cannot suspend the last active admin'}), 400
-
-    # Turning on an account that asked to be deleted is a restore: the same
-    # function as the admin's Restore button clears the request (or the purge
-    # job would still remove it on its date) and emails account_restored.
-    if not (new_active_status and account_api.restore(conn, user_id, by_admin=True)):
-        conn.execute('UPDATE users SET is_active = ? WHERE id = ?', (new_active_status, user_id))
-    if not new_active_status:
-        # Suspension ends every connected app for good. Refusing tokens while
-        # suspended is not enough: reactivating would quietly bring them back.
-        mcp_auth.revoke_all(conn, user_id)
-    conn.commit()
-    conn.close()
-
-    return jsonify({'success': True, 'is_active': bool(new_active_status)})
-
-@app.route('/api/admin/users/<int:user_id>/reset-password', methods=['POST'])
-@admin_required
-def reset_user_password(user_id):
-    """Reset password for a specific user (admin only)"""
-    data = request.json or {}
-    new_password = data.get('new_password', '')
-
-    if len(new_password) < 6:
-        return jsonify({'success': False, 'message': 'Password must be at least 6 characters'}), 400
-
-    conn = get_db_connection()
-    user = conn.execute('SELECT id FROM users WHERE id = ?', (user_id,)).fetchone()
-
-    if not user:
-        conn.close()
-        return jsonify({'success': False, 'message': 'User not found'}), 404
-
-    password_hash = generate_password_hash(new_password)
-    conn.execute('UPDATE users SET password_hash = ? WHERE id = ?', (password_hash, user_id))
-    # A reset is for an account that may be in the wrong hands: sign it out.
-    new_version = _bump_session_version(conn, user_id)
-    if user_id == session.get('user_id'):
-        session['session_version'] = new_version
-    conn.commit()
-    conn.close()
-
-    return jsonify({'success': True})
 
 # A daily timer is only reassuring if somebody would notice it stopping, and
 # nobody runs `systemctl status` on a Tuesday. scripts/backup.sh drops its
@@ -2150,123 +1948,6 @@ def read_backup_status():
     }
 
 
-@app.route('/api/admin/stats')
-@admin_required
-def admin_stats():
-    """Get overall system statistics (admin only)"""
-    conn = get_db_connection()
-    total_users = conn.execute('SELECT COUNT(*) AS count FROM users').fetchone()['count']
-    synthetic_users = conn.execute(
-        'SELECT COUNT(*) AS count FROM users WHERE is_synthetic = 1'
-    ).fetchone()['count']
-    active_accounts = conn.execute(
-        'SELECT COUNT(*) AS count FROM users WHERE is_active = 1'
-    ).fetchone()['count']
-    total_admins = conn.execute(
-        'SELECT COUNT(*) AS count FROM users WHERE is_admin = 1 AND is_active = 1'
-    ).fetchone()['count']
-    active_this_week = conn.execute('''
-        SELECT COUNT(*) AS count FROM users
-        WHERE EXISTS (
-            SELECT 1 FROM daily_log
-            WHERE daily_log.user_id = users.id
-              AND daily_log.date >= date('now', '-6 days')
-        )
-    ''').fetchone()['count']
-    total_activities = conn.execute('SELECT COUNT(*) AS count FROM activities').fetchone()['count']
-    total_logged_days = conn.execute('SELECT COUNT(*) AS count FROM daily_log').fetchone()['count']
-    feature_counts = {
-        'workouts': conn.execute('SELECT COUNT(*) AS count FROM workout_sessions').fetchone()['count'],
-        'meals': conn.execute('SELECT COUNT(*) AS count FROM food_entries').fetchone()['count'],
-        'learning_sessions': conn.execute('SELECT COUNT(*) AS count FROM learning_sessions').fetchone()['count'],
-        'goals': conn.execute('SELECT COUNT(*) AS count FROM goals').fetchone()['count'],
-        'habits': conn.execute('SELECT COUNT(*) AS count FROM habits WHERE is_core = 0').fetchone()['count'],
-    }
-    integrity = conn.execute('PRAGMA integrity_check').fetchone()[0]
-    conn.close()
-
-    return jsonify({
-        'accounts': {
-            'total': total_users,
-            # Seeded test fixtures, counted inside `total`; real = total - synthetic.
-            'synthetic': synthetic_users,
-            'active': active_accounts,
-            'admins': total_admins,
-            'active_this_week': active_this_week,
-        },
-        'logging': {
-            'activities': total_activities,
-            'days': total_logged_days,
-        },
-        'features': feature_counts,
-        'registration_mode': security.registration_mode(),
-        'database_integrity': integrity,
-        'version': __version__,
-        'commit': __commit__,
-        'backup': read_backup_status(),
-    })
-
-# --- invite codes (admin) ---------------------------------------------------
-
-@app.route('/api/admin/invite-codes')
-@admin_required
-def list_invite_codes():
-    """List all invite codes with usage info."""
-    conn = get_db_connection()
-    rows = conn.execute('''
-        SELECT ic.id, ic.code, ic.label, ic.revoked,
-               ic.created_at, ic.used_at,
-               creator.username AS created_by,
-               redeemer.username AS used_by
-        FROM invite_codes ic
-        JOIN users creator ON creator.id = ic.created_by
-        LEFT JOIN users redeemer ON redeemer.id = ic.used_by
-        ORDER BY ic.created_at DESC
-    ''').fetchall()
-    conn.close()
-    return jsonify([dict(row) for row in rows])
-
-
-@app.route('/api/admin/invite-codes', methods=['POST'])
-@admin_required
-def create_invite_code():
-    """Generate a new invite code."""
-    data = request.json or {}
-    label = (data.get('label') or '').strip() or None
-    code = secrets.token_urlsafe(12)
-
-    conn = get_db_connection()
-    conn.execute(
-        'INSERT INTO invite_codes (code, label, created_by) VALUES (?, ?, ?)',
-        (code, label, session['user_id']),
-    )
-    conn.commit()
-    conn.close()
-
-    return jsonify({'code': code, 'label': label}), 201
-
-
-@app.route('/api/admin/invite-codes/<int:code_id>/revoke', methods=['POST'])
-@admin_required
-def revoke_invite_code(code_id):
-    """Revoke an unused invite code so it can no longer be redeemed."""
-    conn = get_db_connection()
-    row = conn.execute(
-        'SELECT used_by FROM invite_codes WHERE id = ?', (code_id,)
-    ).fetchone()
-    if not row:
-        conn.close()
-        return jsonify({'success': False, 'message': 'Code not found.'}), 404
-    if row['used_by'] is not None:
-        conn.close()
-        return jsonify({'success': False, 'message': 'Code has already been used.'}), 400
-
-    conn.execute('UPDATE invite_codes SET revoked = 1 WHERE id = ?', (code_id,))
-    conn.commit()
-    conn.close()
-    return jsonify({'success': True})
-
-
 # Training endpoints live in their own module - app.py is already long enough,
 # and they are self-contained. Registered after the helpers they depend on are
 # defined, and injected rather than imported so the module never imports app
@@ -2288,7 +1969,6 @@ import mcp_auth  # noqa: E402
 import mcp_server  # noqa: E402
 import account_api  # noqa: E402
 import mailer  # noqa: E402
-import email_admin  # noqa: E402
 import account_requests  # noqa: E402
 import account_email  # noqa: E402
 import account_data  # noqa: E402
@@ -2317,11 +1997,9 @@ init_history(app, get_db_connection, login_required)
 init_onboarding(app, get_db_connection, login_required, recompute_after_change)
 init_survey(app, get_db_connection, login_required, recompute_after_change)
 
-# The assistant is the one blueprint that also needs admin_required: its spend is
-# reported on /admin rather than to the person spending it. It takes recompute
-# because a confirmed proposal writes meals and sleep, which move scores exactly
+# The assistant takes recompute because a confirmed proposal writes meals and sleep, which move scores exactly
 # as they would if the person had typed them in.
-init_assistant(app, get_db_connection, login_required, admin_required,
+init_assistant(app, get_db_connection, login_required,
                recompute_after_change, record_checklist_day,
                evaluate_badges=evaluate_badges)
 init_feed(app, get_db_connection, login_required)
@@ -2351,7 +2029,7 @@ mcp_server.init_mcp(app, get_db_connection, recompute_after_change, record_check
 # Your account and your data: self-service deletion with a 30-day recovery
 # window, the recovery page, and "Download my data". The purge after thirty days
 # runs purge_account, the same function as the admin's delete.
-account_api.init_account(app, get_db_connection, login_required, admin_required,
+account_api.init_account(app, get_db_connection, login_required,
                          purge_account, account_streaks)
 
 # The first-run walkthrough's progress. evaluate_badges is injected so finishing
@@ -2362,10 +2040,8 @@ init_privacy(app)
 # Email (mailer.py): the outbox every email goes through, the preferences API
 # and the one-click unsubscribe page. The sender thread starts in post_fork.
 mailer.init_email(app, get_db_connection, login_required)
-# Its admin side (email_admin.py): the outbox, product news, the do-not-send list.
-email_admin.init_email_admin(app, get_db_connection, admin_required)
-# Requesting an account (/request-access) and the admin's queue of requests.
-account_requests.init_account_requests(app, get_db_connection, admin_required)
+# Requesting an account (/request-access). The admin's queue is in the admin center.
+account_requests.init_account_requests(app, get_db_connection)
 # The account's address (account_email.py): confirming it, changing it, and
 # resetting a forgotten password through it.
 account_email.init_account_email(app, get_db_connection, login_required, _bump_session_version)

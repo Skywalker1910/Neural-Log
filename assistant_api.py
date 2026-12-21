@@ -40,19 +40,17 @@ assistant_bp = Blueprint('assistant', __name__)
 
 _get_db = None
 _login_required = None
-_admin_required = None
 _recompute = None
 _record_checklist = None
 _evaluate_badges = None
 
 
-def init_assistant(app, get_db_connection, login_required, admin_required,
+def init_assistant(app, get_db_connection, login_required,
                    recompute=None, record_checklist=None, evaluate_badges=None):
-    global _get_db, _login_required, _admin_required, _recompute, _record_checklist
+    global _get_db, _login_required, _recompute, _record_checklist
     global _evaluate_badges
     _get_db = get_db_connection
     _login_required = login_required
-    _admin_required = admin_required
     _recompute = recompute
     # app.record_checklist_day. Answering the check-in has to run the same
     # code the Today page runs, and the tool layer cannot import app.
@@ -66,8 +64,6 @@ def init_assistant(app, get_db_connection, login_required, admin_required,
 
 _auth = deferred(lambda: _login_required)
 
-
-_admin = deferred(lambda: _admin_required)
 
 
 def _today():
@@ -653,54 +649,5 @@ def _listed(names):
 
 # --- what it costs -------------------------------------------------------------
 
-@assistant_bp.route('/api/admin/ai-usage')
-@_admin
-def ai_usage():
-    """Spend across everyone. Admin only - who talked to the assistant how much
-    stays with whoever pays the bill."""
-    try:
-        days = max(1, min(365, int(request.args.get('days', 30))))
-    except (TypeError, ValueError):
-        days = 30
-
-    conn = _get_db()
-    try:
-        return jsonify(usage.report(conn, days))
-    finally:
-        conn.close()
-
-
-@assistant_bp.route('/api/admin/ai-actions')
-@_admin
-def ai_actions_report():
-    """Where the assistant's changes get undone or corrected, by action type."""
-    try:
-        days = max(1, min(365, int(request.args.get('days', 30))))
-    except (TypeError, ValueError):
-        days = 30
-    conn = _get_db()
-    try:
-        return jsonify(action_log.report(conn, days))
-    finally:
-        conn.close()
-
-
-@assistant_bp.route('/api/admin/pulse-traces')
-@_admin
-def pulse_traces():
-    """One row per Pulse turn, newest first, with median latency, cost per turn,
-    cache hit rate and the model split over the window. Admin only."""
-    def number(name, default, low, high):
-        try:
-            return max(low, min(high, int(request.args.get(name, default))))
-        except (TypeError, ValueError):
-            return default
-
-    conn = _get_db()
-    try:
-        return jsonify(traces.report(
-            conn, days=number('days', 30, 1, 365), page=number('page', 1, 1, 100000),
-            per_page=number('per_page', 25, 1, 100),
-        ))
-    finally:
-        conn.close()
+# Spend, changes and traces across everyone are reported in the admin center
+# (admin/zones/pulse.py), from usage, actions and traces.
