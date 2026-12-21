@@ -104,7 +104,7 @@ sequenceDiagram
         S-->>B: 403 csrf_failed
     end
     S->>A: CSRF ok
-    A->>D: SELECT is_admin, is_active, session_version FROM users
+    A->>D: SELECT is_active, session_version FROM users
     alt no session, account suspended, or session_version changed
         A-->>B: session cleared, redirect to sign-in
     end
@@ -167,8 +167,8 @@ must match `^[A-Za-z0-9_-]{2,32}$` (`security.username_problem`). No renderer
 has to be trusted to escape it. Passwords need at least six characters.
 Registration is invite-only by default in production; a single-use invite code
 is claimed in the same transaction as the new account, so two sign-ups racing on
-one code cannot both succeed. `ADMIN_USERNAME` grants admin only while no
-account holds it.
+one code cannot both succeed. No registration creates an admin: admins live in
+the separate [admin center](../admin/ADMIN-CENTER.md).
 
 ### Ownership on every id
 

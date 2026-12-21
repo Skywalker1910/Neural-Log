@@ -191,7 +191,7 @@ together with **Save and close** (see "Zones (Settings)" in
 - **Privacy and help.** The privacy promises in short, the policy at
   `/privacy`, Help, and the guided tour.
 
-The admin screens live at `/admin`.
+The admin screens are a separate application, the [admin center](../admin/ADMIN-CENTER.md).
 
 ## How it's built
 

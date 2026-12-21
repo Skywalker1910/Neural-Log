@@ -67,30 +67,61 @@ in their own SSH session. None of it passes through CI, chat or the
 repository.
 
 1. **Make the device certificate** on the trusted device:
-   `python scripts/admin_device_cert.py`. It writes, under
-   `~/.neurallog-admin/`:
-   - the CA's private key, which never leaves this folder;
-   - `ca.crt`, the CA certificate, which is public;
-   - a `.p12` bundle of the device key and certificate, with a passphrase.
 
-   It prints the certificate's fingerprint, which is not a secret.
-2. **Install the `.p12`** into the device's certificate store (on Windows,
-   double-click it and choose Current User).
-3. **Put `ca.crt` on the server** at `/srv/neurallog/admin-ca.crt`. Caddy reads
-   it.
-4. **Create the admin account** in an SSH session:
-   `sudo docker compose exec admin python -m admin.cli create --username <name> --email <address> --device <fingerprint>`.
-   It asks for the password twice and prints the TOTP secret and an
-   `otpauth://` URI once, to add to an authenticator app.
-5. **Sign in** at `https://admin.neurallog.adityamore.dev`. The browser asks
-   which certificate to use.
+   ```
+   python scripts/admin_device_cert.py --label "Home laptop"
+   ```
 
-**Recovery.** SSH is the break-glass. In an SSH session:
-- `admin.cli reset-totp` issues a new TOTP secret;
-- `admin.cli enroll-device --fingerprint` moves the admin to a new device;
-- `admin.cli disable` locks an account.
+   It writes into `~/.neurallog-admin/`:
+   - `ca.key`, the CA's private key, which never leaves this folder;
+   - `ca.crt`, the public CA certificate;
+   - `device.p12`, the device key and certificate with your passphrase.
 
-SSH access is itself guarded by Lightsail's short-lived certificates.
+   It also prints the device certificate's SHA-256 fingerprint.
+2. **Import it so the key cannot leave the device.** On Windows, put the key in
+   the TPM:
+
+   ```
+   certutil -user -csp "Microsoft Platform Crypto Provider" -importPFX My device.p12
+   ```
+
+   On a machine without a TPM, import it as non-exportable instead:
+   `certutil -user -importPFX My device.p12 NoExport`.
+
+   Then delete `device.p12`. Chrome and Edge use this store. Firefox keeps
+   its own.
+3. **Antivirus with HTTPS scanning** (Norton's Web Shield, for one) sits in the
+   middle of every TLS connection. It cannot present a certificate whose key is
+   in your TPM, so the handshake fails. Exclude
+   `admin.neurallog.adityamore.dev` from encrypted-traffic scanning.
+4. **Put `ca.crt` on the server** as `/srv/neurallog/admin-ca.crt`. Caddy will
+   not start without it once the admin site is in its config.
+5. **Set `NEURAL_LOG_ADMIN_KEY`** in `/srv/neurallog/.env` (see `.env.example`
+   for the one-line generator), then
+   `sudo docker compose up -d`.
+6. **Create the admin account** in an SSH session:
+
+   ```
+   sudo docker compose exec admin python -m admin.cli create \
+       --username <name> --email <address> --device <fingerprint> --label "Home laptop"
+   ```
+
+   It asks for the password twice (12 characters at least). It prints the TOTP
+   secret and an `otpauth://` URI once; add it to an authenticator app.
+7. **Sign in** at `https://admin.neurallog.adityamore.dev`. The browser asks
+   which certificate to use, then the page asks for the password and a code.
+
+**Recovery.** SSH is the break-glass, itself guarded by Lightsail's short-lived
+certificates. In the `admin` container, `python -m admin.cli` can:
+- `reset-totp`: issue a new authenticator secret;
+- `enroll-device`: move to a new device (this ends the old device's sessions);
+- `set-password`;
+- `disable` and `enable`;
+- `end-sessions`;
+- `list`.
+
+A new device certificate comes from re-running the script, which keeps the
+same CA.
 
 ## Zones
 

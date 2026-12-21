@@ -5,6 +5,38 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## Unreleased
+
+### The admin center is its own application
+
+- **A separate app on its own address**, `admin.neurallog.adityamore.dev`,
+  served by its own container. The main app no longer has an `/admin` page or
+  any `/api/admin` endpoint, and a test keeps it that way. The admin code is
+  never downloaded by people using Neural Log.
+- **One trusted device.** The TLS handshake requires a client certificate signed
+  by a private admin CA, and the admin center accepts only the certificate
+  enrolled for the admin signing in. On Windows its key is kept in the TPM, so
+  it cannot be copied to another machine. A stolen password and code are
+  useless anywhere else. `scripts/admin_device_cert.py` makes the certificate.
+- **Password plus TOTP.** An authenticator code is needed at every sign-in, and
+  again within the last five minutes before deleting or suspending an account,
+  setting a password, sending news, archiving a shared survey question or
+  disconnecting an app. Sessions end after 15 idle minutes or 8 hours.
+- **Admins are not users.** Admins live in their own table, made from a shell
+  with `python -m admin.cli`. The `is_admin` column on accounts is gone, along
+  with `ADMIN_USERNAME` and the first-user-is-admin rule. History keeps who
+  approved, invited or sent by name.
+- **Organised into zones:** Overview, People, Access, Email, Pulse, Content,
+  Security and System. Everything the old page did is still there. New:
+  - a person's details;
+  - "send a reset email";
+  - editing the shared survey;
+  - an audit log of every admin action;
+  - failed sign-ins and lockouts;
+  - connected apps across accounts;
+  - admin sessions;
+  - migrations, database size and which settings are configured.
+
 ## v2.6.1 - Confirmation links work on the first click
 
 - **Confirmation links work on the first click.** Mail scanners and link

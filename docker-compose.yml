@@ -1,7 +1,10 @@
 # The whole deployment, on one instance.
 #
-# Two containers. The app never touches the internet directly and Caddy never
-# touches the database, which is most of what a reverse proxy is for.
+# Three containers. The app never touches the internet directly and Caddy never
+# touches the database, which is most of what a reverse proxy is for. The admin
+# center is the third (docs/admin/ADMIN-CENTER.md): the same image with its own
+# command, on its own network that only Caddy shares, reachable only from the
+# one enrolled device.
 #
 # Copy this to the instance along with Caddyfile and a .env, then:
 #   docker compose pull && docker compose up -d
@@ -35,6 +38,8 @@ services:
     # :8000 with no TLS in front of it.
     expose:
       - "8000"
+    networks:
+      - app
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/healthz"]
       interval: 30s
@@ -46,6 +51,45 @@ services:
       options:
         # Without this a container's log grows until the 40 GB disk is full,
         # which presents as the app dying for no visible reason.
+        max-size: "10m"
+        max-file: "3"
+
+  admin:
+    image: ${NEURAL_LOG_IMAGE:-ghcr.io/skywalker1910/neural-log:latest}
+    restart: unless-stopped
+    command: ["gunicorn", "--config", "admin/gunicorn.conf.py", "admin.server:app"]
+    env_file: .env
+    environment:
+      NEURAL_LOG_ENV: production
+      DATABASE: /data/neural_log.db
+      PORT: "8001"
+      FLASK_DEBUG: "0"
+      PUBLIC_URL: https://${NEURAL_LOG_DOMAIN:?set NEURAL_LOG_DOMAIN in .env}
+      # The only Host it answers, and the certificate check Caddy feeds it.
+      NEURAL_LOG_ADMIN_HOST: admin.${NEURAL_LOG_DOMAIN:?set NEURAL_LOG_DOMAIN in .env}
+      NEURAL_LOG_ADMIN_DEVICE_CHECK: "1"
+    volumes:
+      - ./data:/data
+    # Its own network, shared with Caddy alone. The app container cannot open a
+    # connection to it, so nothing that reaches the app reaches the admin.
+    networks:
+      - admin
+    expose:
+      - "8001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8001/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    # After the app, which applies migrations first; never in Caddy's way - the
+    # main site does not wait on the admin center.
+    depends_on:
+      app:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
         max-size: "10m"
         max-file: "3"
 
@@ -61,11 +105,18 @@ services:
       - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The admin CA certificate (public), which client certificates for the
+      # admin host must chain to. Made by scripts/admin_device_cert.py on the
+      # admin's own device; must exist before Caddy starts.
+      - ./admin-ca.crt:/etc/caddy/admin-ca.crt:ro
       # Certificates live here. Losing this directory means re-issuing on the
       # next start, and Let's Encrypt rate-limits that - five per week per
       # domain, which a redeploy loop can exhaust in an afternoon.
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      - app
+      - admin
     depends_on:
       app:
         condition: service_healthy
@@ -74,6 +125,13 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  app:
+  # internal: no route to the internet. The admin center needs none (the app's
+  # workers send its email), and Caddy, on both networks, is its only door.
+  admin:
+    internal: true
 
 volumes:
   caddy_data:

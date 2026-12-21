@@ -107,7 +107,7 @@ def seed_account(connection, account, index, days=28, end=None):
     password_hash = generate_password_hash(account['password'])
     with connection:
         user_id = insert(connection, 'users', username=account['username'], password_hash=password_hash,
-                         email=account['username'] + '@example.invalid', is_admin=0, is_active=1, is_synthetic=1,
+                         email=account['username'] + '@example.invalid', is_active=1, is_synthetic=1,
                          leaderboard_opt_out=1, selected_path=None, created_at=joined)
         insert(connection, 'user_profile', user_id=user_id, birth_year=end.year - age, sex=sex,
                height_cm=height, activity_level='active' if frequency >= 4 else 'moderate', goal=goal,

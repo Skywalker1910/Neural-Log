@@ -22,7 +22,7 @@ Numbered SQL files, applied in filename order, recorded in a ledger table:
 ```
 migrations/
   001_baseline.sql      <- the five tables as they stood before the redesign
-  002_...sql .. 041_email_accounts.sql   (038 was never used)
+  002_...sql .. 043_admins_are_not_users.sql   (038 was never used)
 ```
 
 ```
@@ -109,7 +109,6 @@ erDiagram
     users {
         int id PK
         text username
-        int is_admin
         int is_active
         int session_version
     }
@@ -155,16 +154,20 @@ noted where they change what a table means.
 
 | Table | Holds |
 |---|---|
-| `users` [001] | Account, password hash, `is_admin`; later `leaderboard_opt_out` [018], `is_active` [019], `is_synthetic` for the test cohort [024], `session_version` [030], `deletion_requested_at`, `purge_after` and `last_export_at` for self-service deletion and export [036], `time_zone`, the one zone everything local reads (NULL means America/New_York) [039], `email_verified_at`, set when the address in `email` was confirmed by link [040]; confirmed addresses are unique, case-insensitively [041]. `selected_path` and `custom_path_items` are vestigial |
+| `users` [001] | Account and password hash (`is_admin` dropped [043]: admins are not users); later `leaderboard_opt_out` [018], `is_active` [019], `is_synthetic` for the test cohort [024], `session_version` [030], `deletion_requested_at`, `purge_after` and `last_export_at` for self-service deletion and export [036], `time_zone`, the one zone everything local reads (NULL means America/New_York) [039], `email_verified_at`, set when the address in `email` was confirmed by link [040]; confirmed addresses are unique, case-insensitively [041]. `selected_path` and `custom_path_items` are vestigial |
 | `user_profile` [004] | Body stats, activity level, nutrition, sleep and step targets; extended by onboarding state [009], training days [010], study minutes [005] and `weight_unit` [021] |
 | `login_attempts` [018] | Failed sign-ins per username and IP, for throttling across workers |
-| `invite_codes` [023] | Admin-generated, single-use registration codes |
-| `account_requests` [040] | "Request an account" submissions: name, email, note, status, and the invite code an approval created. Pruned 90 days after a decision |
+| `invite_codes` [023] | Admin-generated, single-use registration codes; `created_by_name` records the admin [043] |
+| `account_requests` [040] | "Request an account" submissions: name, email, note, status, and the invite code an approval created. Pruned 90 days after a decision. `decided_by_name` records the admin [043] |
 | `email_outbox` [040] | Every email, rendered when queued and sent by the sender thread: kind, sender, recipient, status, attempts, `dedupe_key`. Bodies holding a link or code are blanked once sent |
 | `email_tokens` [040] | SHA-256 of each confirm or reset link, with its purpose, address, expiry and use |
 | `email_preferences` [040] | Per account: the weekly letter `off`, `notice` or `full`, and product news on or off. No row means notice and on |
 | `email_suppressions` [040] | The do-not-send list: bounces, complaints and admin blocks. Outlives accounts |
-| `email_campaigns` [040] | Product news an admin sent: subject, body, recipient count |
+| `email_campaigns` [040] | Product news an admin sent: subject, body, recipient count, `created_by_name` [043] |
+| `admins` [042] | The admin center's accounts (not users): password hash, Fernet-encrypted TOTP secret and last accepted step, email, the one enrolled device's certificate fingerprint |
+| `admin_sessions` [042] | Admin sessions by token hash, bound to a device fingerprint; idle, absolute and step-up times; revocation |
+| `admin_audit` [042] | Every admin write and refusal: who, action, target, redacted detail, outcome, IP |
+| `admin_login_attempts` [042] | Failed admin sign-ins by username, IP and reason (device, password, code, step-up) |
 | `email_requests` [041] | Throttle log for confirmation resends and forgotten-password requests; IPs stored only as an HMAC. Rows older than a day are dropped |
 | `schema_migrations` | The migration ledger |
 

@@ -102,7 +102,6 @@ client = A.app.test_client()
 with client.session_transaction() as s:
     s['user_id'] = viewer
     s['username'] = 'viewer'
-    s['is_admin'] = False
 
 def measure(url, runs=5):
     times = []

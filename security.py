@@ -180,23 +180,9 @@ def redeem_invite_code(conn, code, user_id):
     ).rowcount == 1
 
 
-def grants_admin(username, existing_user_count, existing_admin_count=0):
-    """Whether this registration should create an administrator.
-
-    The old rule was "whoever registers first", which is fine on a laptop and
-    means that on a fresh production database the first stranger through the door
-    owns the app. `ADMIN_USERNAME` names the account instead, so the race is not
-    a race. Without it the old rule stands, because locally there is no race.
-
-    The name only bootstraps: it grants admin while nobody holds it. Otherwise
-    the name is a standing promotion. Rename the owner's account, or delete the
-    account that had it, and the next person with an invite code who types that
-    name is an administrator.
-    """
-    named = (os.environ.get('ADMIN_USERNAME') or '').strip()
-    if named:
-        return username == named and existing_admin_count == 0
-    return existing_user_count == 0
+# No registration ever creates an administrator. Admins are their own accounts,
+# made with `python -m admin.cli create` (docs/admin/ADMIN-CENTER.md), which is
+# why ADMIN_USERNAME and the old first-user-is-admin rule are gone.
 
 
 # --- usernames and passwords -------------------------------------------------

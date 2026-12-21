@@ -158,7 +158,7 @@ instance without printing them. Variables are named here; values are not.
 | Group | Variables | Notes |
 |---|---|---|
 | Deployment | `NEURAL_LOG_ENV`, `DATABASE`, `PORT`, `FLASK_DEBUG` | Also pinned by `docker-compose.yml`, which overrides `.env` for these |
-| Secrets and access | `SECRET_KEY`, `REGISTRATION_MODE`, `REGISTRATION_CODE`, `ADMIN_USERNAME` | Production refuses to boot without `SECRET_KEY`; see [SECURITY.md](../security/SECURITY.md) |
+| Secrets and access | `SECRET_KEY`, `REGISTRATION_MODE`, `REGISTRATION_CODE`, `NEURAL_LOG_ADMIN_KEY` | Production refuses to boot without `SECRET_KEY`; see [SECURITY.md](../security/SECURITY.md) |
 | TLS | `NEURAL_LOG_DOMAIN`, `NEURAL_LOG_ACME_EMAIL` | Read by Caddy; Compose refuses to start without them |
 | Image | `NEURAL_LOG_IMAGE` | Rewritten by every deploy to the exact `sha-` tag, so a bare `docker compose up -d` stays on it |
 | Gunicorn | `WEB_CONCURRENCY`, `WEB_THREADS`, `LOG_LEVEL` | Defaults 2, 4 and `info` |
@@ -259,7 +259,7 @@ flowchart LR
         backup["Snapshot, verify, compress<br/>[scripts/backup.sh]"]
         db[("Live database<br/>[data/neural_log.db]")]
         local[("14 local copies<br/>[backups/]")]
-        status["Outcome for the admin page<br/>[data/backup-status.json]"]
+        status["Outcome for the admin center<br/>[data/backup-status.json]"]
         drill["Rehearsal in a scratch container<br/>[scripts/drill.sh]"]
         restore["Stop app, move current aside,<br/>put backup in place, restart<br/>[scripts/restore.sh]"]
     end

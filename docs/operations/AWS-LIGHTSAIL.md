@@ -190,11 +190,13 @@ PY
 nano .env
 ```
 
-Set `ADMIN_USERNAME`, `NEURAL_LOG_ACME_EMAIL`, the domain, and the exact image
-tag. Keep `REGISTRATION_MODE=invite`, or use `closed` if importing existing
-accounts and no new accounts are needed. `ADMIN_USERNAME` affects new account
-registration; it does not promote an existing account. Keep the secret key
-stable across redeploys so existing sessions remain valid.
+Set `NEURAL_LOG_ADMIN_KEY`, `NEURAL_LOG_ACME_EMAIL`, the domain, and the exact
+image tag. Keep `REGISTRATION_MODE=invite`, or use `closed` if importing
+existing accounts and no new accounts are needed. Keep the secret key and the
+admin key stable across redeploys: the first keeps sessions valid, the second
+is what the admins' TOTP secrets are encrypted under. Admins are created after
+the first start, from a shell; see
+[the admin center's setup](../admin/ADMIN-CENTER.md#getting-in-the-first-time).
 
 ### Pulse settings
 

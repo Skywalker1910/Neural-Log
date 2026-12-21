@@ -154,6 +154,9 @@ KINDS = {
     # letter@ and news@ - optional
     'weekly_letter': Kind('letter', 'Your week in Neural Log: {{ week_label }}', category=LETTER),
     'news': Kind('news', '{{ subject }}', category=NEWS),
+    # The admin center's "Send a test": the news template, to the admin's own
+    # address (admins.email). No account behind it, so no unsubscribe link.
+    'news_test': Kind('news', '{{ subject }}'),
 }
 
 WEEKLY_LETTER_MODES = ('off', 'notice', 'full')

@@ -82,7 +82,6 @@ _STAMP = '%Y-%m-%d %H:%M:%S'   # SQLite's CURRENT_TIMESTAMP format, UTC
 
 _get_db = None
 _login_required = None
-_admin_required = None
 _purge_account = None
 _streaks = None
 
@@ -90,20 +89,18 @@ _started = False
 _start_lock = threading.Lock()
 
 
-def init_account(app, get_db_connection, login_required, admin_required, purge_account, streaks):
+def init_account(app, get_db_connection, login_required, purge_account, streaks):
     """`purge_account(conn, user_id)` deletes an account without committing;
     `streaks(conn, user_id)` returns {'current_streak', 'longest_streak'}."""
-    global _get_db, _login_required, _admin_required, _purge_account, _streaks
+    global _get_db, _login_required, _purge_account, _streaks
     _get_db = get_db_connection
     _login_required = login_required
-    _admin_required = admin_required
     _purge_account = purge_account
     _streaks = streaks
     app.register_blueprint(account_bp)
 
 
 _auth = deferred(lambda: _login_required)
-_admin = deferred(lambda: _admin_required)
 
 
 def now_utc():
@@ -227,13 +224,6 @@ def request_deletion():
         if confirm.lower() != user['username'].lower():
             return jsonify({'success': False, 'error': 'confirm_mismatch',
                             'message': f"Type your username, {user['username']}, to confirm."}), 400
-        if user['is_admin']:
-            admins = conn.execute(
-                'SELECT COUNT(*) FROM users WHERE is_admin = 1 AND is_active = 1').fetchone()[0]
-            if admins <= 1:
-                return jsonify({'success': False, 'error': 'last_admin',
-                                'message': 'You are the only admin. Make someone else an admin '
-                                           'before deleting this account.'}), 400
 
         now = now_utc()
         purge_after = now + timedelta(days=RECOVERY_DAYS)
@@ -300,7 +290,6 @@ def recovery_restore():
     session.clear()
     session['user_id'] = user['id']
     session['username'] = user['username']
-    session['is_admin'] = bool(user['is_admin'])
     session['session_version'] = user['session_version']
     log.info('account %s restored by its owner', user['id'])
     return redirect('/')
@@ -359,35 +348,8 @@ def export_data():
     return response
 
 
-# --- the admin's view -----------------------------------------------------------------
-
-@account_bp.route('/api/admin/account-deletions', methods=['GET'])
-@_admin
-def pending_deletions():
-    conn = _get_db()
-    try:
-        rows = conn.execute(
-            'SELECT id, username, email, created_at, deletion_requested_at, purge_after '
-            'FROM users WHERE is_active = 0 AND deletion_requested_at IS NOT NULL '
-            'ORDER BY purge_after').fetchall()
-    finally:
-        conn.close()
-    return jsonify([dict(row) for row in rows])
-
-
-@account_bp.route('/api/admin/users/<int:user_id>/restore', methods=['POST'])
-@_admin
-def admin_restore(user_id):
-    conn = _get_db()
-    try:
-        restored = restore(conn, user_id, by_admin=True)
-        conn.commit()
-    finally:
-        conn.close()
-    if not restored:
-        return jsonify({'success': False, 'message': 'That account is not pending deletion.'}), 404
-    log.info('account %s restored by an admin', user_id)
-    return jsonify({'success': True})
+# The admin's view of pending deletions and its Restore button are in the admin
+# center (admin/zones/people.py); both call restore() above.
 
 
 # --- the purge ------------------------------------------------------------------------

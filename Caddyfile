@@ -62,3 +62,43 @@
 		format console
 	}
 }
+
+# The admin center (docs/admin/ADMIN-CENTER.md), on its own host.
+#
+# client_auth makes the TLS handshake itself demand a certificate signed by the
+# admin CA: without one there is no connection at all - no page, no form, no
+# endpoint to try a password on. Caddy then passes the certificate's SHA-256
+# fingerprint to the admin app, which accepts only the one device enrolled for
+# the admin signing in. header_up replaces any value a client sent itself.
+admin.{$NEURAL_LOG_DOMAIN} {
+	tls {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /etc/caddy/admin-ca.crt
+		}
+	}
+
+	encode zstd gzip
+
+	reverse_proxy admin:8001 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up Host {host}
+		header_up X-Client-Cert-Fingerprint {http.request.tls.client.fingerprint}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), interest-cohort=()"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

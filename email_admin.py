@@ -1,8 +1,8 @@
 """The admin's side of email: what is queued and sent, product news, and the do-not-send list.
 
-mailer.py sends everything; this is where an admin sees it and writes the one
-kind of email a person writes by hand, product news (news@). Every route is
-admin only.
+mailer.py sends everything; this is the domain side of what an admin sees and
+the one kind of email a person writes by hand, product news (news@). The
+routes are in the admin center (admin/zones/mail.py).
 
 ## Product news
 
@@ -41,7 +41,7 @@ email carries its own one-click unsubscribe link and List-Unsubscribe headers
 """
 import re
 
-from flask import jsonify, request, session
+from flask import jsonify
 
 import email_markdown
 import mailer
@@ -109,8 +109,8 @@ def recipients(conn):
 
 def campaigns(conn, limit=50):
     rows = [dict(row) for row in conn.execute(
-        'SELECT c.id, c.subject, c.body, c.created_at, c.sent_at, c.recipients, u.username AS created_by '
-        'FROM email_campaigns c LEFT JOIN users u ON u.id = c.created_by ORDER BY c.id DESC LIMIT ?',
+        'SELECT c.id, c.subject, c.body, c.created_at, c.sent_at, c.recipients, c.created_by_name AS created_by '
+        'FROM email_campaigns c ORDER BY c.id DESC LIMIT ?',
         (limit,))]
     if not rows:
         return []
@@ -123,167 +123,3 @@ def campaigns(conn, limit=50):
     for row in rows:
         row['counts'] = {status: counts.get(row['id'], {}).get(status, 0) for status in _STATUSES}
     return rows
-
-
-def init_email_admin(app, get_db_connection, admin_required):
-
-    @app.route('/api/admin/email/outbox', methods=['GET'])
-    @admin_required
-    def admin_email_outbox():
-        conn = get_db_connection()
-        try:
-            summary = mailer.outbox_summary(conn)
-            summary['domain'] = mailer.domain()
-            summary['senders'] = {name: mailer.sender_address(name) for name in mailer.SENDERS}
-            return jsonify(summary)
-        finally:
-            conn.close()
-
-    @app.route('/api/admin/email/news/preview', methods=['POST'])
-    @admin_required
-    def admin_email_news_preview():
-        subject, body, error = _draft(request.get_json(silent=True))
-        if error:
-            return _bad(error)
-        context = {
-            **news_context(subject, body),
-            'app_url': mailer.app_url(),
-            'settings_url': f'{mailer.app_url()}/settings?zone=account',
-            'privacy_url': f'{mailer.app_url()}/privacy',
-            # Shown as it will be; the real link is signed per person at send.
-            'unsubscribe_url': f'{mailer.app_url()}/email/unsubscribe',
-            # The real email carries its logo inside (cid:); a browser preview
-            # has no attachments, so it loads the same file from this site.
-            'logo_src': mailer.LOGO_URL_PATH,
-        }
-        rendered_subject, html, text = mailer.render('news', context)
-        return jsonify({'subject': rendered_subject, 'html': html, 'text': text,
-                        'from': mailer.sender_address('news')})
-
-    @app.route('/api/admin/email/news/test', methods=['POST'])
-    @admin_required
-    def admin_email_news_test():
-        subject, body, error = _draft(request.get_json(silent=True))
-        if error:
-            return _bad(error)
-        user_id = session['user_id']
-        conn = get_db_connection()
-        try:
-            address = mailer.confirmed_address(conn, user_id)
-            if not address:
-                return _bad('Confirm your own email address in Settings first; tests go only there.', 409)
-            if mailer.is_suppressed(conn, address):
-                return _bad('Your own address is on the do-not-send list.', 409)
-            if not mailer.preferences(conn, user_id)['product_news']:
-                return _bad('Product news is switched off in your own email settings, '
-                            'so a test cannot reach you. Switch it on to test.', 409)
-            outbox_id = mailer.enqueue(conn, 'news', address,
-                                       news_context(f'[Test] {subject}', body, heading=subject),
-                                       user_id=user_id)
-            if not outbox_id:
-                return _bad('The test could not be queued.', 409)
-            conn.commit()
-            return jsonify({'success': True, 'id': outbox_id, 'to': address})
-        finally:
-            conn.close()
-
-    @app.route('/api/admin/email/news/recipients', methods=['GET'])
-    @admin_required
-    def admin_email_news_recipients():
-        conn = get_db_connection()
-        try:
-            return jsonify({'count': len(recipients(conn))})
-        finally:
-            conn.close()
-
-    @app.route('/api/admin/email/news/send', methods=['POST'])
-    @admin_required
-    def admin_email_news_send():
-        data = request.get_json(silent=True)
-        subject, body, error = _draft(data)
-        if error:
-            return _bad(error)
-        confirm = data.get('confirm_count')
-        if not isinstance(confirm, int) or isinstance(confirm, bool):
-            return _bad('confirm_count is the number of people you were shown.')
-        conn = get_db_connection()
-        try:
-            people = recipients(conn)
-            if not people:
-                return _bad('Nobody can receive product news yet.', 409, count=0)
-            if confirm != len(people):
-                return _bad(f'The number of recipients is now {len(people)}, not {confirm}. '
-                            'Check it and confirm again.', 409, count=len(people))
-            recent = conn.execute(
-                'SELECT id FROM email_campaigns WHERE subject = ? AND body = ? '
-                "AND created_at > datetime('now', ?)",
-                (subject, body, f'-{DOUBLE_SEND_MINUTES} minutes')).fetchone()
-            if recent:
-                return _bad('This update was sent a moment ago.', 409, campaign_id=recent['id'])
-            campaign_id = conn.execute(
-                'INSERT INTO email_campaigns (subject, body, created_by) VALUES (?, ?, ?)',
-                (subject, body, session['user_id'])).lastrowid
-            context = news_context(subject, body)
-            queued = 0
-            for user_id, address in people:
-                if mailer.enqueue(conn, 'news', address, context, user_id=user_id,
-                                  campaign_id=campaign_id,
-                                  dedupe_key=f'news:{campaign_id}:{user_id}'):
-                    queued += 1
-            conn.execute("UPDATE email_campaigns SET recipients = ?, sent_at = datetime('now') WHERE id = ?",
-                         (queued, campaign_id))
-            conn.commit()
-            return jsonify({'success': True, 'campaign_id': campaign_id, 'queued': queued})
-        finally:
-            conn.close()
-
-    @app.route('/api/admin/email/campaigns', methods=['GET'])
-    @admin_required
-    def admin_email_campaigns():
-        conn = get_db_connection()
-        try:
-            return jsonify({'campaigns': campaigns(conn)})
-        finally:
-            conn.close()
-
-    @app.route('/api/admin/email/suppressions', methods=['GET'])
-    @admin_required
-    def admin_email_suppressions():
-        conn = get_db_connection()
-        try:
-            rows = conn.execute('SELECT address, reason, created_at FROM email_suppressions '
-                                'ORDER BY created_at DESC, address').fetchall()
-            return jsonify({'suppressions': [dict(row) for row in rows]})
-        finally:
-            conn.close()
-
-    @app.route('/api/admin/email/suppressions', methods=['POST'])
-    @admin_required
-    def admin_email_suppress():
-        data = request.get_json(silent=True)
-        address = data.get('address') if isinstance(data, dict) else None
-        if not isinstance(address, str) or not mailer.looks_like_email(address):
-            return _bad('That does not look like an email address.')
-        conn = get_db_connection()
-        try:
-            mailer.suppress(conn, address, 'admin')
-            conn.commit()
-            return jsonify({'success': True, 'address': mailer.normalise_address(address)})
-        finally:
-            conn.close()
-
-    @app.route('/api/admin/email/suppressions', methods=['DELETE'])
-    @admin_required
-    def admin_email_unsuppress():
-        address = mailer.normalise_address(request.args.get('address'))
-        if not address:
-            return _bad('Name the address to remove.')
-        conn = get_db_connection()
-        try:
-            removed = conn.execute('DELETE FROM email_suppressions WHERE address = ?', (address,)).rowcount
-            conn.commit()
-            if not removed:
-                return _bad('That address is not on the list.', 404)
-            return jsonify({'success': True})
-        finally:
-            conn.close()

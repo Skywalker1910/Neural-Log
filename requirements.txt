@@ -19,3 +19,7 @@ pywebpush==2.5.0
 # The PDF in "Download my data" (data_export.py). Pure Python with built-in
 # fonts; brings fonttools and Pillow, both of which ship wheels for the slim image.
 fpdf2==2.9.0
+
+# The admin center (admin/): TOTP secrets are stored Fernet-encrypted, and
+# scripts/admin_device_cert.py makes the device certificate.
+cryptography==51.0.1

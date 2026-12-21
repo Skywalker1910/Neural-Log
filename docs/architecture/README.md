@@ -133,7 +133,7 @@ sequenceDiagram
     G->>S: before_request
     S-->>B: 403 csrf_failed (if header and cookie differ)
     S->>A: CSRF ok
-    A->>D: SELECT is_admin, is_active, session_version
+    A->>D: SELECT is_active, session_version
     A-->>B: 302 to /login (if inactive or stale session)
     A->>N: add_entry(date)
     N->>L: locked_response(date)
@@ -156,7 +156,6 @@ Flask serves it from the same origin with four routes in `app.py`:
 | `/assets/<file>` | Hashed JS, CSS and font bundles | None: they hold no user data, and gating them would break the shell when a session expires mid-visit |
 | `/favicon.ico`, `/manifest.webmanifest`, `/sw.js`, icons | Named one by one from `ROOT_FILES`. `sw.js` is never cached so a fix reaches every installed copy | None |
 | `/` and any other path | `index.html`; React Router takes it from there | Redirect to `/login` without a session |
-| `/admin` | The same shell, behind `admin_required` | Admin |
 
 The catch-all checks `SERVER_PREFIXES` (`api/`, `static/`, `assets/`, `login`,
 `logout`, `register`, `admin`, `healthz`) *before* the auth check, so a typo in
@@ -177,13 +176,14 @@ server-side session store.
 
 Because a signed cookie cannot be revoked by deleting it on the server, every
 session carries the account's `session_version` from when it signed in.
-`login_required` and `admin_required` re-read `is_admin`, `is_active` and
-`session_version` on every request. A password change or admin reset bumps the
-version, so every older cookie stops working, and a deactivated or demoted
-account loses access on its next request.
+`login_required` re-reads `is_active` and `session_version` on every request.
+A password change or admin reset bumps the version, so every older cookie stops
+working, and a deactivated account loses access on its next request. The admin
+center does not use this session at all; it has its own
+([ADMIN-CENTER.md](../admin/ADMIN-CENTER.md)).
 
 **Registration** is open, invite-only or closed (`security.registration_mode()`).
-Invite codes are single-use rows in `invite_codes`, created on `/admin`.
+Invite codes are single-use rows in `invite_codes`, created in the admin center's Access zone.
 
 **Sign-in throttling** counts failures in `login_attempts`, per username and per
 IP, in SQLite rather than in memory, so both workers see the same count.
@@ -468,8 +468,9 @@ so `api/assistant.ts` reads the stream off `fetch` instead.
 other page is a lazy chunk behind one `Suspense` boundary inside the shell, so
 the chrome stays put while a page arrives. Recharts is its own lazy chunk,
 reached only through `components/charts`. The Pulse panel is another; the shell
-ships only the launcher. `/welcome` (first-run setup) and `/admin` render
-outside the shell.
+ships only the launcher. `/welcome` (first-run setup) renders
+outside the shell. The admin center is a separate Vite entry (`admin.html`,
+`src/admin/`) built to `dist-admin` and never part of this bundle.
 
 **Cross-page signals.** `lib/assistantBus.ts` opens Pulse from elsewhere (for
 example Today's check-in) with a window event rather than a context provider.
