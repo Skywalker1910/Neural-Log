@@ -61,6 +61,7 @@ frontend/vite.pid
 # Frontend (Vite + React). dist/ is a build artifact - rebuilt via `npm run build`.
 frontend/node_modules/
 frontend/dist/
+frontend/dist-admin/
 
 # Per-user data written at runtime - personal log content (wake times, workouts,
 # notes) and the Path templates older versions wrote. This repo is public; none

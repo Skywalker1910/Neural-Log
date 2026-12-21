@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 
 import { ApiError, api } from './client'
 
@@ -18,21 +18,6 @@ export interface DeleteAccountResult {
   recovery_days: number
   /** Where to send the browser: the sign-in page, which says what happened. */
   redirect: string
-}
-
-export interface PendingDeletion {
-  id: number
-  username: string
-  email: string | null
-  created_at: string
-  /** UTC, "YYYY-MM-DD HH:MM:SS". */
-  deletion_requested_at: string
-  /** UTC, "YYYY-MM-DD HH:MM:SS". */
-  purge_after: string
-}
-
-export const accountKeys = {
-  pendingDeletions: ['admin', 'account-deletions'] as const,
 }
 
 /**
@@ -75,22 +60,5 @@ export function useDeleteAccount() {
   return useMutation({
     mutationFn: (input: { password: string; confirm: string }) =>
       api.post<DeleteAccountResult>('/api/account/delete', input),
-  })
-}
-
-/** Admin: accounts waiting out their 30 days. */
-export function usePendingDeletions() {
-  return useQuery({
-    queryKey: accountKeys.pendingDeletions,
-    queryFn: () => api.get<PendingDeletion[]>('/api/admin/account-deletions'),
-  })
-}
-
-/** Admin: take an account out of pending deletion. */
-export function useRestoreAccount() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api.post<{ success: boolean }>(`/api/admin/users/${id}/restore`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin'] }),
   })
 }
