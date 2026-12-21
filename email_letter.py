@@ -91,7 +91,6 @@ def letter_context(report, source=None):
         'summary_html': email_markdown.to_html(summary),
         'summary_text': email_markdown.to_text(summary),
         'sections': sections,
-        'coverage_html': email_markdown.to_html(coverage) if coverage else '',
         'coverage_text': email_markdown.to_text(coverage),
         'template': source == 'template',
     }

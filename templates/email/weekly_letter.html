@@ -19,7 +19,7 @@
 {{ item.body_html }}
 {% endfor %}
 {% endfor %}
-{% if letter.coverage_html %}<div style="margin-top:8px;font-size:14px;color:#a1a1a6;">{{ letter.coverage_html }}</div>{% endif %}
+{% if letter.coverage_text %}{% call muted() %}{{ letter.coverage_text }}{% endcall %}{% endif %}
 {% else %}
 {% call p() %}Hi {{ username }}, your letter for the week of {{ week_of }} is ready: what you recorded from Monday to Sunday morning, read back to you, with a few next steps.{% endcall %}
 {% endif %}

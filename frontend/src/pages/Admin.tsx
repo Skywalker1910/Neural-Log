@@ -37,6 +37,7 @@ import {
   useCurrentUser,
 } from '../api/queries'
 import type { AdminUser, BackupStatus, InviteCode } from '../api/types'
+import { EmailConsole } from '../components/admin/EmailConsole'
 import { PulseTraces } from '../components/admin/PulseTraces'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Badge } from '../components/ui/Badge'
@@ -816,6 +817,7 @@ export function Admin() {
               <Reveal><AssistantSpend /></Reveal>
               <Reveal><AssistantActions /></Reveal>
               <Reveal><PulseTraces /></Reveal>
+              <Reveal><EmailConsole /></Reveal>
 
               <Reveal><UserManagement /></Reveal>
               <Reveal><PendingDeletions /></Reveal>
