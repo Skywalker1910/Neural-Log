@@ -171,7 +171,8 @@ def raw_client(app_module):
 
 
 def register(client, username="alice", password="password123", **extra):
-    payload = {"username": username, "password": password}
+    """Sign up through /register. An email is required, so one is made up per username."""
+    payload = {"username": username, "password": password, "email": f"{username}@example.com"}
     payload.update(extra)
     return client.post("/register", json=payload)
 

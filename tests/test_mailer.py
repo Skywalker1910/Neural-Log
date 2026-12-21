@@ -4,7 +4,21 @@ from datetime import timedelta
 import pytest
 
 import mailer
-from conftest import register
+from conftest import register as _register
+
+
+def register(client, *args, **kwargs):
+    """Sign up, then empty the outbox: sign-up queues a confirm_email of its own
+    (account_email.py), and these tests count what they queue themselves."""
+    import app as app_module  # the app_module fixture's fresh copy, already imported
+
+    response = _register(client, *args, **kwargs)
+    db = app_module.get_db_connection()
+    db.execute('DELETE FROM email_outbox')
+    db.execute('DELETE FROM email_tokens')
+    db.commit()
+    db.close()
+    return response
 
 
 def _conn(app_module):
@@ -206,7 +220,8 @@ def test_tokens_are_single_use_hashed_and_expire(app_module, client):
 def test_preferences_api_defaults_and_validation(app_module, client):
     register(client)
     got = client.get('/api/email/preferences').get_json()
-    assert got == {'email': '', 'confirmed': False, 'weekly_letter': 'notice', 'product_news': True}
+    assert got == {'email': 'alice@example.com', 'confirmed': False, 'weekly_letter': 'notice',
+                   'product_news': True}
     assert client.put('/api/email/preferences', json={'weekly_letter': 'loud'}).status_code == 400
     assert client.put('/api/email/preferences', json={'product_news': 'no'}).status_code == 400
     put = client.put('/api/email/preferences', json={'weekly_letter': 'full', 'product_news': False})

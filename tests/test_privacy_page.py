@@ -10,7 +10,7 @@ def test_served_without_signing_in(client):
     assert response.mimetype == 'text/html'
     html = response.get_data(as_text=True)
     assert 'Privacy policy' in html
-    assert 'Effective 2026-12-20' in html
+    assert 'Effective 2026-12-21' in html
 
 
 def test_served_to_a_signed_in_person_too(client):
@@ -21,8 +21,8 @@ def test_served_to_a_signed_in_person_too(client):
 def test_states_the_promise_and_names_every_processor(client):
     html = client.get('/privacy').get_data(as_text=True)
     assert 'does not sell, rent or share your data' in html
-    for processor in ('Amazon Web Services', 'Lightsail', 'S3', 'OpenAI', 'push service',
-                      'Claude', 'ChatGPT'):
+    for processor in ('Amazon Web Services', 'Lightsail', 'S3', 'Amazon SES', 'OpenAI',
+                      'push service', 'Claude', 'ChatGPT'):
         assert processor in html, processor
     assert 'store=false' in html
     assert '30 days' in html
@@ -59,3 +59,15 @@ def test_no_email_address_is_hard_coded():
 def test_page_loads_no_scripts(client):
     html = client.get('/privacy').get_data(as_text=True)
     assert '<script' not in html
+
+
+def test_explains_the_email_and_the_choices(client, monkeypatch):
+    monkeypatch.setenv('NEURAL_LOG_EMAIL_DOMAIN', 'mail.example.test')
+    html = client.get('/privacy').get_data(as_text=True)
+    assert 'id="email"' in html
+    for sender in ('hello', 'security', 'update', 'letter', 'news'):
+        assert f'{sender}@mail.example.test' in html, sender
+    assert 'never shared' in html
+    for choice in ('Off', 'Link only', 'Full letter'):
+        assert choice in html
+    assert 'Account and security email always comes' in html

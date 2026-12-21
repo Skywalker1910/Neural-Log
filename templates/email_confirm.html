@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <title>Neural Log - Confirm your email</title>
+    <!--
+      account_email.confirm_page: reached from a confirm_email link. No session,
+      no script. The GET only shows the button (mail scanners fetch links); the
+      button's POST, carrying the CSRF token as a field, spends the link.
+    -->
+    <style>
+        :root { color-scheme: dark; }
+        body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #000;
+               color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+               -webkit-font-smoothing: antialiased; padding: 1.25rem; box-sizing: border-box; }
+        .card { max-width: 28rem; width: 100%; background: #1d1d1f; border: 1px solid #2a2a2c;
+                border-radius: 1.25rem; padding: 2rem 1.75rem; }
+        .brand { display: flex; align-items: center; gap: .625rem; font-weight: 600; margin-bottom: 1.5rem; }
+        .brand img { width: 2rem; height: 2rem; border-radius: .5rem; }
+        h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 .75rem; letter-spacing: -0.02em; }
+        p { color: #a1a1a6; line-height: 1.6; margin: 0 0 1.25rem; }
+        strong { color: #f5f5f7; font-weight: 600; overflow-wrap: anywhere; }
+        button, .link { display: inline-flex; align-items: center; height: 2.75rem; padding: 0 1.25rem;
+                 border-radius: 980px; font: inherit; font-weight: 600; font-size: .9375rem; cursor: pointer;
+                 box-sizing: border-box; }
+        button, .primary { background: #e5484d; color: #fff; border: 0; text-decoration: none; }
+        button:hover, .primary:hover { background: #f0595e; }
+        .link:not(.primary) { color: #f5f5f7; border: 1px solid #2a2a2c; text-decoration: none; }
+        button:focus-visible, .link:focus-visible { outline: 2px solid #e5484d; outline-offset: 2px; }
+        .row { display: flex; flex-wrap: wrap; gap: .75rem; }
+    </style>
+</head>
+<body>
+<main class="card" data-state="{{ state }}">
+    <div class="brand"><img src="/logo-192.png" alt="">Neural Log</div>
+    {% if state == 'ask' %}
+        <h1>Confirm your email</h1>
+        <p>Confirm <strong>{{ address }}</strong> as the address for <strong>{{ username }}</strong>. Password resets and the emails you switch on in Settings will come here.</p>
+        <form method="post" action="/email/confirm" class="row">
+            <input type="hidden" name="t" value="{{ token }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit">Confirm my email</button>
+        </form>
+    {% elif state == 'done' %}
+        <h1>Your email is confirmed</h1>
+        <p><strong>{{ address }}</strong> is now the address for {{ username }}. If you forget your password, the sign-in page can send a reset link here.</p>
+        <div class="row"><a class="link primary" href="/">Open Neural Log</a></div>
+    {% elif state == 'already' %}
+        <h1>Already confirmed</h1>
+        <p><strong>{{ address }}</strong> was confirmed already. There is nothing else to do.</p>
+        <div class="row"><a class="link primary" href="/">Open Neural Log</a></div>
+    {% elif state == 'taken' %}
+        <h1>That address is on another account</h1>
+        <p><strong>{{ address }}</strong> is already confirmed on a different Neural Log account, and an address can belong to only one. Sign in and use a different address in Settings, under Account and security.</p>
+        <div class="row"><a class="link" href="/settings?zone=account">Open Settings</a></div>
+    {% elif state == 'stale' %}
+        <h1>This link is for an old address</h1>
+        <p>The email on this account was changed after the link was sent. Use the link in the newest email, or send a new one from Settings, under Account and security.</p>
+        <div class="row"><a class="link" href="/settings?zone=account">Open Settings</a></div>
+    {% else %}
+        <h1>That link doesn't work</h1>
+        <p>It has expired, was already used, or was copied incompletely. Links last 24 hours. Sign in and press Resend in Settings, under Account and security, for a new one.</p>
+        <div class="row"><a class="link" href="/settings?zone=account">Open Settings</a></div>
+    {% endif %}
+</main>
+</body>
+</html>
