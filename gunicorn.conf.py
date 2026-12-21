@@ -79,3 +79,6 @@ def post_fork(server, worker):
     # Accounts whose 30-day recovery window has ended: hourly, its own lease,
     # deleted with the same function as the admin's delete button.
     account_api.start(app.get_db_connection, app.purge_account)
+    # Email: sends the outbox every few seconds, its own lease (mailer.py).
+    import mailer
+    mailer.start(app.get_db_connection)

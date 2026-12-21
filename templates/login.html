@@ -103,7 +103,7 @@
         .segmented {
             position: relative;
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(var(--tabs, 2), 1fr);
             padding: 3px;
             margin-bottom: 1.5rem;
             border-radius: 980px;
@@ -115,7 +115,7 @@
             position: absolute;
             top: 3px;
             left: 3px;
-            width: calc(50% - 3px);
+            width: calc((100% - 6px) / var(--tabs, 2));
             height: calc(100% - 6px);
             border-radius: 980px;
             background: var(--raised);
@@ -123,6 +123,13 @@
         }
 
         .segmented[data-tab='register'] .segmented-thumb { transform: translateX(100%); }
+        .segmented[data-tab='request'] .segmented-thumb { transform: translateX(200%); }
+        /* Three labels on a small phone: a step smaller so none touches its pill. */
+        @media (max-width: 400px) {
+            .segmented.three button { font-size: 0.8125rem; letter-spacing: -0.015em; }
+        }
+        /* On the forgot-password form neither tab is chosen. */
+        .segmented[data-tab='forgot'] .segmented-thumb { opacity: 0; }
         .legal-links { margin: 20px 0 0; text-align: center; font-size: 13px; }
         .legal-links a { color: rgba(235, 235, 245, 0.6); text-decoration: none; }
         .legal-links a:hover { color: #fff; text-decoration: underline; }
@@ -169,6 +176,39 @@
             letter-spacing: 0.02em;
             color: var(--ink-subtle);
         }
+
+        textarea {
+            width: 100%;
+            min-height: 5.5rem;
+            padding: 0.75rem 0.9375rem;
+            border-radius: 12px;
+            border: 1px solid var(--line);
+            background: var(--card);
+            color: var(--ink);
+            font: inherit;
+            font-size: 0.9375rem;
+            line-height: 1.45;
+            resize: vertical;
+            transition: border-color 0.2s var(--ease), background-color 0.2s var(--ease);
+        }
+        textarea::placeholder { color: var(--ink-subtle); }
+        textarea:hover { border-color: var(--line-strong); }
+        textarea:focus {
+            outline: none;
+            border-color: var(--brand);
+            background: var(--raised);
+            box-shadow: 0 0 0 4px rgb(229 72 77 / 0.18);
+        }
+        .optional { font-weight: 400; color: var(--ink-subtle); letter-spacing: 0; }
+
+        /* The request form's honeypot. Off-screen rather than display:none,
+           which some bots know to skip. */
+        .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+        /* The request form, once sent: what happens next. */
+        .sent { padding: 1.25rem; border-radius: 18px; border: 1px solid var(--line); background: var(--card); }
+        .sent h2 { margin: 0 0 0.375rem; font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; }
+        .sent p { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--ink-muted); }
 
         input, select {
             width: 100%;
@@ -230,6 +270,34 @@
 
         .foot a { color: var(--ink-muted); text-decoration: none; }
         .foot a:hover { color: var(--ink); text-decoration: underline; }
+
+        /* "Forgot password?" under the sign-in button, and its way back. */
+        .text-link {
+            display: block;
+            margin: 1rem auto 0;
+            padding: 0.25rem 0.5rem;
+            border: 0;
+            background: none;
+            font: inherit;
+            font-size: 0.8125rem;
+            color: var(--ink-muted);
+            cursor: pointer;
+        }
+        .text-link:hover { color: var(--ink); text-decoration: underline; }
+
+        .form-intro {
+            margin: 0 0 1rem;
+            font-size: 0.875rem;
+            line-height: 1.5;
+            color: var(--ink-muted);
+        }
+
+        .field-hint {
+            margin: 0.4rem 0 0;
+            font-size: 0.75rem;
+            line-height: 1.4;
+            color: var(--ink-subtle);
+        }
 
         .login-loading {
             position: fixed;
@@ -304,6 +372,11 @@
 
         :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
+        .sr-only {
+            position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+            overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+        }
+
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after {
                 animation-duration: 0.01ms !important;
@@ -320,12 +393,21 @@
         <h1>Neural Log</h1>
         <p class="tagline">{% if next_url %}Sign in to connect an app to your log.{% else %}Track what you actually did.{% endif %}</p>
 
-        <div class="segmented" id="segmented" data-tab="login" role="tablist" aria-label="Sign in or create an account">
+        {# "Request access" is a tab wherever an invite is needed to join; an
+           open instance needs no request, so it keeps two tabs. #}
+        {% set can_request = registration_mode != 'open' %}
+        <div class="segmented{% if can_request %} three{% endif %}" id="segmented" data-tab="login" role="tablist"
+             aria-label="Sign in, create an account{% if can_request %} or request access{% endif %}"
+             style="--tabs: {{ 3 if can_request else 2 }}">
             <span class="segmented-thumb" aria-hidden="true"></span>
             <button type="button" role="tab" id="tab-login" aria-selected="true"
                     aria-controls="login-form" onclick="switchTab('login')">Sign in</button>
             <button type="button" role="tab" id="tab-register" aria-selected="false"
                     aria-controls="register-form" onclick="switchTab('register')">Create account</button>
+            {% if can_request %}
+            <button type="button" role="tab" id="tab-request" aria-selected="false"
+                    aria-controls="request-form" onclick="switchTab('request')">Request access</button>
+            {% endif %}
         </div>
 
         <div id="error-message" class="message error-message" role="alert"></div>
@@ -345,6 +427,25 @@
 
                 <button type="submit" class="btn">Sign in</button>
             </form>
+            <button type="button" class="text-link" onclick="showForgot()">Forgot password?</button>
+        </div>
+
+        <!-- Not a tab: reached from "Forgot password?" or /login?forgot=1. -->
+        <div id="forgot-form" class="form-container" role="region" aria-labelledby="forgot-title">
+            <h2 id="forgot-title" class="sr-only">Reset your password</h2>
+            <p class="form-intro">
+                Enter your username or the email address you confirmed. If it matches an account,
+                we email a link to choose a new password.
+            </p>
+            <form onsubmit="handleForgot(event)">
+                <div class="field">
+                    <label for="forgot-identifier">Username or email</label>
+                    <input type="text" id="forgot-identifier" autocomplete="username" required>
+                </div>
+
+                <button type="submit" class="btn" id="forgot-submit">Send reset link</button>
+            </form>
+            <button type="button" class="text-link" onclick="switchTab('login')">Back to sign in</button>
         </div>
 
         <div id="register-form" class="form-container" role="tabpanel" aria-labelledby="tab-register">
@@ -360,8 +461,12 @@
                 </div>
 
                 <div class="field">
-                    <label for="register-email">Email <span style="opacity:.7">(optional)</span></label>
-                    <input type="email" id="register-email" autocomplete="email">
+                    <label for="register-email">Email</label>
+                    <input type="email" id="register-email" autocomplete="email" required
+                           aria-describedby="register-email-hint">
+                    <p class="field-hint" id="register-email-hint">
+                        We email you a link to confirm it. It is how you reset a forgotten password.
+                    </p>
                 </div>
 
                 <div class="field">
@@ -384,8 +489,61 @@
 
                 <button type="submit" class="btn">Create account</button>
             </form>
+            {% if registration_mode == 'invite' %}
+            <button type="button" class="text-link" onclick="switchTab('request')">No invite yet? Request access</button>
+            {% endif %}
             {% endif %}
         </div>
+
+        {% if can_request %}
+        <div id="request-form" class="form-container" role="tabpanel" aria-labelledby="tab-request">
+            {% if registration_mode == 'closed' %}
+            <p class="form-intro" id="requests-paused">
+                Requests are paused right now. Nobody new is being added for the moment, so check back another time.
+            </p>
+            {% else %}
+            <div id="request-body">
+                <p class="form-intro">
+                    Neural Log is invite-only. Tell us who you are, and if there is room you get an
+                    invitation by email with everything you need to create your account.
+                </p>
+                <form onsubmit="handleRequest(event)" novalidate>
+                    <div class="field">
+                        <label for="request-name">Your name</label>
+                        <input type="text" id="request-name" name="name" autocomplete="name" required maxlength="80">
+                    </div>
+
+                    <div class="field">
+                        <label for="request-email">Email</label>
+                        <input type="email" id="request-email" name="email" autocomplete="email" required maxlength="254"
+                               aria-describedby="request-email-hint">
+                        <p class="field-hint" id="request-email-hint">
+                            The invitation comes here, and it becomes your account's address.
+                        </p>
+                    </div>
+
+                    <div class="field">
+                        <label for="request-note">Anything we should know? <span class="optional">(optional)</span></label>
+                        <textarea id="request-note" name="note" maxlength="500"
+                                  placeholder="How you heard about Neural Log, or what you want to track"></textarea>
+                    </div>
+
+                    <div class="trap" aria-hidden="true">
+                        <label for="request-website">Website</label>
+                        <input type="text" id="request-website" name="website" tabindex="-1" autocomplete="off">
+                    </div>
+
+                    <button type="submit" class="btn" id="request-submit">Request access</button>
+                </form>
+                <button type="button" class="text-link" onclick="switchTab('register')">Already have an invite? Create your account</button>
+            </div>
+            <div id="request-sent" class="sent" hidden>
+                <h2>Request sent</h2>
+                <p id="request-sent-copy"></p>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
 
         <p class="legal-links"><a href="/privacy">Privacy policy</a></p>
     </main>
@@ -407,13 +565,94 @@
             const segmented = document.getElementById('segmented');
             segmented.dataset.tab = tab;
 
-            document.getElementById('tab-login').setAttribute('aria-selected', String(tab === 'login'));
-            document.getElementById('tab-register').setAttribute('aria-selected', String(tab === 'register'));
+            for (const name of ['login', 'register', 'request']) {
+                const button = document.getElementById(`tab-${name}`);
+                if (button) button.setAttribute('aria-selected', String(tab === name));
+            }
 
             document.querySelectorAll('.form-container').forEach(f => f.classList.remove('active'));
             document.getElementById(`${tab}-form`).classList.add('active');
 
             hideMessages();
+        }
+
+        // "Forgot password?": a third form, with neither tab selected.
+        function showForgot() {
+            document.getElementById('segmented').dataset.tab = 'forgot';
+            document.querySelectorAll('#segmented [role="tab"]').forEach(b => b.setAttribute('aria-selected', 'false'));
+            document.querySelectorAll('.form-container').forEach(f => f.classList.remove('active'));
+            document.getElementById('forgot-form').classList.add('active');
+            hideMessages();
+            const typed = document.getElementById('login-username').value;
+            const field = document.getElementById('forgot-identifier');
+            if (typed && !field.value) field.value = typed;
+            field.focus();
+        }
+
+        async function handleForgot(event) {
+            event.preventDefault();
+            hideMessages();
+            const button = document.getElementById('forgot-submit');
+            button.disabled = true;
+            try {
+                const response = await fetch('/api/password/forgot', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ identifier: document.getElementById('forgot-identifier').value })
+                });
+                const data = await response.json();
+                if (data.success) showSuccess(data.message);
+                else showError(data.message || 'Could not send a reset link. Try again.');
+            } catch (error) {
+                showError('An error occurred. Please try again.');
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        if (new URLSearchParams(window.location.search).get('forgot') === '1') showForgot();
+        // /login#request (and /request-access, which redirects here) opens the request tab.
+        if (window.location.hash === '#request' && document.getElementById('request-form')) switchTab('request');
+
+        async function handleRequest(event) {
+            event.preventDefault();
+            hideMessages();
+            const nameField = document.getElementById('request-name');
+            const emailField = document.getElementById('request-email');
+            const name = nameField.value.trim();
+            const email = emailField.value.trim();
+            if (!name) { showError('Tell us your name.'); nameField.focus(); return; }
+            if (!email || !emailField.checkValidity()) {
+                showError('Enter an email address like name@example.com.');
+                emailField.focus();
+                return;
+            }
+            const button = document.getElementById('request-submit');
+            button.disabled = true;
+            try {
+                const response = await fetch('/api/account-requests', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name,
+                        email,
+                        note: document.getElementById('request-note').value,
+                        website: document.getElementById('request-website').value
+                    })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    document.getElementById('request-body').hidden = true;
+                    document.getElementById('request-sent-copy').textContent = data.message;
+                    document.getElementById('request-sent').hidden = false;
+                } else {
+                    showError(data.message || 'That did not go through. Try again.');
+                }
+            } catch (error) {
+                showError('An error occurred. Please try again.');
+            } finally {
+                button.disabled = false;
+            }
         }
 
         function showError(message) {
@@ -440,6 +679,21 @@
             loader.classList.add('show');
             loader.setAttribute('aria-hidden', 'false');
         }
+
+        // An invitation's link: /login?invite=CODE&email=ADDRESS#register opens
+        // the sign-up form with both filled in (account_requests.signup_url).
+        (function prefillFromInvitation() {
+            const params = new URLSearchParams(window.location.search);
+            const invite = params.get('invite');
+            const email = params.get('email');
+            if (!invite && !email && window.location.hash !== '#register') return;
+            if (!document.getElementById('register-form').querySelector('form')) return;
+            switchTab('register');
+            const inviteField = document.getElementById('register-invite');
+            const emailField = document.getElementById('register-email');
+            if (invite && inviteField) inviteField.value = invite;
+            if (email && emailField) emailField.value = email;
+        })();
 
         async function handleLogin(event) {
             event.preventDefault();
@@ -506,7 +760,7 @@
                 const data = await response.json();
 
                 if (data.success) {
-                    showLoading('Your log is ready', 'Setting up your first day…');
+                    showLoading('Your log is ready', 'Check your inbox for a link to confirm your email.');
                     setTimeout(() => { window.location.href = AFTER_SIGN_IN; }, 750);
                 } else {
                     showError(data.message || 'Registration failed');

@@ -1,0 +1,11 @@
+{% extends "email/base.html" %}
+{% from "email/_macros.html" import p, muted, button %}
+{% block preheader %}Mail for {{ username }} now goes to {{ new_address }}.{% endblock %}
+{% block heading %}Your email was changed{% endblock %}
+{% block body %}
+{% call p() %}Hi {{ username }}, the email address on your Neural Log account was changed to <strong style="color:#f5f5f7;">{{ new_address }}</strong> on {{ changed_at }}.{% endcall %}
+{% call p() %}This is the last email this address gets from Neural Log. Once the new address is confirmed, password resets and the emails you switched on go there.{% endcall %}
+{% endblock %}
+{% block after %}
+{% call muted() %}<strong style="color:#f5f5f7;">If you did not change it</strong>, someone else may be signed in to your account. Sign in and change your password and email in Settings, or ask the person who runs your Neural Log for help.{% endcall %}
+{% endblock %}

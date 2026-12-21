@@ -1,0 +1,17 @@
+{% extends "email/base.txt" %}
+{% block body %}
+Hi {{ username }},
+
+A new request for an account is waiting on the admin page.
+
+{{ name }}
+{{ email }}
+{% if note %}
+
+"{{ note }}"
+{% endif %}
+
+Review it: {{ admin_url }}
+
+Approving sends them a single-use invite code. Declining can send a short note, or nothing. Anything typed into the form is theirs, not ours: check it before you act on it.
+{% endblock %}

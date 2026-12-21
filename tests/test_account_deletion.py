@@ -383,6 +383,7 @@ def test_reactivating_with_the_admin_toggle_cancels_the_deletion(client, app_mod
 
 def test_sign_up_takes_the_device_time_zone(client, app_module):
     response = client.post('/register', json={'username': 'carol', 'password': 'password123',
+                                              'email': 'carol@example.com',
                                               'time_zone': 'Asia/Kolkata'})
     assert response.status_code in (200, 201)
     assert _user(app_module, _uid(app_module, 'carol'))['time_zone'] == 'Asia/Kolkata'

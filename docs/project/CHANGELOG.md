@@ -5,6 +5,44 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## v2.6.0 - Email: invitations, password resets, and your letter in your inbox
+
+- **Email.** Neural Log sends email through Amazon SES, from five addresses:
+  `hello@`, `security@`, `update@`, `letter@` and `news@` on
+  `neurallog.adityamore.dev`. Every email is queued in the same transaction as
+  the change it describes and sent by a background thread with retries, so a
+  slow mail server never fails a request. Confirm and reset links are stored
+  hashed, work once, and are wiped from the outbox once sent. See
+  [EMAIL.md](../operations/EMAIL.md).
+- **Your email address.** Sign-up now asks for an email and sends a link to
+  confirm it; signing up from an emailed invitation confirms that address
+  straight away. Change it in Settings, under Account and security (asks for
+  your password; the old address is told). Existing accounts are asked to add
+  one in "Finish setting up".
+- **Forgot password.** From the sign-in page: a link to the confirmed address,
+  good for 30 minutes and once. Setting the new password signs out every
+  session and disconnects connected apps, and a "password changed" email
+  follows.
+- **Request an account.** A **Request access** tab on the sign-in page, next to
+  Sign in and Create account (`/request-access` opens it). Admins approve or
+  decline from the Admin page; approving creates a single-use invite code and
+  emails an invitation whose link fills in the code and the address. Admins
+  can also invite someone by email directly.
+- **Emails you get.** The Sunday letter by email, as a link (the default), in
+  full, or not at all; product news on or off. Every optional email has a
+  one-click unsubscribe. Account and security email always comes.
+- **Account notices.** Emails when deletion is scheduled, a week before the
+  account is removed, and when it is restored; and when Claude or ChatGPT is
+  connected to the account.
+- **Admin email console.** The outbox's state, writing product news with a
+  live preview and a test send to yourself, past updates with their delivery,
+  and the do-not-send list.
+- **Branded email.** Every email uses the app's look: the Neural Log logo
+  (carried inside the message, so it shows without loading images), the card,
+  type and button styles of the web app, and a header naming what kind of email
+  it is.
+- The privacy policy names Amazon SES and lists every email and its choices.
+
 ## v2.5.0 - Settings in zones, your data, and a hands-on tour
 
 - **Settings in zones.** Settings is six equal tiles - targets and units,

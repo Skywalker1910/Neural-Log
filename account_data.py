@@ -37,10 +37,14 @@ CHILD_TABLES = (
 # Tables that hold nobody's personal rows, or not by user id. invite_codes
 # names its creator and redeemer but is the admin's ledger of codes;
 # login_attempts is keyed by the username typed, and ages out on its own within
-# the hour.
+# the hour. The email tables are the admin's too: account_requests come from
+# people who have no account yet, email_campaigns are the news an admin wrote,
+# and email_suppressions must outlive an account so a bouncing address stays
+# blocked.
 SHARED_TABLES = frozenset({
     'achievements', 'invite_codes', 'job_leases', 'login_attempts', 'oauth_clients',
     'schema_migrations', 'sqlite_sequence', 'sqlite_stat1', 'weekly_review_runs',
+    'account_requests', 'email_campaigns', 'email_suppressions',
 })
 
 # Kept when an account is purged, because they are operating ledgers that hold
@@ -51,14 +55,17 @@ PURGE_ANONYMISES = frozenset({'ai_traces'})
 
 # Never in an export. Tokens and codes are credentials even as hashes, and the
 # journal index is a copy of lifestyle_days.journal, which is exported already.
-EXPORT_SKIPS = frozenset({'oauth_tokens', 'oauth_codes', 'journal_fts'})
+# email_tokens are the hashes behind confirm and reset links.
+EXPORT_SKIPS = frozenset({'oauth_tokens', 'oauth_codes', 'journal_fts', 'email_tokens'})
 
 # Columns never exported, from any table: password and secret hashes, the
 # session counter, OAuth PKCE challenges, and a push subscription's endpoint
-# and keys (an endpoint is a bearer capability to message that device).
+# and keys (an endpoint is a bearer capability to message that device), and the
+# bodies of queued email (a reset link is a credential until it is used; the
+# export lists what was sent, by subject, not the links in it).
 _SECRET_COLUMN = re.compile(
     r'(^password|_hash$|secret|^token|_token$|^session_version$|^code_challenge$'
-    r'|^endpoint$|^p256dh$|^auth$)'
+    r'|^endpoint$|^p256dh$|^auth$|^html_body$|^text_body$|^headers_json$)'
 )
 
 

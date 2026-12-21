@@ -1,0 +1,9 @@
+{% extends "email/base.html" %}
+{% from "email/_macros.html" import p, muted, button %}
+{% block preheader %}We can't offer you an account right now.{% endblock %}
+{% block heading %}About your request{% endblock %}
+{% block body %}
+{% call p() %}Thank you for asking for a Neural Log account. We can't offer one right now.{% endcall %}
+{% call p() %}Neural Log is small and run by a few people, so places are limited. Thanks for your interest, and you are welcome to ask again later.{% endcall %}
+{% endblock %}
+{% block footer %}This email went to an address someone entered in Neural Log. Neural Log never sells or shares your data. <a href="{{ privacy_url }}" style="color:#a1a1a6;">Privacy policy</a>{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "email/base.txt" %}
+{% block body %}
+Welcome, {{ username }}
+
+Your email is confirmed, so this address is now your way back in: if you ever forget your password, the sign-in page can send a reset link here.
+
+Three things worth doing first:
+
+- Finish setup. Your height, weight and targets are what every score is measured against.
+- Check in today. One minute a day keeps your streak going and pays XP.
+- Tell Pulse what you did. Write it the way you would say it, and Pulse logs it for you.
+
+Open Neural Log: {{ app_url }}
+
+Every Sunday at 8 AM you get a short letter about your week. Choose whether it comes by email, as a link or in full, in Settings: {{ settings_url }}
+Questions? Help has the answers and a guided tour: {{ help_url }}
+{% endblock %}

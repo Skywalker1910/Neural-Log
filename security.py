@@ -312,7 +312,11 @@ def _submitted_csrf_token():
 #: own servers with a bearer token or client credentials (see mcp_auth.py).
 #: They are exempt from the CSRF check and never set cookies. Anything added here
 #: must not look at `session`.
-COOKIELESS_PATHS = frozenset({'/mcp', '/oauth/token', '/oauth/register', '/oauth/revoke'})
+#: /email/unsubscribe is here for the same reason: a mail app's one-click
+#: Unsubscribe POSTs from its own servers, and the signed token in the link is
+#: the whole authority (mailer.unsubscribe).
+COOKIELESS_PATHS = frozenset({'/mcp', '/oauth/token', '/oauth/register', '/oauth/revoke',
+                              '/email/unsubscribe'})
 
 
 def init_csrf(app):

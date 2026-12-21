@@ -9,6 +9,7 @@ import {
   Compass,
   History,
   LayoutGrid,
+  Mail,
   MessageCircleQuestion,
   Play,
   Plug,
@@ -312,6 +313,41 @@ const GROUPS: Group[] = [
     ],
   },
   {
+    id: 'email',
+    title: 'Email',
+    subtitle: 'What arrives, and what you choose',
+    icon: Mail,
+    accent: 'brand',
+    topics: [
+      {
+        id: 'email-what',
+        question: 'What email does Neural Log send?',
+        answer: [
+          'Each kind comes from its own address, so you can tell them apart in your inbox: hello@ for confirming your address and the welcome, security@ for password resets and changes, update@ for notices about your account, letter@ for your weekly letter and news@ for product news.',
+          'Your address is used for nothing else and never shared. Amazon SES, part of AWS, delivers the email.',
+        ],
+        privacy: true,
+      },
+      {
+        id: 'email-confirm',
+        question: 'Why confirm my email?',
+        answer: [
+          'A confirmed address is how you get back in if you forget your password, and nothing but the confirmation link is sent until you confirm it. The link lasts 24 hours. If it expired or never arrived, press Resend in Settings, or change the address there; changing it needs your password.',
+        ],
+        tryIt: [{ label: 'Open Settings', to: '/settings?zone=account' }],
+      },
+      {
+        id: 'email-choices',
+        question: 'Can I choose which emails I get?',
+        answer: [
+          'Yes. The weekly letter can be Off, Link only (the default: a short email with a link to read it in the app) or Full letter, which puts the letter, with your health and habit notes, in your inbox. Product news can be switched off, and every optional email has a one-click unsubscribe link.',
+          'Account and security emails always come, because they are how you would notice someone else in your account.',
+        ],
+        tryIt: [{ label: 'Open Settings', to: '/settings?zone=account' }],
+      },
+    ],
+  },
+  {
     id: 'data',
     title: 'Your data and privacy',
     subtitle: 'Yours to keep or delete',
@@ -363,7 +399,10 @@ const GROUPS: Group[] = [
       {
         id: 'password',
         question: 'I forgot my password.',
-        answer: ['Ask the person who invited you. They can reset it for you. Once you are signed in, you can change it in Settings.'],
+        answer: [
+          'Press Forgot password? on the sign-in page and enter your username or email. If your address is confirmed, a link to choose a new one arrives within a few minutes and works for 30 minutes. Setting it signs you out everywhere and disconnects connected apps.',
+          'No confirmed address? Ask the person who invited you to reset it. Once you are signed in, you can change your password in Settings.',
+        ],
       },
       {
         id: 'invite',

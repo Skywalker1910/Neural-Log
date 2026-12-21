@@ -1,0 +1,35 @@
+{% extends "email/base.txt" %}
+{% block body %}
+{% if letter %}
+{{ letter.title }}
+Your week, {{ week_label }}{% if letter.template %} (printed from a template){% endif %}
+
+
+{{ letter.summary_text }}
+{% for section in letter.sections %}
+
+{{ section.heading | upper }}
+{% for item in section['items'] %}
+
+{{ item.title }}
+{{ item.body_text }}
+{% endfor %}
+{% endfor %}
+{% if letter.coverage_text %}
+
+{{ letter.coverage_text }}
+{% endif %}
+
+Open it in Neural Log: {{ letter_url }}
+
+This email holds your letter in full because you chose that in Settings. You can switch to a short notice, or turn these off, in your email settings.
+{% else %}
+Hi {{ username }},
+
+Your letter for the week of {{ week_of }} is ready: what you recorded from Monday to Sunday morning, read back to you, with a few next steps.
+
+Read your letter: {{ letter_url }}
+
+The letter stays in Neural Log, not in this email. To get the whole letter here instead, choose it in your email settings.
+{% endif %}
+{% endblock %}

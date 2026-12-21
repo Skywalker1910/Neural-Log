@@ -1,0 +1,17 @@
+{% extends "email/base.html" %}
+{% from "email/_macros.html" import p, muted, button %}
+{% block preheader %}Your invite code for Neural Log is inside, with a link that fills it in.{% endblock %}
+{% block heading %}You're invited to Neural Log{% endblock %}
+{% block body %}
+{% call p() %}Hi {{ name }}, you have a place on Neural Log. Press the button to create your account: the sign-up form opens with your invite code and this address already filled in, so all that is left is a username and a password.{% endcall %}
+{% call p() %}Your invite code is <strong style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:0.02em;">{{ invite_code }}</strong>. It works once, for one account, so keep it to yourself.{% endcall %}
+{% endblock %}
+{% block action %}{% call button(signup_url) %}Create my account{% endcall %}{% endblock %}
+{% block after %}
+{% call p() %}<strong>Getting started</strong>{% endcall %}
+{% call muted() %}Check in once a day. The daily check-in takes a minute, and your streak, scores and Sunday letter are built from it.{% endcall %}
+{% call muted() %}Ask Pulse. It is the assistant in the corner: tell it what you ate, trained or studied and it logs it for you.{% endcall %}
+{% call muted() %}Take the tour. It starts on your first visit and walks through each page; you can run it again from Help.{% endcall %}
+{% call muted() %}If the button does not work, open {{ login_url }}, choose Create account and enter the code above. If you were not expecting this, ignore it and nothing happens.{% endcall %}
+{% endblock %}
+{% block footer %}This email went to an address someone entered in Neural Log. Neural Log never sells or shares your data. <a href="{{ privacy_url }}" style="color:#a1a1a6;">Privacy policy</a>{% endblock %}

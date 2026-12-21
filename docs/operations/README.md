@@ -18,6 +18,7 @@ running.
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Why Lightsail and SQLite, what it costs, and the alternatives that were rejected |
 | [AWS-LIGHTSAIL.md](AWS-LIGHTSAIL.md) | The production runbook: building the instance, configuring it, redeploying, rolling back |
 | [CI.md](CI.md) | Every CI job, branch protection on `main`, and why each rule is there |
+| [EMAIL.md](EMAIL.md) | Who sends what, the outbox and sender thread, the Amazon SES setup, and the settings |
 | [BACKUPS.md](BACKUPS.md) | The nightly verified backup, write-only S3 credentials, the drill and a real restore |
 | [BENCHMARKING.md](BENCHMARKING.md) | Measured capacity on a production replica, and what breaks first |
 

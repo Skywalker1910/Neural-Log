@@ -1,0 +1,13 @@
+{% extends "email/base.html" %}
+{% from "email/_macros.html" import p, muted, button %}
+{#
+  Product news an admin wrote (email_admin.py). The body was rendered by
+  email_markdown.py: escaped first, then paragraphs, lists, bold and http(s)
+  links, so nothing typed into the composer can become markup here.
+#}
+{% block preheader %}{{ preheader }}{% endblock %}
+{% block heading %}{{ heading }}{% endblock %}
+{% block body %}
+{{ body_html }}
+{% endblock %}
+{% block action %}{% call button(app_url) %}Open Neural Log{% endcall %}{% endblock %}

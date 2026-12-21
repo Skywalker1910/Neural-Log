@@ -1,0 +1,10 @@
+{% extends "email/base.txt" %}
+{% block body %}
+Hi {{ username }},
+
+The email address on your Neural Log account was changed to {{ new_address }} on {{ changed_at }}.
+
+This is the last email this address gets from Neural Log. Once the new address is confirmed, password resets and the emails you switched on go there.
+
+If you did not change it, someone else may be signed in to your account. Sign in and change your password and email in Settings, or ask the person who runs your Neural Log for help.
+{% endblock %}

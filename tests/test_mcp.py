@@ -170,7 +170,8 @@ def test_cancel_sends_the_app_a_refusal(client):
 
 def test_the_consent_form_needs_its_csrf_token(client, raw_client):
     raw_client.get("/login")
-    raw_client.post("/register", json={"username": "alice", "password": "password123"},
+    raw_client.post("/register", json={"username": "alice", "password": "password123",
+                                       "email": "alice@example.com"},
                     headers={"X-CSRF-Token": raw_client.get_cookie("csrf_token").value})
     client_id = register_app(raw_client).get_json()["client_id"]
     _, challenge = pkce()
