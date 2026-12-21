@@ -5,7 +5,7 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
-## Unreleased
+## v2.6.0 - Email: invitations, password resets, and your letter in your inbox
 
 - **Email.** Neural Log sends email through Amazon SES, from five addresses:
   `hello@`, `security@`, `update@`, `letter@` and `news@` on
