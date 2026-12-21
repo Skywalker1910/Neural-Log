@@ -119,8 +119,14 @@ def register(app):
             applied = [row[0] for row in conn.execute('SELECT version FROM schema_migrations ORDER BY version')]
             integrity = conn.execute('PRAGMA integrity_check').fetchone()[0]
             tables = []
+            # A full-text index is one virtual table over several shadow tables
+            # (journal_fts_data, _idx, ...): list the index, not its innards.
+            virtual = [row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%'")]
             for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' "
                                         "AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall():
+                if any(name.startswith(f'{table}_') for table in virtual):
+                    continue
                 tables.append({'name': name, 'rows': _count(conn, f'SELECT COUNT(*) FROM "{name}"')})
         finally:
             conn.close()

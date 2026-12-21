@@ -247,14 +247,14 @@ def admin_center_url():
 
 def _tell_admins(conn, name, email, note):
     """Email every enabled admin that has an address (admins, not users)."""
-    addresses = [row['email'] for row in conn.execute(
-        "SELECT email FROM admins WHERE disabled_at IS NULL AND email IS NOT NULL AND TRIM(email) != '' "
-        'ORDER BY id')]
-    context = {'name': name, 'email': email, 'note': note or '',
-               'admin_url': f'{admin_center_url()}/#access'}
-    for address in addresses:
-        if mailer.looks_like_email(address):
-            mailer.enqueue(conn, 'admin_new_request', address, context)
+    admins = conn.execute(
+        "SELECT username, email FROM admins WHERE disabled_at IS NULL AND email IS NOT NULL AND TRIM(email) != '' "
+        'ORDER BY id').fetchall()
+    for admin in admins:
+        if mailer.looks_like_email(admin['email']):
+            mailer.enqueue(conn, 'admin_new_request', admin['email'], {
+                'username': admin['username'], 'name': name, 'email': email, 'note': note or '',
+                'admin_url': f'{admin_center_url()}/#/access'})
 
 
 # --- the admin's queue ------------------------------------------------------------

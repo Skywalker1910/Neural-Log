@@ -19,7 +19,8 @@ def test_cohort_is_diverse_private_and_does_not_change_real_accounts(app_module,
         account['user_id'] = synthetic.seed_account(connection, account, index, days=7, end=date(2026, 12, 14))
     rows = connection.execute("SELECT * FROM users WHERE username LIKE 'test_user_%' ORDER BY id").fetchall()
     assert [row['username'] for row in rows] == [f'test_user_{n:03d}' for n in range(1, 11)]
-    assert all(not row['is_admin'] and row['leaderboard_opt_out'] for row in rows)
+    assert all(row['leaderboard_opt_out'] for row in rows)
+    assert all('is_admin' not in row.keys() for row in rows)
     assert all(row['is_synthetic'] == 1 for row in rows)
     assert all(row['email'].endswith('@example.invalid') for row in rows)
     assert check_password_hash(rows[0]['password_hash'], accounts[0]['password'])
@@ -74,18 +75,16 @@ def test_credentials_file_cannot_be_overwritten(tmp_path):
         synthetic.write_private(target, {}, exclusive=True)
 
 
-def test_admin_sees_synthetic_tag_and_split_counts(app_module, client):
-    register(client, 'admin-user')
+def test_admin_sees_synthetic_tag_and_split_counts(app_module, client, admin_client):
+    register(client, 'real-user')
     connection = app_module.get_db_connection()
-    connection.execute("UPDATE users SET is_admin=1 WHERE username='admin-user'")
-    connection.commit()
     account = synthetic.plan('tag', count=1)[0]
     synthetic.seed_account(connection, account, 0, days=2, end=date(2026, 12, 14))
     connection.close()
-    users = {row['username']: row for row in client.get('/api/admin/users').get_json()}
+    users = {row['username']: row for row in admin_client.get('/api/admin/users').get_json()}
     assert users[account['username']]['is_synthetic'] is True
-    assert users['admin-user']['is_synthetic'] is False
-    accounts = client.get('/api/admin/stats').get_json()['accounts']
+    assert users['real-user']['is_synthetic'] is False
+    accounts = admin_client.get('/api/admin/stats').get_json()['accounts']
     assert (accounts['total'], accounts['synthetic']) == (2, 1)
 
 

@@ -87,13 +87,13 @@ def test_changing_your_password_signs_out_every_other_session(app_module):
     assert stolen.get('/api/current-user').status_code == 302
 
 
-def test_an_admin_password_reset_signs_the_account_out(app_module):
-    admin, victim = app_module.app.test_client(), app_module.app.test_client()
-    register(admin, username='owner')
+def test_an_admin_password_reset_signs_the_account_out(app_module, admin_client):
+    admin, victim = admin_client, app_module.app.test_client()
     register(victim, username='bob')
     bob_id = victim.get('/api/current-user').get_json()['user_id']
 
-    admin.post(f'/api/admin/users/{bob_id}/reset-password', json={'new_password': 'reset-by-admin'})
+    assert admin.post(f'/api/admin/users/{bob_id}/reset-password',
+                      json={'new_password': 'reset-by-admin'}).status_code == 200
 
     assert victim.get('/api/current-user').status_code == 302
     assert login(victim, 'bob', 'reset-by-admin').status_code == 200
@@ -158,8 +158,7 @@ def test_a_single_use_invite_cannot_be_spent_twice_by_racing_it(client, app_modu
     """
     monkeypatch.setenv('REGISTRATION_MODE', 'invite')
     conn = app_module.get_db_connection()
-    conn.execute("INSERT INTO users (username, password_hash, is_admin) VALUES ('owner', 'x', 1)")
-    conn.execute("INSERT INTO invite_codes (code, created_by) VALUES ('one-time', 1)")
+    conn.execute("INSERT INTO invite_codes (code, created_by_name) VALUES ('one-time', 'boss')")
     conn.commit()
 
     assert register(client, username='first', invite_code='one-time').status_code == 201
@@ -173,19 +172,19 @@ def test_a_single_use_invite_cannot_be_spent_twice_by_racing_it(client, app_modu
     conn.close()
 
 
-def test_the_named_admin_cannot_be_reregistered_once_an_admin_exists(client, app_module, monkeypatch):
-    """ADMIN_USERNAME bootstraps. After the owner renames, the name is free - and
-    must not be a standing promotion for whoever types it next."""
-    monkeypatch.setenv('ADMIN_USERNAME', 'aditya')
-    assert register(client, username='aditya').get_json()['is_admin'] is True
-    client.post('/logout')
-    # Renamed by hand (there is no rename route), freeing the name.
-    conn = app_module.get_db_connection()
-    conn.execute("UPDATE users SET username = 'aditya-renamed' WHERE username = 'aditya'")
-    conn.commit()
-    conn.close()
+def test_an_admins_username_is_no_way_into_the_admin_center(client, app_module):
+    """Admins and users are separate tables: registering an app account with an
+    admin's username (and even password) gives no admin session."""
+    from conftest import ADMIN_PASSWORD, admin_code, fresh_admin_client, make_admin
+    _, secret = make_admin(app_module, username='aditya')
+    assert register(client, username='aditya', password=ADMIN_PASSWORD).status_code == 201
 
-    assert register(client, username='aditya').get_json()['is_admin'] is False
+    admin = fresh_admin_client()
+    assert admin.get('/api/admin/auth/session').get_json() == {'signed_in': False}
+    assert admin.get('/api/admin/users').status_code == 401
+    # The admin's own sign-in is still their own, untouched.
+    assert admin.post('/api/admin/auth/login', json={
+        'username': 'aditya', 'password': ADMIN_PASSWORD, 'code': admin_code(secret)}).status_code == 200
 
 
 # --- other people's rows ------------------------------------------------------
@@ -431,7 +430,7 @@ def test_the_excel_export_is_built_in_memory(client, app_module, tmp_path):
     assert not (tmp_path / 'exports').exists()
 
 
-def test_deleting_an_account_takes_its_assistant_history_with_it(client, app_module):
+def test_deleting_an_account_takes_its_assistant_history_with_it(client, app_module, admin_client):
     register(client, username='owner')
     client.post('/logout')
     register(client, username='bob')
@@ -444,9 +443,7 @@ def test_deleting_an_account_takes_its_assistant_history_with_it(client, app_mod
     conn.execute("INSERT INTO weekly_posts (user_id, week_end) VALUES (?, '2026-11-01')", (bob,))
     conn.execute("INSERT INTO ai_traces (user_id, feature, outcome) VALUES (?, 'general', 'reply')", (bob,))
     conn.commit()
-    switch(client, 'owner')
-
-    assert client.delete(f'/api/admin/users/{bob}').get_json()['success'] is True
+    assert admin_client.delete(f'/api/admin/users/{bob}').get_json()['success'] is True
 
     for table in ('ai_conversations', 'ai_suggestions', 'weekly_posts'):
         assert conn.execute(f'SELECT COUNT(*) FROM {table} WHERE user_id = ?', (bob,)).fetchone()[0] == 0

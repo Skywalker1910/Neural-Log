@@ -388,9 +388,8 @@ def test_someone_elses_connection_cannot_be_cut(app_module):
     assert bob.delete(f"/api/connections/{grant}").status_code == 404
 
 
-def test_deleting_an_account_removes_its_connections(app_module):
-    admin = app_module.app.test_client()
-    register(admin, "admin")
+def test_deleting_an_account_removes_its_connections(app_module, admin_client):
+    admin = admin_client
     member = app_module.app.test_client()
     register(member, "member")
     connect(member)
@@ -467,9 +466,8 @@ def test_a_code_approved_before_a_password_change_is_worthless(client):
     assert late.get_json()["error"] == "invalid_grant"
 
 
-def test_suspension_ends_connections_for_good(app_module):
-    admin = app_module.app.test_client()
-    register(admin, "admin")
+def test_suspension_ends_connections_for_good(app_module, admin_client):
+    admin = admin_client
     member = app_module.app.test_client()
     register(member, "member")
     tokens, client_id = connect(member)

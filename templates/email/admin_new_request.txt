@@ -2,7 +2,7 @@
 {% block body %}
 Hi {{ username }},
 
-A new request for an account is waiting on the admin page.
+A new request for an account is waiting in the admin center.
 
 {{ name }}
 {{ email }}

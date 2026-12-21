@@ -206,24 +206,39 @@ def test_production_defaults_to_invite_only(monkeypatch):
 
 # --- who gets to be an administrator -----------------------------------------
 
-def test_first_registration_is_admin_when_nobody_is_named(client, monkeypatch):
+def _admin_count(app_module):
+    conn = app_module.get_db_connection()
+    try:
+        return conn.execute('SELECT COUNT(*) FROM admins').fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_the_first_registration_is_not_an_administrator(client, app_module, monkeypatch):
+    """There is no land grab left to win: admins are made with admin.cli, never by signing up."""
     monkeypatch.delenv('ADMIN_USERNAME', raising=False)
 
-    assert register(client).get_json()['is_admin'] is True
+    response = register(client)
+
+    assert response.status_code == 201
+    assert 'is_admin' not in response.get_json()
+    assert 'is_admin' not in client.get('/api/current-user').get_json()
+    assert _admin_count(app_module) == 0
 
 
-def test_naming_an_admin_stops_the_land_grab(client, monkeypatch):
-    """`ADMIN_USERNAME` turns a race into a decision.
-
-    On a fresh production database, first-past-the-post means the first person to
-    find the sign-up form owns the app. Naming the account removes the race, and
-    then it does not matter who gets there first.
-    """
+def test_a_username_is_never_a_promotion(client, app_module, monkeypatch):
+    """ADMIN_USERNAME used to promote whoever registered that name. It means nothing now."""
     monkeypatch.setenv('ADMIN_USERNAME', 'aditya')
 
-    assert register(client, username='opportunist').get_json()['is_admin'] is False
-    client.post('/logout')
-    assert register(client, username='aditya').get_json()['is_admin'] is True
+    response = register(client, username='aditya')
+
+    assert response.status_code == 201
+    assert 'is_admin' not in response.get_json()
+    assert _admin_count(app_module) == 0
+    conn = app_module.get_db_connection()
+    columns = {row['name'] for row in conn.execute('PRAGMA table_info(users)')}
+    conn.close()
+    assert 'is_admin' not in columns
 
 
 # --- the secret key ----------------------------------------------------------

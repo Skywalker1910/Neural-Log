@@ -347,19 +347,17 @@ def test_the_old_endpoints_still_answer_the_old_way(alice):
                       json={'food_id': rice, 'grams': 150, 'meal': 'lunch'}).status_code == 201
 
 
-def test_deleting_an_account_takes_its_inventory(app_module, client):
-    register(client, username='admin')
+def test_deleting_an_account_takes_its_inventory(app_module, client, admin_client):
+    register(client, username='stayer')
     client.post('/logout')
     register(client, username='leaver')
     client.post('/logout')
-    from conftest import login
-    login(client, username='admin')
     conn = app_module.get_db_connection()
     leaver = conn.execute("SELECT id FROM users WHERE username = 'leaver'").fetchone()['id']
     assert conn.execute('SELECT COUNT(*) AS n FROM pantry_items WHERE user_id = ?', (leaver,)).fetchone()['n'] > 0
     conn.close()
 
-    assert client.delete(f'/api/admin/users/{leaver}').status_code == 200
+    assert admin_client.delete(f'/api/admin/users/{leaver}').status_code == 200
     conn = app_module.get_db_connection()
     for table in ('pantry_items', 'pantry_seeded'):
         assert conn.execute(f'SELECT COUNT(*) AS n FROM {table} WHERE user_id = ?', (leaver,)).fetchone()['n'] == 0

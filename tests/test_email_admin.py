@@ -1,10 +1,10 @@
-"""The admin's email console: the outbox, product news and the do-not-send list."""
+"""The admin center's Email zone: the outbox, product news and the do-not-send list."""
 import json
 
 import pytest
 
 import mailer
-from conftest import login, register_quietly as register
+from conftest import assert_admin_only, register_quietly as register
 
 
 def _conn(app_module):
@@ -42,13 +42,13 @@ def _rows(app_module, sql, params=()):
 
 
 @pytest.fixture
-def admin(client, app_module):
-    """`boss` (admin, confirmed) and five members: three can receive news."""
-    for name in ('boss', 'ann', 'ben', 'cat', 'dan', 'eve'):
+def admin(client, app_module, admin_client):
+    """The admin center as `boss` (admins.email boss@example.com), and six
+    members: three of them (ann, ben, fay) can receive news."""
+    for name in ('fay', 'ann', 'ben', 'cat', 'dan', 'eve'):
         register(client, username=name)
         client.post('/logout')
-    _execute(app_module, "UPDATE users SET is_admin = 1 WHERE username = 'boss'")
-    for name in ('boss', 'ann', 'ben', 'cat', 'eve'):
+    for name in ('fay', 'ann', 'ben', 'cat', 'eve'):
         _confirm(app_module, name)
     # dan never confirmed; eve switched news off; cat is suspended.
     conn = _conn(app_module)
@@ -56,16 +56,15 @@ def admin(client, app_module):
     conn.execute("UPDATE users SET is_active = 0 WHERE username = 'cat'")
     conn.commit()
     conn.close()
-    login(client, username='boss')
-    return client
+    return admin_client
 
 
 DRAFT = {'subject': 'Neural Log 2.6: email arrives',
          'body': 'Hello **everyone**.\n\n- Sunday letter by email\n- [Read more](https://example.com/notes)\n\n<script>x</script>'}
 
 
-def test_every_route_is_admin_only(client, app_module):
-    register(client, username='first')      # the first account is the admin
+def test_every_route_is_admin_center_only(client, app_module):
+    register(client, username='first')
     client.post('/logout')
     register(client, username='member')
     for method, path in [('get', '/api/admin/email/outbox'), ('post', '/api/admin/email/news/preview'),
@@ -73,10 +72,9 @@ def test_every_route_is_admin_only(client, app_module):
                          ('post', '/api/admin/email/news/send'), ('get', '/api/admin/email/campaigns'),
                          ('get', '/api/admin/email/suppressions'), ('post', '/api/admin/email/suppressions'),
                          ('delete', '/api/admin/email/suppressions?address=a@b.co')]:
-        response = getattr(client, method)(path, json={} if method == 'post' else None)
-        assert response.status_code == 403, path
+        assert_admin_only(client, path, method.upper())
     client.post('/logout')
-    assert client.get('/api/admin/email/outbox').status_code in (302, 401)
+    assert_admin_only(client, '/api/admin/email/outbox')
 
 
 def test_preview_renders_the_real_template_safely(admin):
@@ -114,34 +112,36 @@ def test_a_subject_cannot_inject_headers(admin):
     assert response.status_code == 400
 
 
-def test_a_test_goes_only_to_the_admin(admin, app_module):
+def test_a_test_goes_only_to_the_admins_own_address(admin, app_module):
     response = admin.post('/api/admin/email/news/test', json=DRAFT)
     assert response.status_code == 200, response.get_json()
     assert response.get_json()['to'] == 'boss@example.com'
-    rows = _rows(app_module, "SELECT * FROM email_outbox WHERE kind = 'news'")
-    assert len(rows) == 1 and rows[0]['campaign_id'] is None
+    assert _rows(app_module, "SELECT * FROM email_outbox WHERE kind = 'news'") == []
+    rows = _rows(app_module, "SELECT * FROM email_outbox WHERE kind = 'news_test'")
+    assert len(rows) == 1 and rows[0]['campaign_id'] is None and rows[0]['user_id'] is None
     assert rows[0]['subject'] == '[Test] ' + DRAFT['subject']
     assert _rows(app_module, 'SELECT * FROM email_campaigns') == []
     assert mailer.run_due(app_module.get_db_connection, sleep=None) == 1
     [msg] = mailer.SENT
     assert msg['To'] == 'boss@example.com' and msg['From'].startswith('Neural Log News')
-    assert msg['List-Unsubscribe'].startswith('<http') and msg['List-Unsubscribe-Post']
+    # No account behind the address, so nothing to unsubscribe from.
+    assert msg['List-Unsubscribe'] is None
 
 
-def test_a_test_needs_a_confirmed_address_and_news_on(admin, app_module):
-    conn = _conn(app_module)
-    mailer.set_preferences(conn, _id(app_module, 'boss'), product_news=False)
-    conn.commit()
-    conn.close()
+def test_a_test_needs_the_admin_to_have_a_sendable_address(admin, app_module):
+    _execute(app_module, "UPDATE admins SET email = NULL WHERE username = 'boss'")
     response = admin.post('/api/admin/email/news/test', json=DRAFT)
-    assert response.status_code == 409 and 'switched off' in response.get_json()['message']
-    _execute(app_module, "UPDATE users SET email_verified_at = NULL WHERE username = 'boss'")
+    assert response.status_code == 409 and 'no email address' in response.get_json()['message']
+
+    _execute(app_module, "UPDATE admins SET email = 'boss@example.com' WHERE username = 'boss'")
+    admin.post('/api/admin/email/suppressions', json={'address': 'boss@example.com'})
     response = admin.post('/api/admin/email/news/test', json=DRAFT)
-    assert response.status_code == 409 and 'Confirm' in response.get_json()['message']
+    assert response.status_code == 409 and 'do-not-send' in response.get_json()['message']
+    assert _rows(app_module, 'SELECT * FROM email_outbox') == []
 
 
 def test_sending_needs_the_current_count(admin, app_module):
-    # boss, ann, ben: dan unconfirmed, eve opted out, cat suspended.
+    # fay, ann, ben: dan unconfirmed, eve opted out, cat suspended. Admins are not recipients.
     assert admin.get('/api/admin/email/news/recipients').get_json() == {'count': 3}
     stale = admin.post('/api/admin/email/news/send', json={**DRAFT, 'confirm_count': 4})
     assert stale.status_code == 409 and stale.get_json()['count'] == 3
@@ -163,7 +163,7 @@ def test_sending_needs_the_current_count(admin, app_module):
     assert body['queued'] == 3
     rows = _rows(app_module, "SELECT to_address, campaign_id, headers_json FROM email_outbox WHERE kind = 'news' "
                              'ORDER BY to_address')
-    assert [row['to_address'] for row in rows] == ['ann@example.com', 'ben@example.com', 'boss@example.com']
+    assert [row['to_address'] for row in rows] == ['ann@example.com', 'ben@example.com', 'fay@example.com']
     assert {row['campaign_id'] for row in rows} == {body['campaign_id']}
     for row in rows:
         headers = json.loads(row['headers_json'])
@@ -186,10 +186,9 @@ def test_synthetic_accounts_never_get_news(admin, app_module):
     assert admin.get('/api/admin/email/news/recipients').get_json() == {'count': 2}
 
 
-def test_nobody_to_send_to(client, app_module):
-    register(client, username='solo')
-    _execute(app_module, "UPDATE users SET is_admin = 1 WHERE username = 'solo'")
-    response = client.post('/api/admin/email/news/send', json={**DRAFT, 'confirm_count': 0})
+def test_nobody_to_send_to(client, app_module, admin_client):
+    register(client, username='solo')  # never confirmed an address
+    response = admin_client.post('/api/admin/email/news/send', json={**DRAFT, 'confirm_count': 0})
     assert response.status_code == 409 and response.get_json()['count'] == 0
 
 
@@ -201,7 +200,7 @@ def test_the_outbox_summary(admin, app_module):
     assert data['domain'] == 'neurallog.adityamore.dev'
     assert data['senders']['letter'] == 'Neural Log Letter <letter@neurallog.adityamore.dev>'
     [recent] = data['recent']
-    assert recent['kind'] == 'news' and 'html_body' not in recent and 'text_body' not in recent
+    assert recent['kind'] == 'news_test' and 'html_body' not in recent and 'text_body' not in recent
 
 
 def test_the_suppression_list(admin, app_module):

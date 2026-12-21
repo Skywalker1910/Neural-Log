@@ -105,8 +105,8 @@ def test_progress_is_per_account(client):
     assert client.get('/api/tutorial').get_json()['should_start'] is True
 
 
-def test_deleting_an_account_removes_its_tutorial_row(client, app_module):
-    register(client)  # the first account is the admin
+def test_deleting_an_account_removes_its_tutorial_row(client, app_module, admin_client):
+    register(client)  # an ordinary member, who stays
     conn = app_module.get_db_connection()
     conn.execute("INSERT INTO users (username, password_hash) VALUES ('victim', 'x')")
     victim = conn.execute("SELECT id FROM users WHERE username = 'victim'").fetchone()['id']
@@ -114,7 +114,7 @@ def test_deleting_an_account_removes_its_tutorial_row(client, app_module):
     conn.commit()
     conn.close()
 
-    assert client.delete(f'/api/admin/users/{victim}').status_code == 200
+    assert admin_client.delete(f'/api/admin/users/{victim}').status_code == 200
 
     conn = app_module.get_db_connection()
     assert conn.execute('SELECT COUNT(*) FROM user_tutorials WHERE user_id = ?', (victim,)).fetchone()[0] == 0
