@@ -1,10 +1,13 @@
-{# Shared pieces for email templates: import with {% from "email/_macros.html" import p, muted, button %} #}
+{# Shared pieces for email templates: import with {% from "email/_macros.html" import p, muted, button %}
+   Sizes and colours are the app's tokens (see base.html): body 16px in ink,
+   small print in text-label ink-muted, and the primary Button - brand red,
+   radius-md (12px), medium weight - sized up a little for a thumb. #}
 {% macro p() %}<p style="margin:0 0 16px 0;font-size:16px;line-height:1.6;color:#f5f5f7;">{{ caller() }}</p>{% endmacro %}
-{% macro muted() %}<p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#a1a1a6;">{{ caller() }}</p>{% endmacro %}
+{% macro muted() %}<p style="margin:0 0 12px 0;font-size:13px;line-height:1.6;color:#a1a1a6;">{{ caller() }}</p>{% endmacro %}
 {% macro button(url) %}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px 0;">
-  <tr><td bgcolor="#e5484d" style="border-radius:980px;">
-    <a href="{{ url }}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:980px;">{{ caller() }}</a>
+  <tr><td bgcolor="#e5484d" style="border-radius:12px;">
+    <a href="{{ url }}" style="display:inline-block;padding:13px 24px;font-size:15px;line-height:1.2;font-weight:600;letter-spacing:-0.01em;color:#ffffff;text-decoration:none;border-radius:12px;">{{ caller() }}</a>
   </td></tr>
 </table>
 {% endmacro %}

@@ -263,3 +263,25 @@ def test_outbox_summary_has_no_bodies(app_module, client):
     conn.close()
     assert summary['backend'] == 'memory' and summary['counts'] == {'queued': 1}
     assert 'html_body' not in summary['recent'][0]
+
+
+def test_the_logo_travels_inside_the_message_and_the_card_is_labelled(app_module, client):
+    register(client)
+    uid = _user_id(app_module)
+    outbox_id = _queue(app_module, 'confirm_email', 'a@example.com', CONFIRM, user_id=uid)
+    html = _row(app_module, outbox_id)['html_body']
+    assert 'src="cid:logo@neurallog"' in html and 'Welcome' in html and '#e5484d' in html
+    _send(app_module)
+    [msg] = mailer.SENT
+    images = [part for part in msg.walk() if part.get_content_type() == 'image/png']
+    assert len(images) == 1
+    assert images[0]['Content-ID'] == '<logo@neurallog>'
+    assert images[0].get_content() == mailer.LOGO_PATH.read_bytes()
+    assert msg.get_body(('html',)).get_content().count('cid:logo@neurallog') == 1
+
+
+def test_each_sender_has_a_label_and_a_design_system_accent():
+    tokens = {'#e5484d', '#5b7cfa', '#a96bf0', '#3dbe72', '#e0a93b', '#f76b15', '#38bec9'}
+    assert set(mailer.SENDER_STYLE) == set(mailer.SENDERS)
+    for label, accent in mailer.SENDER_STYLE.values():
+        assert label and accent in tokens

@@ -34,7 +34,7 @@ from markupsafe import Markup, escape
 P_STYLE = 'margin:0 0 16px 0;font-size:16px;line-height:1.6;color:#f5f5f7;'
 UL_STYLE = 'margin:0 0 16px 0;padding:0 0 0 22px;font-size:16px;line-height:1.6;color:#f5f5f7;'
 LI_STYLE = 'margin:0 0 6px 0;'
-A_STYLE = 'color:#ff8589;text-decoration:underline;'
+A_STYLE = 'color:#f5f5f7;text-decoration:underline;text-decoration-color:#48484a;text-underline-offset:3px;'
 
 _BULLET = re.compile(r'^\s*[-*\u2022]\s+(.*)$')
 # What an address may hold: no space, quote, backtick, backslash or angle

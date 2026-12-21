@@ -69,11 +69,33 @@ flowchart LR
   button works with one click. `/email/unsubscribe` takes a signed token
   instead of a session.
 
+## How it looks
+
+Every email is the app in miniature, built from the tokens in
+[DESIGN-SYSTEM.md](../architecture/DESIGN-SYSTEM.md):
+
+- **Page and card:** a true-black page with the logo and wordmark centred above
+  one card, using the app's surface, hairline and 18px corners.
+- **Card header:** the sender's label beside a dot in its zone accent
+  (`mailer.SENDER_STYLE`). Account security, Your account and Welcome are brand
+  red; Your week is learning blue; What's new is goals purple.
+- **Type:** the heading is `text-heading` (28px, 650). Body text is 16px in ink,
+  and small print is `text-label` in ink-muted.
+- **Button:** the primary button, brand red with 12px corners.
+
+The logo is attached to each message as an inline image (`cid:`), not linked,
+because most mail apps hide remote images until asked. The file is
+`static/email/logo.png`, an 80px copy of the app icon. The admin console's
+preview loads the same file from the site.
+
+The layout lives in `templates/email/base.html` and `_macros.html`; a kind's
+template fills in only its words. Every kind also has a plain-text twin.
+
 ## The flows
 
 | Flow | Where | Notes |
 |---|---|---|
-| Request an account | `/request-access`, `account_requests.py` | Same answer every time; honeypot; 5 per IP and 50 overall a day; one pending request per address; admins told by email |
+| Request an account | The sign-in page's **Request access** tab (`/request-access` opens it), `account_requests.py` | Same answer every time; honeypot; 5 per IP and 50 overall a day; one pending request per address; admins told by email |
 | Approve, decline, invite | Admin page, Account requests | Approving creates a single-use invite code and emails a link that fills in the code and address |
 | Sign up | `/register`, `account_email.py` | Email is required. Signing up from an invitation to that same address confirms it; otherwise a confirmation link goes out |
 | Confirm | `/email/confirm?t=` | The GET only shows a button, because mail scanners open links; the POST spends the token. Welcome goes on first confirmation |

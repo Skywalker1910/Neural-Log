@@ -23,7 +23,8 @@ which is how the work actually happened.
   good for 30 minutes and once. Setting the new password signs out every
   session and disconnects connected apps, and a "password changed" email
   follows.
-- **Request an account.** A public `/request-access` page. Admins approve or
+- **Request an account.** A **Request access** tab on the sign-in page, next to
+  Sign in and Create account (`/request-access` opens it). Admins approve or
   decline from the Admin page; approving creates a single-use invite code and
   emails an invitation whose link fills in the code and the address. Admins
   can also invite someone by email directly.
@@ -36,6 +37,10 @@ which is how the work actually happened.
 - **Admin email console.** The outbox's state, writing product news with a
   live preview and a test send to yourself, past updates with their delivery,
   and the do-not-send list.
+- **Branded email.** Every email uses the app's look: the Neural Log logo
+  (carried inside the message, so it shows without loading images), the card,
+  type and button styles of the web app, and a header naming what kind of email
+  it is.
 - The privacy policy names Amazon SES and lists every email and its choices.
 
 ## v2.5.0 - Settings in zones, your data, and a hands-on tour

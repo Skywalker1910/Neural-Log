@@ -94,6 +94,27 @@ SENDERS = {
     'news': 'Neural Log News',
 }
 
+#: How each sender's emails are labelled inside, in the app's own terms: the
+#: label heads the card the way a Card's title does in the app, and the accent
+#: is the matching zone colour (DESIGN-SYSTEM.md). Account and security mail is
+#: brand red, as the Account and security zone is in Settings.
+SENDER_STYLE = {
+    'hello': ('Welcome', '#e5484d'),
+    'security': ('Account security', '#e5484d'),
+    'update': ('Your account', '#e5484d'),
+    'letter': ('Your week', '#5b7cfa'),
+    'news': ("What's new", '#a96bf0'),
+}
+
+#: The logo travels inside each message (multipart/related, Content-ID), not as
+#: a link: most mail apps block remote images until asked, and a brand mark
+#: that only appears after "Show images" is not much of one.
+LOGO_PATH = ROOT / 'static' / 'email' / 'logo.png'
+LOGO_CID = 'logo@neurallog'
+LOGO_SRC = f'cid:{LOGO_CID}'
+#: Where a browser preview (the admin console) loads the same file from.
+LOGO_URL_PATH = '/static/email/logo.png'
+
 #: Optional categories a person can switch off, and what the switch is called.
 LETTER, NEWS = 'letter', 'news'
 CATEGORIES = (LETTER, NEWS)
@@ -210,7 +231,9 @@ def render(kind, context):
     """(subject, html, text) for one email. Templates live in templates/email/<kind>.*"""
     spec = KINDS[kind]
     subject = _env.from_string(spec.subject).render(**context).strip()
-    full = {'subject': subject, 'sender_name': SENDERS[spec.sender], 'kind': kind, **context}
+    label, accent = SENDER_STYLE[spec.sender]
+    full = {'subject': subject, 'sender_name': SENDERS[spec.sender], 'kind': kind,
+            'eyebrow': label, 'accent': accent, 'logo_src': LOGO_SRC, **context}
     html = _env.get_template(f'email/{kind}.html').render(**full)
     text = _env.get_template(f'email/{kind}.txt').render(**full)
     return subject, html, text
@@ -429,6 +452,10 @@ def build_message(row):
         msg[name] = value
     msg.set_content(row['text_body'])
     msg.add_alternative(row['html_body'], subtype='html')
+    if LOGO_SRC in row['html_body'] and LOGO_PATH.exists():
+        html_part = msg.get_payload()[1]
+        html_part.add_related(LOGO_PATH.read_bytes(), 'image', 'png', cid=f'<{LOGO_CID}>',
+                              filename='neural-log.png', disposition='inline')
     return msg
 
 

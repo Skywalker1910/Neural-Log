@@ -85,13 +85,14 @@ GENERIC = account_requests.GENERIC_REPLY
 
 # --- the public form ----------------------------------------------------------------
 
-def test_the_page_links_from_sign_in_and_takes_requests_in_invite_mode(client, admin):
-    login_page = client.get('/login').get_data(as_text=True)
-    assert 'href="/request-access"' in login_page and 'No invite yet? Request an account' in login_page
-    page = client.get('/request-access')
-    assert page.status_code == 200
-    html = page.get_data(as_text=True)
-    assert 'id="request-form"' in html and 'name="website"' in html
+def test_the_sign_in_page_has_a_request_access_tab_in_invite_mode(client, admin):
+    html = client.get('/login').get_data(as_text=True)
+    assert 'id="tab-request"' in html and '>Request access</button>' in html
+    assert 'id="request-form"' in html and 'id="request-name"' in html and 'name="website"' in html
+    assert 'No invite yet? Request access' in html and '--tabs: 3' in html
+    # The old address opens the tab, so links already shared keep working.
+    old = client.get('/request-access')
+    assert old.status_code == 302 and old.headers['Location'].endswith('/login#request')
 
 
 def test_a_request_is_recorded_acknowledged_and_admins_are_told(client, app_module, admin):
@@ -212,17 +213,17 @@ def test_an_address_is_acknowledged_at_most_once_a_month(client, app_module, adm
 
 def test_closed_mode_pauses_requests(client, app_module, admin, monkeypatch):
     monkeypatch.setenv('REGISTRATION_MODE', 'closed')
-    page = client.get('/request-access').get_data(as_text=True)
-    assert 'Requests are paused' in page and 'id="request-form"' not in page
-    assert 'Request an account</a>' not in client.get('/login').get_data(as_text=True)
+    page = client.get('/login').get_data(as_text=True)
+    assert 'Requests are paused' in page and 'id="request-name"' not in page
     response = _ask(client)
     assert response.status_code == 403 and response.get_json()['error'] == 'closed'
     assert _requests(app_module) == [] and _outbox(app_module) == []
 
 
-def test_open_mode_points_at_sign_up(client, app_module, admin, monkeypatch):
+def test_open_mode_has_no_request_tab(client, app_module, admin, monkeypatch):
     monkeypatch.setenv('REGISTRATION_MODE', 'open')
-    assert 'No request needed' in client.get('/request-access').get_data(as_text=True)
+    page = client.get('/login').get_data(as_text=True)
+    assert 'id="tab-request"' not in page and '--tabs: 2' in page
     assert _ask(client).status_code == 409
     assert _requests(app_module) == []
 

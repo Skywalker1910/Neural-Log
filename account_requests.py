@@ -2,8 +2,9 @@
 
 Registration in production is by invite code (security.registration_mode).
 Until now the only way to get one was to know the owner. This module is the
-door for everyone else: a public form at /request-access, a queue on the admin
-page, and the emails either side of it.
+door for everyone else: a public form on the sign-in page (the "Request
+access" tab; /request-access opens it), a queue on the admin page, and the
+emails either side of it.
 
 ## The public form
 
@@ -60,7 +61,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from flask import Blueprint, jsonify, render_template, request, session
+from flask import Blueprint, jsonify, redirect, request, session
 
 import mailer
 import security
@@ -154,7 +155,11 @@ def signup_url(code, email):
 
 @requests_bp.route('/request-access', methods=['GET'])
 def request_access_page():
-    return render_template('request_access.html', registration_mode=security.registration_mode())
+    """The form is the sign-in page's "Request access" tab (templates/login.html).
+
+    This address stays so links already shared keep working; it opens that tab.
+    """
+    return redirect('/login#request')
 
 
 def _generic():

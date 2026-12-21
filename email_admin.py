@@ -152,6 +152,9 @@ def init_email_admin(app, get_db_connection, admin_required):
             'privacy_url': f'{mailer.app_url()}/privacy',
             # Shown as it will be; the real link is signed per person at send.
             'unsubscribe_url': f'{mailer.app_url()}/email/unsubscribe',
+            # The real email carries its logo inside (cid:); a browser preview
+            # has no attachments, so it loads the same file from this site.
+            'logo_src': mailer.LOGO_URL_PATH,
         }
         rendered_subject, html, text = mailer.render('news', context)
         return jsonify({'subject': rendered_subject, 'html': html, 'text': text,
