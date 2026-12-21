@@ -157,7 +157,7 @@
             </div>
             <div class="tile">
                 <h2><span class="dot" style="background: var(--learning)" aria-hidden="true"></span>A few necessary services</h2>
-                <p>AWS hosts the app, OpenAI generates Pulse's replies, and your browser's push service delivers notifications you turn on.</p>
+                <p>AWS hosts the app and delivers its email, OpenAI generates Pulse's replies, and your browser's push service delivers notifications you turn on.</p>
             </div>
             <div class="tile">
                 <h2><span class="dot" style="background: var(--goals)" aria-hidden="true"></span>No tracking</h2>
@@ -173,6 +173,7 @@
                     <li><a href="#use">How we use it</a></li>
                     <li><a href="#third-parties">Who else sees it</a></li>
                     <li><a href="#connected-apps">Connected apps</a></li>
+                    <li><a href="#email">Email</a></li>
                     <li><a href="#cookies">Cookies and storage</a></li>
                     <li><a href="#retention">How long we keep it</a></li>
                     <li><a href="#controls">Your controls</a></li>
@@ -192,6 +193,7 @@
                             <thead><tr><th scope="col">What</th><th scope="col">Examples</th></tr></thead>
                             <tbody>
                                 <tr><td>Your account</td><td>Username, a hashed password (never the password itself), the invite code you used, and your settings.</td></tr>
+                                <tr><td>Your email address</td><td>Asked for when you sign up, and confirmed by a link we send to it. A record of the emails sent to you: what kind, when, and whether it was delivered.</td></tr>
                                 <tr><td>Your profile</td><td>What onboarding asks for: details like height, weight and targets, used to measure your scores.</td></tr>
                                 <tr><td>What you log</td><td>Daily check-ins, workouts, meals and recipes, sleep and lifestyle, study sessions and plans, goals, tasks and habits.</td></tr>
                                 <tr><td>Your journal</td><td>Journal entries, and a search index over them so you (and Pulse, for you) can find them.</td></tr>
@@ -225,6 +227,8 @@
                     </div>
                     <h3>Amazon Web Services (hosting and backups)</h3>
                     <p>The app and its database run on an AWS Lightsail server. If backups to Amazon S3 are set up, an encrypted nightly copy of the database is stored there too, in a private bucket the server can write to but cannot read or delete.</p>
+                    <h3>Amazon Simple Email Service (email)</h3>
+                    <p>The emails Neural Log sends you are delivered by Amazon SES, part of AWS. SES receives each message with your address so it can deliver it, and tells Neural Log if it bounced or was marked as spam. <a href="#email">What we send</a> is below.</p>
                     <h3>OpenAI (Pulse)</h3>
                     <p>Pulse is powered by OpenAI's API. When you use a Pulse feature, the messages and data it needs are sent to OpenAI to generate a reply. That covers:</p>
                     <ul>
@@ -252,6 +256,28 @@
                     </ul>
                 </section>
 
+                <section id="email">
+                    <h2>Email</h2>
+                    <p>Your email address is used for one thing: sending you the email below. It is never shown to other members, never shared, and never used for advertising.</p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th scope="col">From</th><th scope="col">What it sends</th><th scope="col">Can you turn it off?</th></tr></thead>
+                            <tbody>
+                                {% for sender in email_senders %}
+                                <tr><td>{{ sender.address }}</td><td>{{ sender.sends }}</td><td>{{ sender.choice }}</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <ul>
+                        <li><strong>Account and security email always comes</strong>, because it is how you get back in and how you would notice someone else in your account.</li>
+                        <li><strong>The weekly letter</strong> is about your health and habits, so by default the email holds only a link to read it in the app. You can choose <strong>Off</strong>, <strong>Link only</strong> or <strong>Full letter</strong>, which puts the letter's text, and the health and habit notes in it, in your inbox.</li>
+                        <li><strong>Product news</strong> is on until you turn it off.</li>
+                        <li>Every optional email has a one-click unsubscribe link, and all of these choices are in Settings, under Account and security.</li>
+                        <li>Confirmation and password reset links work once and expire (a reset link after 30 minutes). Our copy of an email that carried one, or an invite code, keeps only its subject once it is sent.</li>
+                    </ul>
+                    <p>Email is not encrypted end to end: once delivered, it sits in your mailbox under your email provider's terms. That is why the weekly letter is only a link unless you ask for more.</p>
+                </section>
                 <section id="cookies">
                     <h2>Cookies and storage</h2>
                     <p>Neural Log sets two cookies, both needed for it to work:</p>
@@ -283,6 +309,7 @@
                         <li><strong>See and edit what Pulse remembers</strong> on the memory page in Settings: keep, edit, pin or delete any memory, or forget everything at once.</li>
                         <li><strong>Leave the leaderboard</strong> in Settings, so other members don't see your name or XP.</li>
                         <li><strong>Choose your notifications</strong>: turn Pulse notes, the morning brief and push notifications on or off in Settings.</li>
+                        <li><strong>Choose your email</strong>: the weekly letter off, as a link or in full, and product news on or off, in Settings. Change or re-confirm your address there too.</li>
                         <li><strong>Edit or delete what you log.</strong> Days in the last week can be changed; older days are locked so your history stays honest, and Pulse can't change them either.</li>
                     </ul>
                 </section>
@@ -292,6 +319,7 @@
                     <ul>
                         <li>All traffic is encrypted with HTTPS, and browsers are told to use only HTTPS.</li>
                         <li>Passwords are stored as salted hashes. Repeated failed sign-ins are locked out.</li>
+                        <li>A forgotten password is reset only through a link sent to your confirmed address. Resetting it signs out every session and disconnects every app, and we email you whenever your password or address changes.</li>
                         <li>Every request is checked against the signed-in account, so no one can reach another person's data by changing an address.</li>
                         <li>Connected apps get their own tokens, which are stored hashed, limited to one account, and revocable.</li>
                         <li>Pulse can only propose changes through the same checks as the app. It can't bypass ownership or the edit lock.</li>
@@ -308,7 +336,7 @@
                 <section id="changes">
                     <h2>Changes to this policy</h2>
                     <p>If this policy changes, the new version will be posted on this page with a new effective date. If a change affects how your data is shared, we will tell you in the app before it takes effect.</p>
-                    <p>This version took effect on {{ effective_date }}.</p>
+                    <p>This version took effect on {{ effective_date }}. It added <a href="#email">Email</a>: your address is now asked for at sign-up, and Amazon SES delivers what Neural Log sends.</p>
                 </section>
 
                 <section id="contact">

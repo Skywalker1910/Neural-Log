@@ -897,6 +897,12 @@ def register():
         problem = security.username_problem(username) or security.password_problem(password)
         if problem:
             return jsonify({'success': False, 'message': problem}), 400
+        # Required since email arrived: it is how a forgotten password gets
+        # reset. Stored unconfirmed until its link is clicked (account_email.py).
+        if not mailer.looks_like_email(email):
+            return jsonify({'success': False, 'message': 'Enter your email address. We send a link '
+                            'to it to confirm it is yours.'}), 400
+        email = mailer.normalise_address(email)
 
         # No path to choose since migration 011. Everyone gets the shared daily
         # survey, and anything they want on top of it they add afterwards.
@@ -958,6 +964,8 @@ def register():
             pantry.seed_defaults(conn, user_id)
         except (sqlite3.Error, OSError, ValueError):
             app.logger.exception('Could not seed pantry staples for a new account')
+        # The confirmation link goes out with the account, in its transaction.
+        account_email.send_confirmation(conn, user_id, email)
         conn.commit()
         conn.close()
 
@@ -1166,6 +1174,7 @@ def reset_current_user_password():
     # Every other session ends - the reason to change a password is usually
     # that somebody else might have it. This one carries on.
     session['session_version'] = _bump_session_version(conn, user_id)
+    account_email.notify_password_changed(conn, user_id, 'from Settings')
     conn.commit()
     conn.close()
 
@@ -2278,6 +2287,7 @@ import account_api  # noqa: E402
 import mailer  # noqa: E402
 import email_admin  # noqa: E402
 import account_requests  # noqa: E402
+import account_email  # noqa: E402
 import account_data  # noqa: E402
 from tutorial_api import init_tutorial  # noqa: E402
 from privacy_page import init_privacy  # noqa: E402
@@ -2353,6 +2363,9 @@ mailer.init_email(app, get_db_connection, login_required)
 email_admin.init_email_admin(app, get_db_connection, admin_required)
 # Requesting an account (/request-access) and the admin's queue of requests.
 account_requests.init_account_requests(app, get_db_connection, admin_required)
+# The account's address (account_email.py): confirming it, changing it, and
+# resetting a forgotten password through it.
+account_email.init_account_email(app, get_db_connection, login_required, _bump_session_version)
 
 # Applied at import time so migrations run under gunicorn too, not only when
 # this module is executed directly. init_db() is idempotent.

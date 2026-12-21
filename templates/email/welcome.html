@@ -1,0 +1,15 @@
+{% extends "email/base.html" %}
+{% from "email/_macros.html" import p, muted, button %}
+{% block preheader %}Your address is confirmed. Here is where to start.{% endblock %}
+{% block heading %}Welcome, {{ username }}{% endblock %}
+{% block body %}
+{% call p() %}Your email is confirmed, so this address is now your way back in: if you ever forget your password, the sign-in page can send a reset link here.{% endcall %}
+{% call p() %}Three things worth doing first:{% endcall %}
+{% call p() %}<strong style="color:#f5f5f7;">Finish setup.</strong> Your height, weight and targets are what every score is measured against.<br>
+<strong style="color:#f5f5f7;">Check in today.</strong> One minute a day keeps your streak going and pays XP.<br>
+<strong style="color:#f5f5f7;">Tell Pulse what you did.</strong> Write it the way you would say it, and Pulse logs it for you.{% endcall %}
+{% endblock %}
+{% block action %}{% call button(app_url) %}Open Neural Log{% endcall %}{% endblock %}
+{% block after %}
+{% call muted() %}Every Sunday at 8 AM you get a short letter about your week. Choose whether it comes by email, as a link or in full, in <a href="{{ settings_url }}" style="color:#a1a1a6;">Settings</a>. Questions? <a href="{{ help_url }}" style="color:#a1a1a6;">Help</a> has the answers and a guided tour.{% endcall %}
+{% endblock %}
