@@ -34,6 +34,9 @@ import { navigate } from '../lib/route'
 type Filter = 'all' | 'active' | 'suspended' | 'synthetic' | 'pending'
 type Notice = { tone: 'success' | 'error'; text: string }
 
+/** The row's own flag when the server sends it, else the pending-deletion list. */
+const isPending = (user: AdminUser, pendingIds: Set<number>) => user.pending_deletion ?? pendingIds.has(user.id)
+
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'active', label: 'Active' },
@@ -76,11 +79,11 @@ function PeopleTable({ pendingIds }: { pendingIds: Set<number> }) {
         <div className="min-w-[9rem]">
           <p className="font-medium text-ink">{user.username}</p>
           <p className="mt-0.5 truncate text-meta text-ink-subtle">{user.email || 'No email'}</p>
-          <div className="mt-1 sm:hidden"><StatusBadges user={user} pending={pendingIds.has(user.id)} /></div>
+          <div className="mt-1 sm:hidden"><StatusBadges user={user} pending={isPending(user, pendingIds)} /></div>
         </div>
       ),
     },
-    { key: 'status', header: 'Status', hideBelow: 'sm', render: (user) => <StatusBadges user={user} pending={pendingIds.has(user.id)} /> },
+    { key: 'status', header: 'Status', hideBelow: 'sm', render: (user) => <StatusBadges user={user} pending={isPending(user, pendingIds)} /> },
     {
       key: 'activity', header: 'Activity', hideBelow: 'md',
       render: (user) => (
@@ -114,7 +117,7 @@ function PeopleTable({ pendingIds }: { pendingIds: Set<number> }) {
     const needle = search.trim().toLowerCase()
     return rows.filter((user) => {
       if (needle && !user.username.toLowerCase().includes(needle) && !(user.email ?? '').toLowerCase().includes(needle)) return false
-      const pending = pendingIds.has(user.id)
+      const pending = isPending(user, pendingIds)
       switch (filter) {
         case 'active': return user.is_active && !pending
         case 'suspended': return !user.is_active && !pending

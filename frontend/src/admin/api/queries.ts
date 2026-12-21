@@ -32,6 +32,7 @@ export const adminKeys = {
   user: (id: number) => ['admin', 'users', id] as const,
   deletions: ['admin', 'account-deletions'] as const,
   inviteCodes: ['admin', 'invite-codes'] as const,
+  registration: ['admin', 'registration'] as const,
   aiUsage: (days: number) => ['admin', 'ai-usage', days] as const,
   aiActions: (days: number) => ['admin', 'ai-actions', days] as const,
   pulseTraces: (days: number, page: number) => ['admin', 'pulse-traces', days, page] as const,
@@ -78,8 +79,10 @@ export function usePendingDeletions() {
 /** People actions all touch the list, the person, the overview and deletions. */
 function usePeopleRefresh() {
   const queryClient = useQueryClient()
-  return () => {
-    void queryClient.invalidateQueries({ queryKey: adminKeys.users })
+  return (id?: number) => {
+    // The list exactly; a person only when they still exist (see useDeleteUser).
+    void queryClient.invalidateQueries({ queryKey: adminKeys.users, exact: true })
+    if (id !== undefined) void queryClient.invalidateQueries({ queryKey: adminKeys.user(id) })
     void queryClient.invalidateQueries({ queryKey: adminKeys.deletions })
     void queryClient.invalidateQueries({ queryKey: adminKeys.overview })
   }
@@ -89,7 +92,7 @@ export function useToggleActive() {
   const refresh = usePeopleRefresh()
   return useMutation({
     mutationFn: (id: number) => api.post<{ success: boolean; is_active?: boolean }>(`/api/admin/users/${id}/toggle-active`),
-    onSettled: refresh,
+    onSettled: (_data, _error, id) => refresh(id),
   })
 }
 
@@ -97,7 +100,7 @@ export function useRestoreAccount() {
   const refresh = usePeopleRefresh()
   return useMutation({
     mutationFn: (id: number) => api.post<{ success: boolean }>(`/api/admin/users/${id}/restore`),
-    onSettled: refresh,
+    onSettled: (_data, _error, id) => refresh(id),
   })
 }
 
@@ -118,11 +121,21 @@ export function useDeleteUser() {
   const refresh = usePeopleRefresh()
   return useMutation({
     mutationFn: (id: number) => api.delete<{ success: boolean }>(`/api/admin/users/${id}`),
-    onSettled: refresh,
+    // The deleted person's own query is left alone: refetching it would only
+    // answer 404 while their dialog closes. It is dropped once unused.
+    onSettled: () => refresh(),
   })
 }
 
 /* --------------------------------------------------------------- access */
+
+/** The registration mode in force (REGISTRATION_MODE on the server). */
+export function useRegistration() {
+  return useQuery({
+    queryKey: adminKeys.registration,
+    queryFn: () => api.get<{ mode: 'open' | 'invite' | 'closed' }>('/api/admin/registration'),
+  })
+}
 
 export function useInviteCodes() {
   return useQuery({ queryKey: adminKeys.inviteCodes, queryFn: () => api.get<InviteCode[]>('/api/admin/invite-codes') })
@@ -171,12 +184,14 @@ export function usePulseTraces(days = 30, page = 1) {
 
 /* -------------------------------------------------------------- content */
 
+/** PUT and DELETE address the numeric row id; the slug is only a fallback. */
+export const questionKey = (question: CoreQuestion) => question.db_id ?? question.id
 const questionPath = (id: CoreQuestion['id']) => `/api/admin/survey/core/${encodeURIComponent(String(id))}`
 
 export function useCoreQuestions() {
   return useQuery({
     queryKey: adminKeys.survey,
-    queryFn: () => api.get<{ questions: CoreQuestion[] }>('/api/admin/survey/core'),
+    queryFn: () => api.get<{ questions: CoreQuestion[]; types?: string[] }>('/api/admin/survey/core'),
   })
 }
 
@@ -205,7 +220,7 @@ export function useAudit(limit: number, before: number | null) {
   return useQuery({
     queryKey: adminKeys.audit(limit, before),
     queryFn: () =>
-      api.get<{ entries: AuditEntry[] }>(
+      api.get<{ entries: AuditEntry[]; next_before?: number | null }>(
         `/api/admin/security/audit?limit=${limit}${before !== null ? `&before=${before}` : ''}`,
       ),
     placeholderData: (previous) => previous,

@@ -45,6 +45,10 @@ function AuditLog() {
   const before = cursors[cursors.length - 1]
   const query = useAudit(PAGE, before)
   const entries = query.data?.entries ?? []
+  // The server says where the next page starts; without that, a full page implies more.
+  const older = query.data?.next_before !== undefined
+    ? query.data.next_before
+    : entries.length >= PAGE ? entries[entries.length - 1].id : null
 
   return (
     <Card title="Audit log" subtitle="Every admin action, newest first" icon={ScrollText} accent="brand" bodyClassName="px-3 py-2 sm:px-4">
@@ -82,8 +86,8 @@ function AuditLog() {
                 onClick={() => setCursors((current) => current.slice(0, -1))}>
           Newer
         </Button>
-        <Button size="sm" variant="ghost" icon={ChevronRight} iconPosition="end" disabled={entries.length < PAGE}
-                onClick={() => setCursors((current) => [...current, entries[entries.length - 1].id])}>
+        <Button size="sm" variant="ghost" icon={ChevronRight} iconPosition="end" disabled={older === null}
+                onClick={() => older !== null && setCursors((current) => [...current, older])}>
           Older
         </Button>
       </div>

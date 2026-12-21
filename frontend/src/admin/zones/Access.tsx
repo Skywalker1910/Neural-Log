@@ -10,7 +10,7 @@ import { Modal } from '../../components/ui/Modal'
 import { QueryBoundary } from '../../components/ui/QueryBoundary'
 import { SkeletonGrid } from '../../components/ui/Skeleton'
 import { failure } from '../api/client'
-import { useCreateInviteCode, useInviteCodes, useOverview, useRevokeInviteCode } from '../api/queries'
+import { useCreateInviteCode, useInviteCodes, useRegistration, useRevokeInviteCode } from '../api/queries'
 import type { InviteCode } from '../api/types'
 import { dateLabel } from '../lib/format'
 import { AccountRequests } from './AccountRequests'
@@ -29,8 +29,8 @@ const MODES: Record<string, string> = {
 }
 
 function RegistrationMode() {
-  const overview = useOverview()
-  const mode = overview.data?.registration_mode
+  const registration = useRegistration()
+  const mode = registration.data?.mode
   return (
     <Card title="Registration" subtitle="Set on the server (REGISTRATION_MODE); read-only here" icon={DoorOpen} accent="goals">
       {mode ? (

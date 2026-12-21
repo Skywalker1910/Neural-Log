@@ -98,8 +98,11 @@ export type QuestionType = 'yes-no' | 'text' | 'rating' | 'time'
 
 /** One core survey question: habits.habit_payload on the server. */
 export interface CoreQuestion {
-  /** The question's id as the server addresses it in /survey/core/<id>. */
+  /** The question's slug (habit_payload's id). */
   id: string | number
+  /** The habits row id: what PUT and DELETE /survey/core/<id> address. */
+  db_id?: number
+  position?: number
   name: string
   type: QuestionType
   icon: string
@@ -197,6 +200,10 @@ export interface AdminUser {
   logged_days: number
   last_logged_on: string | null
   total_xp: number
+  /** The account has a confirmed email address. */
+  email_confirmed?: boolean
+  /** Deleted by its owner, waiting out the 30 days. */
+  pending_deletion?: boolean
 }
 
 /** GET /api/admin/stats: what is stored across the app. */

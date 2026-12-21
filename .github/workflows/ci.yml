@@ -89,6 +89,8 @@ jobs:
       - name: Book and feed interaction tests
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/neural-preview.log 2>&1 &
+          # The admin center is its own build (dist-admin), served on its own port.
+          npm run preview:admin -- --host 127.0.0.1 --port 4174 --strictPort > /tmp/neural-admin-preview.log 2>&1 &
           npm run test:browser
 
   migrations:

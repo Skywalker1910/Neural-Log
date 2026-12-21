@@ -11,7 +11,7 @@ import { Modal } from '../../components/ui/Modal'
 import { QueryBoundary } from '../../components/ui/QueryBoundary'
 import { SkeletonGrid } from '../../components/ui/Skeleton'
 import { failure } from '../api/client'
-import { useArchiveCoreQuestion, useCoreQuestions, useSaveCoreQuestion } from '../api/queries'
+import { questionKey, useArchiveCoreQuestion, useCoreQuestions, useSaveCoreQuestion } from '../api/queries'
 import type { CoreQuestion } from '../api/types'
 import { ICON_KEYS, QUESTION_TYPES, draftFrom, emptyDraft, validateDraft, type QuestionDraft } from '../lib/survey'
 
@@ -43,7 +43,7 @@ function Editor({ question, onClose, onDone }: {
     setErrors(found)
     setServerError(null)
     if (!input) return
-    save.mutate({ id: question?.id ?? null, input }, {
+    save.mutate({ id: question ? questionKey(question) : null, input }, {
       onSuccess: () => {
         onDone({ tone: 'success', text: question ? `“${input.name}” is updated for everyone.` : `“${input.name}” is added to everyone's survey.` })
         onClose()
@@ -117,7 +117,7 @@ export function Content() {
   const confirmArchive = () => {
     if (!archiving) return
     const question = archiving
-    archive.mutate(question.id, {
+    archive.mutate(questionKey(question), {
       onSuccess: () => { setArchiving(null); setNotice({ tone: 'success', text: `“${question.name}” is archived. Past answers are kept.` }) },
       onError: (error) => { setArchiving(null); setNotice({ tone: 'error', text: failure(error, 'The question could not be archived.') }) },
     })
@@ -143,7 +143,7 @@ export function Content() {
         {(data) => (
           <DataTable<CoreQuestion>
             caption="Core survey questions"
-            rowKey={(row) => String(row.id)}
+            rowKey={(row) => String(questionKey(row))}
             rows={data.questions}
             empty={<p className="px-2 py-4 text-label text-ink-subtle">No core questions. Add one to start the shared survey.</p>}
             columns={[
@@ -170,7 +170,7 @@ export function Content() {
       </QueryBoundary>
 
       {editing !== null && (
-        <Editor key={editing === 'new' ? 'new' : String(editing.id)} question={editing === 'new' ? null : editing}
+        <Editor key={editing === 'new' ? 'new' : String(questionKey(editing))} question={editing === 'new' ? null : editing}
                 onClose={() => setEditing(null)} onDone={setNotice} />
       )}
 
