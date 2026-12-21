@@ -248,7 +248,7 @@ def request_deletion():
         mailer.enqueue_for_user(conn, 'deletion_scheduled', user_id, {
             'purge_date': purge_date_label(_stamp(purge_after)),
             'recovery_days': RECOVERY_DAYS, 'login_url': _login_url(),
-        }, dedupe_key=f'deletion-scheduled:{user_id}:{_stamp(purge_after)}')
+        })
         security.clear_login_failures(conn, user['username'], ip)
         conn.commit()
     finally:
