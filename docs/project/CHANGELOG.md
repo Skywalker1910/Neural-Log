@@ -5,6 +5,17 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## v2.6.1 - Confirmation links work on the first click
+
+- **Confirmation links work on the first click.** Mail scanners and link
+  checkers send a HEAD request to every link in an email, and the confirm page
+  treated HEAD as pressing its button: the link was spent before its owner
+  opened it, and their own click then said it did not work (the address was in
+  fact confirmed). HEAD is now a read everywhere it could have been mistaken for
+  a write - the unsubscribe link, sign-out, workouts, pantry items and the
+  connected-app consent page - and a test keeps the pattern out. Opening a link
+  that already did its job now says "Already confirmed".
+
 ## v2.6.0 - Email: invitations, password resets, and your letter in your inbox
 
 - **Email.** Neural Log sends email through Amazon SES, from five addresses:

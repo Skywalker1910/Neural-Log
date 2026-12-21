@@ -565,7 +565,7 @@ def inventory():
     user_id = session.get('user_id')
     conn = _get_db()
 
-    if request.method == 'GET':
+    if request.method in ('GET', 'HEAD'):
         query = (request.args.get('q') or '').strip() or None
         category = request.args.get('category') or None
         include_hidden = request.args.get('include_hidden') in ('1', 'true')

@@ -156,14 +156,40 @@ def test_the_confirm_button_needs_the_csrf_token(raw_client, app_module):
     assert raw_client.post('/email/confirm', data={'t': token, 'csrf_token': csrf}).status_code == 200
 
 
-def test_a_used_or_unknown_link_is_refused(client, app_module):
+def test_a_used_link_says_already_confirmed_and_an_unknown_one_is_refused(client, app_module):
     register(client)
     token = _link(app_module, 'confirm_email', '/email/confirm')
     assert client.post('/email/confirm', data={'t': token}).status_code == 200
-    again = client.post('/email/confirm', data={'t': token})
-    assert again.status_code == 400 and "doesn't work" in again.get_data(as_text=True)
+    # Opened again after it did its job (a second click, another device): that
+    # is good news, not an error.
+    for again in (client.get(f'/email/confirm?t={token}'), client.post('/email/confirm', data={'t': token})):
+        assert again.status_code == 200 and 'Already confirmed' in again.get_data(as_text=True)
     assert client.get('/email/confirm?t=nonsense').status_code == 400
     assert client.get('/email/confirm').status_code == 400
+
+
+def test_a_used_link_for_an_address_since_replaced_is_refused(client, app_module):
+    register(client)
+    token = _link(app_module, 'confirm_email', '/email/confirm')
+    client.post('/email/confirm', data={'t': token})
+    _sql(app_module, "UPDATE users SET email = 'new@example.com', email_verified_at = NULL")
+    again = client.get(f'/email/confirm?t={token}')
+    assert again.status_code == 400 and "doesn't work" in again.get_data(as_text=True)
+
+
+def test_a_head_request_never_spends_the_link(client, app_module):
+    # Mail scanners and link checkers send HEAD to every link in an email. In
+    # v2.6.0 HEAD fell through to the confirm step and spent the link, so the
+    # person's own click then said it did not work.
+    register(client)
+    token = _link(app_module, 'confirm_email', '/email/confirm')
+    assert client.head(f'/email/confirm?t={token}').status_code == 200
+    assert _user(app_module)['email_verified_at'] is None
+    assert _outbox(app_module, 'welcome') == []
+    page = client.get(f'/email/confirm?t={token}')
+    assert page.status_code == 200 and 'Confirm my email' in page.get_data(as_text=True)
+    assert client.post('/email/confirm', data={'t': token}).status_code == 200
+    assert _user(app_module)['email_verified_at']
 
 
 def test_an_expired_link_is_refused(client, app_module):

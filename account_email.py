@@ -221,6 +221,16 @@ def confirm_page():
     try:
         row = mailer.peek_token(conn, token, 'confirm')
         if not row:
+            # A spent link whose address is confirmed did its job - most often
+            # the person clicked twice. Say so rather than "this link failed".
+            spent = mailer.find_token(conn, token, 'confirm')
+            if spent and spent['used_at']:
+                owner = conn.execute('SELECT username, email, email_verified_at FROM users '
+                                     'WHERE id = ?', (spent['user_id'],)).fetchone()
+                if (owner and owner['email_verified_at']
+                        and mailer.normalise_address(owner['email']) == spent['email']):
+                    return render_template('email_confirm.html', state='already', token='',
+                                           address=spent['email'], username=owner['username'])
             return render_template('email_confirm.html', state='invalid', token=''), 400
         user = conn.execute('SELECT id, username, email, email_verified_at FROM users WHERE id = ?',
                             (row['user_id'],)).fetchone()
@@ -229,7 +239,9 @@ def confirm_page():
         if confirmed_elsewhere(conn, row['email'], user['id']):
             return render_template('email_confirm.html', state='taken', token='',
                                    address=row['email']), 409
-        if request.method == 'GET':
+        # HEAD is a GET without the body, and mail scanners send it to every
+        # link: it must never spend the token. Only the button's POST does.
+        if request.method in ('GET', 'HEAD'):
             return render_template('email_confirm.html', state='ask', token=token,
                                    address=row['email'], username=user['username'])
 
