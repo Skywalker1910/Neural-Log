@@ -1,0 +1,17 @@
+{% extends "email/base.html" %}
+{% from "email/_macros.html" import p, muted, button %}
+{#
+  A new connected app (mcp_auth.py, on the first tokens of a new grant).
+  Sent once per connection, never on a token refresh.
+#}
+{% block preheader %}{{ app_name }} was connected to your account {{ connected_at }}.{% endblock %}
+{% block heading %}{{ app_name }} is connected{% endblock %}
+{% block body %}
+{% call p() %}Hi {{ username }}, {{ app_name }} was connected to your Neural Log account on {{ connected_at }}.{% endcall %}
+{% call p() %}It can {% if can_write %}read your log and add to it{% else %}read your log, but not change it{% endif %}, until you disconnect it.{% endcall %}
+{% call p() %}<strong>If this wasn't you</strong>, disconnect it now, then change your password: changing it also ends every app's access.{% endcall %}
+{% endblock %}
+{% block action %}{% call button(apps_url) %}Review connected apps{% endcall %}{% endblock %}
+{% block after %}
+{% call muted() %}If you connected it yourself, there is nothing to do. You can see and end every connection under Settings, Apps and integrations.{% endcall %}
+{% endblock %}

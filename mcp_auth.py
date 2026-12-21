@@ -36,6 +36,7 @@ pasted API key, and a password must never pass through either of them.
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -45,10 +46,13 @@ from urllib.parse import quote, unquote, urlencode, urlsplit
 from flask import Blueprint, jsonify, make_response, redirect, render_template, request, session
 
 import achievements
+import mailer
 import security
+import time_zones
 from api_support import deferred
 
 mcp_auth_bp = Blueprint('mcp_auth', __name__)
+log = logging.getLogger(__name__)
 
 _get_db = None
 _login_required = None
@@ -526,6 +530,30 @@ def _issue_tokens(conn, grant_id, user_id, scope):
     }
 
 
+def _queue_connected_email(conn, user_id, grant_id, app_name, scope, now):
+    """Queue the security@ "an app can now use your Neural Log" email.
+
+    Only for a new grant, keyed by its id, so nothing a client does with
+    refresh tokens sends it again. It goes to a confirmed address only, and
+    any failure is logged and rolled back to a savepoint: an email must never
+    cost someone the connection they just approved.
+    """
+    conn.execute('SAVEPOINT app_connected_email')
+    try:
+        local = now.astimezone(time_zones.zone_info(time_zones.user_time_zone(conn, user_id)))
+        when = f"{local.strftime('%A, %B')} {local.day} at {local.strftime('%I:%M %p').lstrip('0')} ({local.tzname()})"
+        mailer.enqueue_for_user(conn, 'app_connected', user_id, {
+            'app_name': app_name,
+            'connected_at': when,
+            'can_write': SCOPE_WRITE in parse_scope(scope),
+            'apps_url': f'{mailer.app_url()}/settings?zone=apps',
+        }, dedupe_key=f'app-connected:{int(grant_id)}')
+    except Exception:  # noqa: BLE001
+        log.exception('app_connected email for grant %s not queued', grant_id)
+        conn.execute('ROLLBACK TO SAVEPOINT app_connected_email')
+    conn.execute('RELEASE SAVEPOINT app_connected_email')
+
+
 def _user_can_connect(conn, user_id, session_version=None):
     user = conn.execute(
         'SELECT is_active, session_version FROM users WHERE id = ?', (user_id,),
@@ -592,6 +620,10 @@ def token():
             grant_id = cursor.lastrowid
             conn.execute('UPDATE oauth_codes SET grant_id = ? WHERE id = ?', (grant_id, row['id']))
             body = _issue_tokens(conn, grant_id, row['user_id'], row['scope'])
+            # Tell the account's confirmed address, once per new connection
+            # (a refresh below is not a new one).
+            _queue_connected_email(conn, row['user_id'], grant_id,
+                                   app_label(row['redirect_uri'], client['name']), row['scope'], now)
             conn.commit()
             achievements.evaluate_quietly(_evaluate_badges, conn, row['user_id'])
             return _no_store(jsonify(body))

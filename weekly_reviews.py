@@ -67,6 +67,11 @@ Everything a person's own request is held to still applies, including their AI
 budget. A week with fewer than three recorded days is printed from a template
 (weekly_template.py) without the AI. A week with nothing recorded gets a short
 "quiet week" edition, unless the account did not exist yet.
+
+Once an account's letter for its due week exists, by this run or because the
+Feed wrote it first, its email is queued (email_letter.py): a notice or the
+full letter, by the person's choice, once per week, never at the letter's
+expense.
 """
 
 import logging
@@ -76,6 +81,7 @@ import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 
+import email_letter
 import time_zones
 
 log = logging.getLogger(__name__)
@@ -243,6 +249,11 @@ def run_due(get_db_connection, now=None, holder=None, force=False):
             if outcome == 'written' and body.get('source') == 'template':
                 outcome = 'templated'
             tally[outcome] += 1
+            # The letter exists (just written, or opened in the Feed first):
+            # queue its email, once per week. Committed with the record below;
+            # it can never fail the letter (email_letter.queue_letter).
+            if outcome in ('written', 'templated', 'already_written'):
+                email_letter.queue_letter(conn, user_id, week_end, body)
             attempts, finished = _record(conn, user_id, week_end, outcome, now)
             attempt = max(attempt, attempts)
             finished_all = finished_all and finished

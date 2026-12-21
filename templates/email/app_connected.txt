@@ -1,0 +1,15 @@
+{% extends "email/base.txt" %}
+{% block body %}
+Hi {{ username }},
+
+{{ app_name }} was connected to your Neural Log account on {{ connected_at }}.
+
+It can {% if can_write %}read your log and add to it{% else %}read your log, but not change it{% endif %}, until you disconnect it.
+
+If this wasn't you, disconnect it now, then change your password: changing it also ends every app's access.
+
+Review connected apps: {{ apps_url }}
+Change your password: {{ settings_url }}
+
+If you connected it yourself, there is nothing to do.
+{% endblock %}
