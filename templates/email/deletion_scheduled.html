@@ -1,0 +1,13 @@
+{% extends "email/base.html" %}
+{% from "email/_macros.html" import p, muted, button %}
+{% block preheader %}Sign in before {{ purge_date }} to keep it. After that it is gone for good.{% endblock %}
+{% block heading %}Your account will be deleted on {{ purge_date }}{% endblock %}
+{% block body %}
+{% call p() %}Hi {{ username }}, you asked to delete your Neural Log account, so it is switched off and every device has been signed out. Nothing is erased yet.{% endcall %}
+{% call p() %}On {{ purge_date }} the account and everything in it is deleted for good: check-ins, workouts, meals, study sessions, goals, notes and what Pulse remembers.{% endcall %}
+{% call p() %}<strong>Changed your mind?</strong> Sign in with your username and password before then and choose Restore my account. Everything comes back as it was. The same page has Download my data, if you want a copy to keep either way.{% endcall %}
+{% endblock %}
+{% block action %}{% call button(login_url) %}Sign in to restore{% endcall %}{% endblock %}
+{% block after %}
+{% call muted() %}Connected apps were disconnected and stay that way after a restore. If you did not ask for this, sign in and restore the account, then change your password.{% endcall %}
+{% endblock %}

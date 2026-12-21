@@ -26,6 +26,28 @@ A person on the recovery page has proven their password but has not got their
 account back. Their cookie carries `recovery_user_id`, never `user_id`, so
 login_required refuses every page and endpoint of the app; only the recovery
 page, its restore button and the data export accept it.
+
+## The emails about it (update@)
+
+Three notices go to the account's confirmed address, and only to a confirmed
+one (mailer.enqueue_for_user; no address, no email, nothing else changes):
+
+- `deletion_scheduled` when the request is made, with the date and how to
+  change one's mind. Queued after is_active goes to 0, which that kind allows.
+- `deletion_reminder` seven days before purge_after, from the hourly job. Its
+  dedupe key (`deletion-reminder:{user_id}:{purge_after}`) makes it once per
+  request, however many hours the job sees it as due.
+- `account_restored` when the owner or an admin restores. Queued after
+  is_active goes back to 1, because that kind is not for inactive accounts.
+
+Each is queued in the same transaction as the change it describes.
+
+## The hourly job does three things
+
+Under one lease (`account_purge`): queue the week-left reminders, delete
+account requests past their retention (account_requests.prune), and purge
+accounts whose thirty days are up. Purging an account also deletes the
+account requests filed under its address (account_requests.forget_address).
 """
 import logging
 import os
@@ -39,7 +61,9 @@ from flask import (Blueprint, Response, jsonify, redirect, render_template, requ
 from werkzeug.security import check_password_hash
 from werkzeug.wsgi import wrap_file
 
+import account_requests
 import data_export
+import mailer
 import mcp_auth
 import security
 from api_support import deferred
@@ -49,6 +73,7 @@ log = logging.getLogger(__name__)
 account_bp = Blueprint('account', __name__)
 
 RECOVERY_DAYS = 30
+REMINDER_DAYS = 7               # deletion_reminder goes this long before the purge
 EXPORT_COOLDOWN_SECONDS = 180
 LEASE_NAME = 'account_purge'
 LEASE_SECONDS = 600
@@ -147,13 +172,30 @@ def _signed_in_user(conn):
     return user
 
 
-def restore(conn, user_id):
-    """Take an account out of pending deletion. No commit. Returns whether it was pending."""
-    return conn.execute(
+def restore(conn, user_id, by_admin=False):
+    """Take an account out of pending deletion and say so by email. No commit.
+
+    Returns whether it was pending. The email is queued after is_active is back
+    to 1: account_restored is not a kind that goes to inactive accounts.
+    """
+    restored = conn.execute(
         'UPDATE users SET is_active = 1, deletion_requested_at = NULL, purge_after = NULL '
         'WHERE id = ? AND is_active = 0 AND deletion_requested_at IS NOT NULL',
         (user_id,),
     ).rowcount > 0
+    if restored:
+        mailer.enqueue_for_user(conn, 'account_restored', user_id, {'by_admin': by_admin})
+    return restored
+
+
+def purge_date_label(stamp):
+    """"January 20, 2027" for a stored UTC stamp, as the recovery page writes it."""
+    moment = _parse(stamp)
+    return f'{moment:%B} {moment.day}, {moment:%Y}' if moment else ''
+
+
+def _login_url():
+    return f'{mailer.app_url()}/login'
 
 
 # --- deleting ------------------------------------------------------------------------
@@ -203,6 +245,10 @@ def request_deletion():
         # Connected apps end for good: restoring the account does not bring
         # them back, the same rule as suspension.
         mcp_auth.revoke_all(conn, user_id)
+        mailer.enqueue_for_user(conn, 'deletion_scheduled', user_id, {
+            'purge_date': purge_date_label(_stamp(purge_after)),
+            'recovery_days': RECOVERY_DAYS, 'login_url': _login_url(),
+        }, dedupe_key=f'deletion-scheduled:{user_id}:{_stamp(purge_after)}')
         security.clear_login_failures(conn, user['username'], ip)
         conn.commit()
     finally:
@@ -334,7 +380,7 @@ def pending_deletions():
 def admin_restore(user_id):
     conn = _get_db()
     try:
-        restored = restore(conn, user_id)
+        restored = restore(conn, user_id, by_admin=True)
         conn.commit()
     finally:
         conn.close()
@@ -363,11 +409,52 @@ def _release(conn, holder):
     conn.commit()
 
 
-def run_due(get_db_connection, purge_account, now=None, holder=None):
-    """Purge every account whose thirty days are up. Returns the ids purged, or None.
+_PURGE_DUE = ('SELECT id FROM users WHERE is_active = 0 AND deletion_requested_at IS NOT NULL '
+              'AND purge_after IS NOT NULL AND purge_after <= ?')
 
-    Idempotent and cheap when there is nothing to do: one indexed SELECT. Each
-    account is its own transaction, so a failure part-way leaves the others
+# Pending deletion, a confirmed address, purge inside the week, and no reminder
+# queued for this request yet. The outbox check keeps the hourly look cheap;
+# the dedupe key is what actually guarantees once.
+_REMINDER_DUE = (
+    'SELECT id, purge_after FROM users WHERE is_active = 0 AND deletion_requested_at IS NOT NULL '
+    'AND email_verified_at IS NOT NULL AND purge_after > ? AND purge_after <= ? '
+    "AND NOT EXISTS (SELECT 1 FROM email_outbox o WHERE o.dedupe_key = "
+    "'deletion-reminder:' || users.id || ':' || users.purge_after)")
+
+
+def reminder_key(user_id, purge_after):
+    return f'deletion-reminder:{user_id}:{purge_after}'
+
+
+def _reminders_due(conn, now):
+    return conn.execute(_REMINDER_DUE + ' ORDER BY id',
+                        (_stamp(now), _stamp(now + timedelta(days=REMINDER_DAYS)))).fetchall()
+
+
+def send_reminders(conn, now):
+    """Queue the week-left reminder for each account that is due one. No commit."""
+    queued = 0
+    for row in _reminders_due(conn, now):
+        if mailer.enqueue_for_user(conn, 'deletion_reminder', row['id'], {
+            'purge_date': purge_date_label(row['purge_after']), 'login_url': _login_url(),
+        }, dedupe_key=reminder_key(row['id'], row['purge_after'])):
+            queued += 1
+    return queued
+
+
+def _anything_due(conn, now):
+    return bool(conn.execute(_PURGE_DUE + ' LIMIT 1', (_stamp(now),)).fetchone()
+                or _reminders_due(conn, now)
+                or account_requests.prune_due(conn, now.astimezone(timezone.utc).replace(tzinfo=None)))
+
+
+def run_due(get_db_connection, purge_account, now=None, holder=None):
+    """The hourly pass: reminders, request retention, then the purge.
+
+    Returns the ids purged, or None if another worker holds the lease.
+
+    Idempotent and cheap when there is nothing to do: a few indexed SELECTs.
+    Each account is its own transaction, so a failure part-way leaves the others
     done and this one intact to retry next time. The condition is re-checked
     inside the delete's transaction so an account restored a moment ago is
     never purged.
@@ -377,18 +464,27 @@ def run_due(get_db_connection, purge_account, now=None, holder=None):
     conn = get_db_connection()
     acquired = False
     try:
-        due_sql = ('SELECT id FROM users WHERE is_active = 0 AND deletion_requested_at IS NOT NULL '
-                   'AND purge_after IS NOT NULL AND purge_after <= ?')
-        if not conn.execute(due_sql + ' LIMIT 1', (_stamp(now),)).fetchone():
+        if not _anything_due(conn, now):
             return []
         acquired = _acquire(conn, holder)
         if not acquired:
             return None
-        purged = []
-        for (user_id,) in conn.execute(due_sql + ' ORDER BY id', (_stamp(now),)).fetchall():
+        for step, work in (('reminders', lambda: send_reminders(conn, now)),
+                           ('request retention',
+                            lambda: account_requests.prune(conn, now.astimezone(timezone.utc).replace(tzinfo=None)))):
             try:
-                still_due = conn.execute(due_sql + ' AND id = ?', (_stamp(now), user_id)).fetchone()
+                work()
+                conn.commit()
+            except Exception:  # noqa: BLE001 - one step must not stop the purge
+                conn.rollback()
+                log.exception('account job: %s failed', step)
+        purged = []
+        for (user_id,) in conn.execute(_PURGE_DUE + ' ORDER BY id', (_stamp(now),)).fetchall():
+            try:
+                still_due = conn.execute(_PURGE_DUE + ' AND id = ?', (_stamp(now), user_id)).fetchone()
                 if still_due:
+                    email = conn.execute('SELECT email FROM users WHERE id = ?', (user_id,)).fetchone()[0]
+                    account_requests.forget_address(conn, email)
                     purge_account(conn, user_id)
                     conn.commit()
                     purged.append(user_id)

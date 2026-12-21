@@ -384,6 +384,9 @@
 
                 <button type="submit" class="btn">Create account</button>
             </form>
+            {% if registration_mode == 'invite' %}
+            <p class="foot"><a href="/request-access">No invite yet? Request an account</a></p>
+            {% endif %}
             {% endif %}
         </div>
 
@@ -440,6 +443,21 @@
             loader.classList.add('show');
             loader.setAttribute('aria-hidden', 'false');
         }
+
+        // An invitation's link: /login?invite=CODE&email=ADDRESS#register opens
+        // the sign-up form with both filled in (account_requests.signup_url).
+        (function prefillFromInvitation() {
+            const params = new URLSearchParams(window.location.search);
+            const invite = params.get('invite');
+            const email = params.get('email');
+            if (!invite && !email && window.location.hash !== '#register') return;
+            if (!document.getElementById('register-form').querySelector('form')) return;
+            switchTab('register');
+            const inviteField = document.getElementById('register-invite');
+            const emailField = document.getElementById('register-email');
+            if (invite && inviteField) inviteField.value = invite;
+            if (email && emailField) emailField.value = email;
+        })();
 
         async function handleLogin(event) {
             event.preventDefault();

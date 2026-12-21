@@ -118,6 +118,7 @@ KINDS = {
     'confirm_email': Kind('hello', 'Confirm your email for Neural Log', confirmed_only=False,
                           has_link_secret=True),
     'welcome': Kind('hello', 'Welcome to Neural Log, {{ username }}'),
+    'admin_new_request': Kind('hello', 'New request for a Neural Log account'),
     # security@ - the account's keys
     'password_reset': Kind('security', 'Reset your Neural Log password', has_link_secret=True),
     'password_changed': Kind('security', 'Your Neural Log password was changed'),

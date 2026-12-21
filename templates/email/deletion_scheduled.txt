@@ -1,0 +1,14 @@
+{% extends "email/base.txt" %}
+{% block body %}
+Hi {{ username }},
+
+You asked to delete your Neural Log account, so it is switched off and every device has been signed out. Nothing is erased yet.
+
+On {{ purge_date }} the account and everything in it is deleted for good: check-ins, workouts, meals, study sessions, goals, notes and what Pulse remembers.
+
+Changed your mind? Sign in with your username and password before then and choose Restore my account. Everything comes back as it was. The same page has Download my data, if you want a copy to keep either way.
+
+{{ login_url }}
+
+Connected apps were disconnected and stay that way after a restore. If you did not ask for this, sign in and restore the account, then change your password.
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "email/base.html" %}
+{% from "email/_macros.html" import p, muted, button %}
+{% block preheader %}Your account is deleted for good on {{ purge_date }}.{% endblock %}
+{% block heading %}One week left{% endblock %}
+{% block body %}
+{% call p() %}Hi {{ username }}, a reminder: your Neural Log account is deleted for good on {{ purge_date }}, along with everything you logged.{% endcall %}
+{% call p() %}If that is what you want, there is nothing to do. To keep it, sign in before then and choose Restore my account. To keep a copy of your data instead, sign in and choose Download my data.{% endcall %}
+{% endblock %}
+{% block action %}{% call button(login_url) %}Sign in{% endcall %}{% endblock %}
+{% block after %}
+{% call muted() %}This is the last email about it. After {{ purge_date }} the account cannot be brought back.{% endcall %}
+{% endblock %}

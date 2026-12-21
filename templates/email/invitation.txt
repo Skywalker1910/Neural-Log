@@ -1,0 +1,18 @@
+{% extends "email/base.txt" %}
+{% block body %}
+Hi {{ name }},
+
+You have a place on Neural Log. Open this link to create your account: the sign-up form opens with your invite code and this address already filled in, so all that is left is a username and a password.
+
+{{ signup_url }}
+
+Your invite code is {{ invite_code }}. It works once, for one account, so keep it to yourself.
+
+Getting started
+
+- Check in once a day. The daily check-in takes a minute, and your streak, scores and Sunday letter are built from it.
+- Ask Pulse. It is the assistant in the corner: tell it what you ate, trained or studied and it logs it for you.
+- Take the tour. It starts on your first visit and walks through each page; you can run it again from Help.
+
+If the link does not work, open {{ login_url }}, choose Create account and enter the code above. If you were not expecting this, ignore it and nothing happens.
+{% endblock %}

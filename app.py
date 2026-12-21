@@ -2274,6 +2274,7 @@ import mcp_auth  # noqa: E402
 import mcp_server  # noqa: E402
 import account_api  # noqa: E402
 import mailer  # noqa: E402
+import account_requests  # noqa: E402
 import account_data  # noqa: E402
 from tutorial_api import init_tutorial  # noqa: E402
 from privacy_page import init_privacy  # noqa: E402
@@ -2345,6 +2346,8 @@ init_privacy(app)
 # Email (mailer.py): the outbox every email goes through, the preferences API
 # and the one-click unsubscribe page. The sender thread starts in post_fork.
 mailer.init_email(app, get_db_connection, login_required)
+# Requesting an account (/request-access) and the admin's queue of requests.
+account_requests.init_account_requests(app, get_db_connection, admin_required)
 
 # Applied at import time so migrations run under gunicorn too, not only when
 # this module is executed directly. init_db() is idempotent.

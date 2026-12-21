@@ -1,0 +1,6 @@
+{% extends "email/base.txt" %}
+{% block body %}
+Thank you for asking for a Neural Log account. We can't offer one right now.
+
+Neural Log is small and run by a few people, so places are limited. Thanks for your interest, and you are welcome to ask again later.
+{% endblock %}

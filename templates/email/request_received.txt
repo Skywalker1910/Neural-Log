@@ -1,0 +1,8 @@
+{% extends "email/base.txt" %}
+{% block body %}
+Thanks for asking for a Neural Log account. Your request is with the people who run it, and there is nothing else to do for now.
+
+If it is approved, an invitation comes to this address with a code and a link that sets up your account.
+
+If you did not ask for an account, ignore this email. Nothing was set up, and this address will not hear from us again about it.
+{% endblock %}
