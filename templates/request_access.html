@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Neural Log - Request an account</title>
+    <!--
+      The public "Request an account" form (account_requests.py). Self-contained
+      like login.html, which it sits beside and copies its tokens from, so the
+      two look like one place.
+
+      The answer to a request is the same sentence whatever happened to it, so
+      this page cannot tell anybody whether an address already has an account.
+      The `website` field is a honeypot: hidden from people and screen readers,
+      filled in by form bots, and a request that fills it is dropped.
+    -->
+    <style>
+        :root {
+            --base: #000000;
+            --card: #1d1d1f;
+            --raised: #2c2c2e;
+            --line: #2a2a2c;
+            --line-strong: #48484a;
+            --ink: #f5f5f7;
+            --ink-muted: #a1a1a6;
+            --ink-subtle: #6e6e73;
+            --brand: #e5484d;
+            --brand-hover: #f0595e;
+            --danger: #ff6369;
+            --success: #3dbe72;
+            --ease: cubic-bezier(0.28, 0.11, 0.32, 1);
+            color-scheme: dark;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100dvh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 1.25rem;
+            background: var(--base);
+            color: var(--ink);
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+                'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(60rem 40rem at 50% -10%, rgb(229 72 77 / 0.16), transparent 70%);
+        }
+
+        .shell {
+            position: relative;
+            width: 100%;
+            max-width: 26rem;
+            animation: rise 0.6s var(--ease) both;
+        }
+
+        @keyframes rise {
+            from { opacity: 0; transform: translateY(14px); }
+            to   { opacity: 1; transform: none; }
+        }
+
+        .mark { display: block; width: 4rem; height: 4rem; margin: 0 auto 1.25rem; object-fit: contain; }
+
+        h1 {
+            margin: 0;
+            text-align: center;
+            font-size: 2.25rem;
+            line-height: 1.1;
+            font-weight: 700;
+            letter-spacing: -0.028em;
+        }
+
+        .tagline {
+            margin: 0.625rem 0 2rem;
+            text-align: center;
+            font-size: 1.0625rem;
+            line-height: 1.4;
+            color: var(--ink-muted);
+            letter-spacing: -0.01em;
+        }
+
+        .message {
+            display: none;
+            margin-bottom: 1rem;
+            padding: 0.75rem 1rem;
+            border-radius: 12px;
+            font-size: 0.875rem;
+            line-height: 1.4;
+        }
+        .message.show { display: block; animation: rise 0.25s var(--ease) both; }
+        .error-message   { background: rgb(229 72 77 / 0.14);  color: var(--danger);  border: 1px solid rgb(229 72 77 / 0.3); }
+        .success-message { background: rgb(61 190 114 / 0.14); color: var(--success); border: 1px solid rgb(61 190 114 / 0.3); }
+
+        .notice {
+            padding: 1rem 1.125rem;
+            border-radius: 16px;
+            background: var(--card);
+            border: 1px solid var(--line);
+            font-size: 0.9375rem;
+            line-height: 1.5;
+            color: var(--ink-muted);
+        }
+
+        .field { margin-bottom: 0.75rem; }
+
+        label {
+            display: block;
+            margin-bottom: 0.4rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+            letter-spacing: 0.02em;
+            color: var(--ink-subtle);
+        }
+
+        input, textarea {
+            width: 100%;
+            padding: 0 0.9375rem;
+            border-radius: 12px;
+            border: 1px solid var(--line);
+            background: var(--card);
+            color: var(--ink);
+            font: inherit;
+            font-size: 0.9375rem;
+            transition: border-color 0.2s var(--ease), background-color 0.2s var(--ease);
+        }
+        input { height: 2.875rem; }
+        textarea { min-height: 5.5rem; padding: 0.75rem 0.9375rem; resize: vertical; line-height: 1.45; }
+
+        input::placeholder, textarea::placeholder { color: var(--ink-subtle); }
+        input:hover, textarea:hover { border-color: var(--line-strong); }
+        input:focus, textarea:focus {
+            outline: none;
+            border-color: var(--brand);
+            background: var(--raised);
+            box-shadow: 0 0 0 4px rgb(229 72 77 / 0.18);
+        }
+
+        .hint { margin: 0.35rem 0 0; font-size: 0.75rem; color: var(--ink-subtle); }
+
+        /* The honeypot. Off-screen rather than display:none, which some bots skip. */
+        .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+        .btn {
+            width: 100%;
+            height: 2.875rem;
+            margin-top: 1.25rem;
+            border: 0;
+            border-radius: 980px;
+            background: var(--brand);
+            color: #fff;
+            font: inherit;
+            font-size: 0.9375rem;
+            font-weight: 550;
+            letter-spacing: -0.01em;
+            cursor: pointer;
+            transition: background-color 0.2s var(--ease), transform 0.2s var(--ease);
+        }
+        .btn:hover { background: var(--brand-hover); }
+        .btn:active { transform: scale(0.97); }
+        .btn:disabled { opacity: 0.6; cursor: default; }
+
+        .foot {
+            margin: 1.75rem 0 0;
+            text-align: center;
+            font-size: 0.75rem;
+            color: var(--ink-subtle);
+            line-height: 1.5;
+        }
+        .foot a { color: var(--ink-muted); text-decoration: none; }
+        .foot a:hover { color: var(--ink); text-decoration: underline; }
+
+        :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+        }
+    </style>
+</head>
+<body>
+    <main class="shell">
+        <img class="mark" src="/logo-192.png" width="64" height="64" alt="" aria-hidden="true" />
+
+        <h1>Request an account</h1>
+        <p class="tagline">Neural Log is invite-only. Tell us who you are and we will email you an invitation if there is room.</p>
+
+        {% if registration_mode == 'closed' %}
+        <p class="notice" id="paused">Requests are paused right now. Nobody new is being added for the moment, so check back another time.</p>
+        {% elif registration_mode == 'open' %}
+        <p class="notice" id="open">No request needed: anyone can create an account here. <a href="/login#register" style="color:var(--ink)">Create one now</a>.</p>
+        {% else %}
+        <div id="error-message" class="message error-message" role="alert"></div>
+        <div id="success-message" class="message success-message" role="status"></div>
+
+        <form id="request-form" onsubmit="handleRequest(event)" novalidate>
+            <div class="field">
+                <label for="request-name">Your name</label>
+                <input type="text" id="request-name" name="name" autocomplete="name" required maxlength="80">
+            </div>
+
+            <div class="field">
+                <label for="request-email">Email</label>
+                <input type="email" id="request-email" name="email" autocomplete="email" required maxlength="254">
+                <p class="hint">The invitation comes here, and it becomes your account's address.</p>
+            </div>
+
+            <div class="field">
+                <label for="request-note">Anything we should know? <span style="opacity:.7">(optional)</span></label>
+                <textarea id="request-note" name="note" maxlength="500"
+                          placeholder="How you heard about Neural Log, or what you want to track"></textarea>
+            </div>
+
+            <div class="trap" aria-hidden="true">
+                <label for="request-website">Website</label>
+                <input type="text" id="request-website" name="website" tabindex="-1" autocomplete="off">
+            </div>
+
+            <button type="submit" class="btn" id="request-submit">Request an account</button>
+        </form>
+        {% endif %}
+
+        <p class="foot">Already have an invite? <a href="/login#register">Create your account</a><br>
+            <a href="/login">Sign in</a> · <a href="/privacy">Privacy policy</a></p>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/csrf.js') }}"></script>
+    <script>
+        function show(id, text) {
+            const el = document.getElementById(id);
+            el.textContent = text;
+            el.classList.add('show');
+        }
+
+        function hide(id) {
+            document.getElementById(id).classList.remove('show');
+        }
+
+        async function handleRequest(event) {
+            event.preventDefault();
+            hide('error-message');
+            hide('success-message');
+            const form = document.getElementById('request-form');
+            const name = document.getElementById('request-name').value.trim();
+            const email = document.getElementById('request-email').value.trim();
+            if (!name) { show('error-message', 'Tell us your name.'); return; }
+            if (!email || !document.getElementById('request-email').checkValidity()) {
+                show('error-message', 'Enter an email address like name@example.com.');
+                return;
+            }
+            const button = document.getElementById('request-submit');
+            button.disabled = true;
+            try {
+                const response = await fetch('/api/account-requests', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name,
+                        email,
+                        note: document.getElementById('request-note').value,
+                        website: document.getElementById('request-website').value
+                    })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    form.hidden = true;
+                    show('success-message', data.message);
+                } else {
+                    show('error-message', data.message || 'That did not go through. Try again.');
+                }
+            } catch (error) {
+                show('error-message', 'An error occurred. Please try again.');
+            } finally {
+                button.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>

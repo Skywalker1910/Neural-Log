@@ -1921,7 +1921,10 @@ def purge_account(conn, user_id):
     the admin's cost report reads; and ai_traces, timings and token counts,
     which lose their user_id instead of their rows.
     """
-    row = conn.execute('SELECT username FROM users WHERE id = ?', (user_id,)).fetchone()
+    row = conn.execute('SELECT username, email FROM users WHERE id = ?', (user_id,)).fetchone()
+    # Requests filed under the account's address go with it (account_requests.py).
+    if row and row['email']:
+        account_requests.forget_address(conn, row['email'])
     account_data.purge_user_data(conn, user_id)
 
     # Older installs kept Path templates and a copy of each check-in on disk.
@@ -2029,12 +2032,11 @@ def toggle_user_active(user_id):
             conn.close()
             return jsonify({'success': False, 'message': 'Cannot suspend the last active admin'}), 400
 
-    conn.execute('UPDATE users SET is_active = ? WHERE id = ?', (new_active_status, user_id))
-    if new_active_status:
-        # Turning on an account that asked to be deleted is a restore: clear the
-        # request too, or the purge job would still remove it on its date.
-        conn.execute('UPDATE users SET deletion_requested_at = NULL, purge_after = NULL WHERE id = ?',
-                     (user_id,))
+    # Turning on an account that asked to be deleted is a restore: the same
+    # function as the admin's Restore button clears the request (or the purge
+    # job would still remove it on its date) and emails account_restored.
+    if not (new_active_status and account_api.restore(conn, user_id, by_admin=True)):
+        conn.execute('UPDATE users SET is_active = ? WHERE id = ?', (new_active_status, user_id))
     if not new_active_status:
         # Suspension ends every connected app for good. Refusing tokens while
         # suspended is not enough: reactivating would quietly bring them back.
@@ -2275,6 +2277,7 @@ import mcp_server  # noqa: E402
 import account_api  # noqa: E402
 import mailer  # noqa: E402
 import email_admin  # noqa: E402
+import account_requests  # noqa: E402
 import account_data  # noqa: E402
 from tutorial_api import init_tutorial  # noqa: E402
 from privacy_page import init_privacy  # noqa: E402
@@ -2348,6 +2351,8 @@ init_privacy(app)
 mailer.init_email(app, get_db_connection, login_required)
 # Its admin side (email_admin.py): the outbox, product news, the do-not-send list.
 email_admin.init_email_admin(app, get_db_connection, admin_required)
+# Requesting an account (/request-access) and the admin's queue of requests.
+account_requests.init_account_requests(app, get_db_connection, admin_required)
 
 # Applied at import time so migrations run under gunicorn too, not only when
 # this module is executed directly. init_db() is idempotent.

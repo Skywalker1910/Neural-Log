@@ -38,6 +38,7 @@ import {
 } from '../api/queries'
 import type { AdminUser, BackupStatus, InviteCode } from '../api/types'
 import { EmailConsole } from '../components/admin/EmailConsole'
+import { AccountRequests } from '../components/admin/AccountRequests'
 import { PulseTraces } from '../components/admin/PulseTraces'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Badge } from '../components/ui/Badge'
@@ -812,6 +813,7 @@ export function Admin() {
                 </div>
               </Reveal>
 
+              <Reveal><AccountRequests /></Reveal>
               <Reveal><InviteCodeManagement /></Reveal>
 
               <Reveal><AssistantSpend /></Reveal>

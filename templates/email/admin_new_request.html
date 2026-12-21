@@ -1,0 +1,16 @@
+{% extends "email/base.html" %}
+{% from "email/_macros.html" import p, muted, button %}
+{% block preheader %}{{ name }} would like an account.{% endblock %}
+{% block heading %}Someone asked for an account{% endblock %}
+{% block body %}
+{% call p() %}Hi {{ username }}, a new request is waiting on the admin page.{% endcall %}
+{% call p() %}<strong>{{ name }}</strong><br>{{ email }}{% endcall %}
+{% if note %}
+{% call muted() %}&ldquo;{{ note }}&rdquo;{% endcall %}
+{% endif %}
+{% endblock %}
+{% block action %}{% call button(admin_url) %}Review the request{% endcall %}{% endblock %}
+{% block after %}
+{% call muted() %}Approving sends them a single-use invite code. Declining can send a short note, or nothing. Anything typed into the form is theirs, not ours: check it before you act on it.{% endcall %}
+{% endblock %}
+{% block footer %}You get this because you are an admin of this Neural Log and your address is confirmed. Neural Log never sells or shares your data. <a href="{{ privacy_url }}" style="color:#a1a1a6;">Privacy policy</a>{% endblock %}

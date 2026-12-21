@@ -1,0 +1,12 @@
+{% extends "email/base.html" %}
+{% from "email/_macros.html" import p, muted, button %}
+{% block preheader %}Your deletion is cancelled and everything is where you left it.{% endblock %}
+{% block heading %}Your account is back{% endblock %}
+{% block body %}
+{% call p() %}Hi {{ username }}, your Neural Log account is restored. The deletion is cancelled and everything you logged is where you left it.{% endcall %}
+{% call p() %}Connected apps were disconnected when you asked to delete, so connect them again from Settings if you use them.{% endcall %}
+{% endblock %}
+{% block action %}{% call button(app_url) %}Open Neural Log{% endcall %}{% endblock %}
+{% block after %}
+{% call muted() %}{% if by_admin %}An admin restored it.{% endif %} If you did not expect this, sign in and change your password.{% endcall %}
+{% endblock %}

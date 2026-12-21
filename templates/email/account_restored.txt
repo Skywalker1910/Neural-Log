@@ -1,0 +1,12 @@
+{% extends "email/base.txt" %}
+{% block body %}
+Hi {{ username }},
+
+Your Neural Log account is restored. The deletion is cancelled and everything you logged is where you left it.
+
+Connected apps were disconnected when you asked to delete, so connect them again from Settings if you use them.
+
+{{ app_url }}
+
+{% if by_admin %}An admin restored it. {% endif %}If you did not expect this, sign in and change your password.
+{% endblock %}
