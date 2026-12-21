@@ -26,6 +26,10 @@ the processors that act on Neural Log's behalf, and why:
   morning brief and evening wrap-up, and memory suggestions. Every call sets
   `store=False`. The page points to OpenAI's own terms for what happens on
   their side, rather than restating them as fact.
+- **Amazon SES (AWS).** Delivers the app's email: invitations, confirmation
+  and reset links, account and security notices, and, if the person keeps them
+  on, the Sunday letter and product news. See
+  [EMAIL.md](../operations/EMAIL.md).
 - **Browser push services.** Only for notifications the person turns on. The
   payload is encrypted to the device (`assistant/push.py`).
 - **Connected apps.** Claude and ChatGPT get data only after the person
