@@ -3,13 +3,15 @@ import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 
+import { adminURL as baseURL, commonBody } from './admin-fixtures.mjs'
+
 /**
- * Admin → Email.
+ * Admin center → Email.
  *
  * The status strip says what the backend means in plain words ("off": queued,
  * not sent), with the outbox counts and recent messages. The composer previews
  * the draft in a sandboxed iframe (a script in the preview never runs), sends a
- * test to the admin, and sends to everyone only through a dialog naming a
+ * test to the admin's own address, and sends to everyone only through a dialog naming a
  * freshly counted number of people; when the number moved, the server's
  * refusal is shown. Past updates list their counts; the do-not-send list adds
  * and removes. At phone width with no sideways scroll, and at desktop width.
@@ -18,7 +20,6 @@ import { chromium } from 'playwright'
  * email_admin.py; the server itself is tested in tests/test_email_admin.py.
  */
 
-const baseURL = process.env.BROWSER_TEST_URL || 'http://127.0.0.1:4173'
 const artifacts = resolve('../.pytest_cache/ui/email-console')
 mkdirSync(artifacts, { recursive: true })
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH, headless: true })
@@ -34,23 +35,10 @@ const recent = [
   { id: 1, kind: 'app_connected', sender: 'security', to_address: 'ben@example.com', subject: 'Claude can now use your Neural Log', status: 'failed', attempts: 6, last_error: 'timed out', created_at: now, sent_at: null },
 ]
 
-const OVERVIEW = {
-  accounts: { total: 6, synthetic: 0, active: 6, admins: 1, active_this_week: 2 },
-  logging: { activities: 40, days: 12 },
-  features: { workouts: 1, meals: 2, learning_sessions: 3, goals: 1, habits: 0 },
-  registration_mode: 'invite', database_integrity: 'ok', version: '2.6.0', commit: 'unknown',
-  backup: { known: false, reason: 'No status yet.' },
-}
-
 const escape = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-
-// The preview server proxies /admin to Flask, which serves the SPA's shell
-// there behind admin_required; the test serves that shell itself.
-const shell = await (await fetch(baseURL + '/')).text()
 
 async function newPage(viewport, mobile) {
   const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, reducedMotion: 'reduce' })
-  await context.route(url => url.pathname === '/admin', route => route.fulfill({ status: 200, contentType: 'text/html', body: shell }))
   await context.route('**/api/**', async route => {
     const request = route.request()
     const url = new URL(request.url())
@@ -99,12 +87,7 @@ async function newPage(viewport, mobile) {
       }
     }
 
-    let body
-    if (path === '/api/current-user') body = { id: 1, user_id: 1, username: 'boss', is_admin: true, leaderboard_opt_out: false }
-    else if (path === '/api/admin/stats') body = OVERVIEW
-    else if (path === '/api/admin/users') body = []
-    else if (path === '/api/admin/invite-codes') body = []
-    else if (path === '/api/admin/account-deletions') body = []
+    const body = commonBody(path)
     if (body === undefined) await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'No fixture.' }) })
     else await json(body)
   })
@@ -117,7 +100,7 @@ const fitsPhone = page => page.evaluate(() => document.documentElement.scrollWid
 
 try {
   const page = await newPage({ width: 402, height: 874 }, true)
-  await page.goto(baseURL + '/admin')
+  await page.goto(baseURL + '/#/email')
   const console_ = page.getByTestId('email-console')
   await console_.waitFor()
   const title = await page.title()
@@ -210,7 +193,7 @@ try {
 
   // 6. Desktop: the draft and its preview side by side.
   const desk = await newPage({ width: 1440, height: 1000 }, false)
-  await desk.goto(baseURL + '/admin')
+  await desk.goto(baseURL + '/#/email')
   await desk.getByTestId('email-console').waitFor()
   await desk.getByLabel('Subject').fill('Side by side')
   await desk.getByLabel('Update').fill('A short update.')

@@ -50,12 +50,6 @@ import type {
   UserProfile,
   Workout,
   CurrentUser,
-  AdminOverview,
-  AiActionsReport,
-  AiUsageReport,
-  PulseTracesReport,
-  AdminUser,
-  InviteCode,
   DayDetail,
   GamificationSummary,
   HomeSummary,
@@ -104,12 +98,6 @@ export const queryKeys = {
   xpLedger: ['xp-ledger'] as const,
   analytics: (period: string) => ['analytics', period] as const,
   onboarding: ['onboarding'] as const,
-  adminOverview: ['admin', 'overview'] as const,
-  adminUsers: ['admin', 'users'] as const,
-  adminAiUsage: (days: number) => ['admin', 'ai-usage', days] as const,
-  adminAiActions: (days: number) => ['admin', 'ai-actions', days] as const,
-  adminPulseTraces: (days: number, page: number) => ['admin', 'pulse-traces', days, page] as const,
-  adminInviteCodes: ['admin', 'invite-codes'] as const,
   assistantState: ['assistant', 'state'] as const,
   weeklyFeed: (end: string) => ['feed', 'weekly', end] as const,
 }
@@ -151,55 +139,11 @@ export function useAssistantState() {
   })
 }
 
-export function useAdminAiUsage(days = 30) {
-  return useQuery({
-    queryKey: queryKeys.adminAiUsage(days),
-    queryFn: () => api.get<AiUsageReport>(`/api/admin/ai-usage?days=${days}`),
-  })
-}
-
-export function useAdminAiActions(days = 30) {
-  return useQuery({
-    queryKey: queryKeys.adminAiActions(days),
-    queryFn: () => api.get<AiActionsReport>(`/api/admin/ai-actions?days=${days}`),
-  })
-}
-
-/** One page of Pulse turns plus aggregates over the window. Admin only. */
-export function useAdminPulseTraces(days = 30, page = 1) {
-  return useQuery({
-    queryKey: queryKeys.adminPulseTraces(days, page),
-    queryFn: () => api.get<PulseTracesReport>(`/api/admin/pulse-traces?days=${days}&page=${page}&per_page=20`),
-    placeholderData: (previous) => previous,
-  })
-}
-
 export function useCurrentUser() {
   return useQuery({
     queryKey: queryKeys.currentUser,
     queryFn: () => api.get<CurrentUser>('/api/current-user'),
     staleTime: 5 * 60_000,
-  })
-}
-
-export function useAdminOverview() {
-  return useQuery({
-    queryKey: queryKeys.adminOverview,
-    queryFn: () => api.get<AdminOverview>('/api/admin/stats'),
-  })
-}
-
-export function useAdminUsers() {
-  return useQuery({
-    queryKey: queryKeys.adminUsers,
-    queryFn: () => api.get<AdminUser[]>('/api/admin/users'),
-  })
-}
-
-export function useAdminInviteCodes() {
-  return useQuery({
-    queryKey: queryKeys.adminInviteCodes,
-    queryFn: () => api.get<InviteCode[]>('/api/admin/invite-codes'),
   })
 }
 

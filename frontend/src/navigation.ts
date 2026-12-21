@@ -10,7 +10,6 @@ import {
   HeartPulse,
   Newspaper,
   Settings,
-  ShieldCheck,
   Target,
   Trophy,
   User,
@@ -163,13 +162,6 @@ export const HELP_SECTION: NavSection = {
 /** The walkthrough spotlights nav items by this id: `nav-home`, `nav-achievements`. */
 export function tourId(section: NavSection): string {
   return 'nav-' + (section.path === '/' ? 'home' : section.path.slice(1).replace(/\//g, '-'))
-}
-
-export const ADMIN_SECTION: NavSection = {
-  label: 'Admin',
-  path: '/admin',
-  icon: ShieldCheck,
-  accent: 'brand',
 }
 
 /** Dev-only gallery proving every primitive renders against the tokens. */

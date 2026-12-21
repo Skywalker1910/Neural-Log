@@ -49,7 +49,6 @@ const Settings = page(() => import('./pages/Settings'), 'Settings')
 const PulseMemory = page(() => import('./pages/PulseMemory'), 'PulseMemory')
 const Welcome = page(() => import('./pages/Welcome'), 'Welcome')
 const DesignSystem = page(() => import('./pages/DesignSystem'), 'DesignSystem')
-const Admin = page(() => import('./pages/Admin'), 'Admin')
 const History = page(() => import('./pages/History'), 'History')
 const Help = page(() => import('./pages/Help'), 'Help')
 
@@ -72,7 +71,6 @@ export default function App() {
           and framing it with the sidebar of an app you have not set up yet is
           both noisy and an invitation to wander off mid-question. */}
       <Route path="/welcome" element={<Lazy><Welcome /></Lazy>} />
-      <Route path="/admin" element={<Lazy><Admin /></Lazy>} />
 
       <Route element={<AppShell />}>
         <Route index element={<Home />} />

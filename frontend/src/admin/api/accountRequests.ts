@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from './client'
-import { queryKeys } from './queries'
+import { adminKeys } from './queries'
 
 /**
  * Account requests (account_requests.py on the server).
@@ -66,8 +66,9 @@ function useRefresh() {
   const queryClient = useQueryClient()
   return () => {
     void queryClient.invalidateQueries({ queryKey: accountRequestKeys.all })
+    void queryClient.invalidateQueries({ queryKey: adminKeys.overview })
     // Approving and inviting create invite codes, listed in their own card.
-    void queryClient.invalidateQueries({ queryKey: queryKeys.adminInviteCodes })
+    void queryClient.invalidateQueries({ queryKey: adminKeys.inviteCodes })
   }
 }
 

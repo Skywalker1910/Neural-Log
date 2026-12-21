@@ -1,0 +1,18 @@
+/* The admin center's frame. Everything else comes from index.css tokens and the
+   shared primitives, so the admin reads as the same product as the app. */
+
+.admin-shell { display: flex; flex-direction: column; min-height: 100dvh; overflow-x: hidden; background: var(--color-surface-base); color: var(--color-ink); }
+.admin-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 12px; padding: 10px clamp(12px, 3vw, 24px); border-bottom: 1px solid var(--color-line); background: color-mix(in srgb, var(--color-surface-card) 82%, transparent); backdrop-filter: blur(14px); min-width: 0; }
+.admin-title { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--color-ink); white-space: nowrap; }
+.admin-back { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--color-ink-muted); font-size: 12px; font-weight: 500; white-space: nowrap; transition: color 180ms ease; }
+.admin-back:hover { color: var(--color-ink); }
+.admin-content { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 24px clamp(12px, 3vw, 32px) 48px; min-width: 0; }
+
+/* The zone strip scrolls sideways inside itself, never the page. */
+.admin-zone-strip { display: flex; gap: 4px; padding: 8px clamp(12px, 3vw, 24px); border-bottom: 1px solid var(--color-line); overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+.admin-zone-strip::-webkit-scrollbar { display: none; }
+.admin-zone-link { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; font-size: 13px; color: var(--color-ink-muted); white-space: nowrap; transition: background-color 180ms ease, color 180ms ease; }
+.admin-zone-link:hover { background: var(--color-surface-raised); color: var(--color-ink); }
+.admin-zone-link.is-current { background: var(--color-surface-raised); color: var(--color-ink); font-weight: 600; }
+
+.admin-auth { display: flex; min-height: 100dvh; align-items: center; justify-content: center; padding: 24px 16px; background: var(--color-surface-base); color: var(--color-ink); }

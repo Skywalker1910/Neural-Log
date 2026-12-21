@@ -1,4 +1,4 @@
-import { ArrowUpRight, Flame, ShieldCheck, Sparkles, Trophy } from 'lucide-react'
+import { ArrowUpRight, Flame, Sparkles, Trophy } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { useCurrentUser, useGamificationSummary } from '../../api/queries'
@@ -17,7 +17,7 @@ export function ProfileIdentity() {
   return <div className="profile-showcase">
     <TiltSurface className="profile-identity">
       <section aria-label="Your profile card">
-        <div className="profile-card-top"><span>NEURAL LOG / YOUR STORY</span>{user.data?.is_admin && <span><ShieldCheck size={13} aria-hidden="true" /> Admin</span>}</div>
+        <div className="profile-card-top"><span>NEURAL LOG / YOUR STORY</span></div>
         <div className="profile-avatar-stage"><span className="profile-orbit" aria-hidden="true" /><span className="profile-orbit profile-orbit-offset" aria-hidden="true" /><UserAvatar username={user.data?.username} className="profile-avatar" /><Sparkles className="profile-spark" size={24} aria-hidden="true" /></div>
         {user.isPending ? <Skeleton className="mx-auto h-9 w-40" /> : <h2>{user.data?.username ?? 'Your profile'}</h2>}
         <p className="profile-path">{user.data?.selected_path || 'A little progress, every day.'}</p>

@@ -3,8 +3,10 @@ import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 
+import { adminURL as baseURL, commonBody } from './admin-fixtures.mjs'
+
 /**
- * Admin → Account requests.
+ * Admin center → Access → Account requests.
  *
  * The pending list (name, email, note, date), Approve behind a confirmation,
  * Decline with "Send a polite note" on and off, the decided list behind its
@@ -17,7 +19,6 @@ import { chromium } from 'playwright'
  * server itself is tests/test_account_requests.py.
  */
 
-const baseURL = process.env.BROWSER_TEST_URL || 'http://127.0.0.1:4173'
 const artifacts = resolve('../.pytest_cache/ui/admin-account-requests')
 mkdirSync(artifacts, { recursive: true })
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH, headless: true })
@@ -44,14 +45,6 @@ const reset = () => {
 }
 reset()
 
-const OVERVIEW = {
-  accounts: { total: 3, synthetic: 0, active: 3, admins: 1, active_this_week: 2 },
-  logging: { activities: 10, days: 5 },
-  features: { workouts: 1, meals: 2, learning_sessions: 3, goals: 4, habits: 5 },
-  registration_mode: 'invite', database_integrity: 'ok', version: '2.6.0', commit: 'unknown',
-  backup: { known: false, reason: 'no status file' },
-}
-
 const invite = (row, emailed = true) => ({
   success: true, code: `code-${row.id}`, emailed, signup_url: `https://x.test/login?invite=code-${row.id}#register`,
   message: emailed ? 'Invitation sent.' : 'Approved, but the invitation could not be emailed to that address. Share the code yourself.',
@@ -59,12 +52,6 @@ const invite = (row, emailed = true) => ({
 
 async function newPage(viewport, mobile) {
   const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, reducedMotion: 'reduce' })
-  // The preview proxies /admin to Flask, as the dev server does; here the SPA's
-  // own index.html answers it, as Flask's index() would in production.
-  await context.route(url => new URL(url).pathname === '/admin', async route => {
-    const response = await route.fetch({ url: baseURL + '/' })
-    await route.fulfill({ response })
-  })
   await context.route('**/api/**', async route => {
     const request = route.request()
     const url = new URL(request.url())
@@ -99,10 +86,7 @@ async function newPage(viewport, mobile) {
       return json(invite(row, body.email !== 'bounced@example.com'))
     }
 
-    let body
-    if (path === '/api/current-user') body = { id: 1, username: 'alice', is_admin: true, leaderboard_opt_out: false }
-    else if (path === '/api/admin/stats') body = OVERVIEW
-    else if (path === '/api/admin/users' || path === '/api/admin/invite-codes' || path === '/api/admin/account-deletions') body = []
+    const body = commonBody(path, 'alice')
     if (body === undefined) await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'No fixture.' }) })
     else await json(body)
   })
@@ -117,7 +101,7 @@ const item = (page, name) => list(page).getByRole('listitem', { name, exact: tru
 
 try {
   const page = await newPage({ width: 402, height: 874 }, true)
-  await page.goto(baseURL + '/admin')
+  await page.goto(baseURL + '/#/access')
 
   // 1. Pending requests, newest first, with name, email, note and date.
   await item(page, 'Dana Scully').waitFor()
@@ -200,7 +184,7 @@ try {
   // 6. Desktop: the card sits above Invite codes.
   reset()
   const desk = await newPage({ width: 1280, height: 900 }, false)
-  await desk.goto(baseURL + '/admin')
+  await desk.goto(baseURL + '/#/access')
   await item(desk, 'Dana Scully').waitFor()
   const card = await list(desk).boundingBox()
   const codes = await desk.getByText('Invite codes', { exact: true }).boundingBox()
