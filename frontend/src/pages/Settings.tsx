@@ -1,17 +1,19 @@
 import { useCallback, type ReactNode } from 'react'
 import {
-  ArrowRight, BookMarked, Brain, CircleHelp, Download, FileSpreadsheet, Lock, Play, PlugZap,
+  ArrowRight, BookMarked, Brain, CircleHelp, Download, FileSpreadsheet, Lock, Mail, Play, PlugZap,
   Settings as SettingsIcon, ShieldCheck, SlidersHorizontal, Sparkles, type LucideIcon,
 } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 
 import { useConnections } from '../api/connections'
+import { useEmailState } from '../api/email'
 import { usePulseSettings } from '../api/pulse'
 import { useAssistantState, useCurrentUser, useOnboarding, useProfile } from '../api/queries'
 import { useTimeZone, zoneLabel } from '../api/timezone'
 import { PageHeader } from '../components/layout/PageHeader'
 import { AccountDataSettings } from '../components/settings/AccountDataSettings'
 import { PasswordSettings, PrivacySettings } from '../components/settings/AccountSettings'
+import { EmailAddressSettings, EmailPreferencesSettings } from '../components/settings/EmailSettings'
 import { ConnectedApps } from '../components/settings/ConnectedApps'
 import { PulseNotesSettings } from '../components/settings/PulseNotesSettings'
 import { ZonePanel, ZoneTile, type ZoneSummaryLine } from '../components/settings/SettingsZone'
@@ -51,8 +53,8 @@ const ZONES: ZoneDef[] = [
   { id: 'targets', title: 'Targets and units', icon: SlidersHorizontal, accent: 'discipline',
     description: 'What your days are measured against' },
   { id: 'account', title: 'Account and security', icon: ShieldCheck, accent: 'brand',
-    description: 'Time zone, password and who can see you',
-    note: 'A new password is set when you press Change.' },
+    description: 'Email, time zone, password and who can see you',
+    note: 'A new password or email address is set when you press its button.' },
   { id: 'apps', title: 'Apps and integrations', icon: PlugZap, accent: 'learning',
     description: 'Read and log from Claude or ChatGPT',
     note: 'Connecting, disconnecting and Undo happen straight away.' },
@@ -64,6 +66,9 @@ const ZONES: ZoneDef[] = [
   { id: 'privacy', title: 'Privacy and help', icon: Lock, accent: 'lifestyle',
     description: 'How your data is handled, and how to use the app' },
 ]
+
+const SETUP_ITEM =
+  'flex w-full items-center gap-3 rounded-xl border border-goals/40 bg-goals/8 px-4 py-3 transition-colors hover:border-goals'
 
 const isZone = (value: string | null): value is ZoneId => ZONES.some((zone) => zone.id === value)
 
@@ -188,6 +193,7 @@ function useZoneSummaries(): Record<ZoneId, ZoneSummaryLine[]> {
   const connections = useConnections()
   const assistant = useAssistantState()
   const pulse = usePulseSettings()
+  const email = useEmailState()
 
   const loading = '…'
   const targets = profile.data?.targets
@@ -221,7 +227,8 @@ function useZoneSummaries(): Record<ZoneId, ZoneSummaryLine[]> {
       { label: 'Signed in as', value: user.data?.username ?? loading },
       { label: 'Time zone', value: zone.data ? zoneLabel(zone.data.time_zone) : loading, muted: zone.data ? !zone.data.chosen : false },
       { label: 'Leaderboard', value: user.data ? (user.data.leaderboard_opt_out ? 'Hidden' : 'Shown') : loading },
-      { label: 'Password', value: 'Change any time', muted: true },
+      { label: 'Email', muted: !email.data?.confirmed,
+        value: !email.data ? loading : !email.data.email ? 'Not added' : email.data.confirmed ? 'Confirmed' : 'Waiting for confirmation' },
     ],
     apps: [
       { label: 'Claude', value: appState('Claude'), muted: appState('Claude') === 'Not connected' },
@@ -268,8 +275,13 @@ function ZoneBody({ zone, unfinished, onTour }: { zone: ZoneId; unfinished: numb
     case 'account':
       return (
         <div className="grid items-start gap-4 lg:grid-cols-2">
-          <TimeZoneSettings />
+          {/* The time zone stays first: the walkthrough's time zone step points at it. */}
           <div className="flex min-w-0 flex-col gap-4">
+            <TimeZoneSettings />
+            <EmailPreferencesSettings />
+          </div>
+          <div className="flex min-w-0 flex-col gap-4">
+            <EmailAddressSettings />
             <PasswordSettings />
             <PrivacySettings />
           </div>
@@ -297,6 +309,10 @@ export function Settings() {
     ? onboarding.data.steps.length - onboarding.data.step
     : null
   const summaries = useZoneSummaries()
+  const email = useEmailState()
+  // An account with no confirmed address cannot reset a forgotten password.
+  const emailStep = !email.data || email.data.confirmed ? null
+    : email.data.email ? 'confirm your email address' : 'add an email address'
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -326,15 +342,27 @@ export function Settings() {
         accent="brand"
       />
 
-      {unfinished !== null && (
-        <a href="/welcome"
-           className="mb-5 flex items-center gap-3 rounded-xl border border-goals/40 bg-goals/8 px-4 py-3 transition-colors hover:border-goals">
-          <Sparkles size={18} className="shrink-0 text-goals" aria-hidden />
-          <span className="min-w-0 flex-1 text-label text-ink">
-            Finish setting up: {unfinished} {unfinished === 1 ? 'step' : 'steps'} left, so your targets are estimates, not guesses.
-          </span>
-          <ArrowRight size={16} className="shrink-0 text-ink-subtle" aria-hidden />
-        </a>
+      {(unfinished !== null || emailStep) && (
+        <div className="mb-5 flex flex-col gap-2" data-testid="finish-setup">
+          {unfinished !== null && (
+            <a href="/welcome" className={SETUP_ITEM}>
+              <Sparkles size={18} className="shrink-0 text-goals" aria-hidden />
+              <span className="min-w-0 flex-1 text-label text-ink">
+                Finish setting up: {unfinished} {unfinished === 1 ? 'step' : 'steps'} left, so your targets are estimates, not guesses.
+              </span>
+              <ArrowRight size={16} className="shrink-0 text-ink-subtle" aria-hidden />
+            </a>
+          )}
+          {emailStep && (
+            <button type="button" className={`${SETUP_ITEM} text-left`} onClick={() => openZone('account')}>
+              <Mail size={18} className="shrink-0 text-goals" aria-hidden />
+              <span className="min-w-0 flex-1 text-label text-ink">
+                Finish setting up: {emailStep}, so you can reset your password if you forget it.
+              </span>
+              <ArrowRight size={16} className="shrink-0 text-ink-subtle" aria-hidden />
+            </button>
+          )}
+        </div>
       )}
 
       <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
