@@ -40,6 +40,7 @@ release by release; [CHANGELOG.md](CHANGELOG.md) has the detail of each.
 | v2.4.0 | MCP server: Neural Log in Claude and ChatGPT, behind its own sign-in | Shipped 2026-12-18 |
 | v2.5.0 | Settings in zones, data download and account deletion, privacy policy, Help and a hands-on tour, Technology badges, time zones and the Sunday 8 AM letter | Shipped 2026-12-20 |
 | v2.6.0 | Email through Amazon SES: request access and invitations, confirmed addresses, forgot password, the Sunday letter by email, product news, account and security notices | Shipped 2026-12-21 |
+| v2.6.1 | HEAD requests never write: confirmation links survive mail scanners | Shipped 2026-12-21 |
 | Next | **UI improvements** - more pages with fewer boxes | In progress |
 
 Shipping is last. It used to carry a re-platform with it - Next.js 16 on Amplify

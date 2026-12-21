@@ -5,7 +5,7 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
-## Unreleased
+## v2.6.1 - Confirmation links work on the first click
 
 - **Confirmation links work on the first click.** Mail scanners and link
   checkers send a HEAD request to every link in an email, and the confirm page
