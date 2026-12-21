@@ -1001,7 +1001,7 @@ def logout():
     still leads somewhere sensible rather than 404ing. The SPA posts directly
     and never sees it.
     """
-    if request.method == 'GET':
+    if request.method in ('GET', 'HEAD'):
         return render_template('logout.html')
 
     # Signing out on a device stops its Pulse pushes for this account.
@@ -1083,7 +1083,7 @@ def checklist_items():
     if not selected_path:
         return jsonify({'success': False, 'message': 'No paths available'}), 400
 
-    if request.method == 'GET':
+    if request.method in ('GET', 'HEAD'):
         items = selected_path.get('checklist_items', [])
         return jsonify({'success': True, 'items': items})
 

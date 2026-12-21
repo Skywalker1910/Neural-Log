@@ -304,6 +304,18 @@ def peek_token(conn, raw, purpose):
     return row
 
 
+def find_token(conn, raw, purpose):
+    """The token's row whatever its state (spent or expired), or None if unknown.
+
+    For saying something kinder than "invalid" about a link that already did
+    its job - never for acting on it.
+    """
+    if not raw or not isinstance(raw, str) or len(raw) > 200:
+        return None
+    return conn.execute('SELECT * FROM email_tokens WHERE token_hash = ? AND purpose = ?',
+                        (_hash(raw), purpose)).fetchone()
+
+
 def consume_token(conn, raw, purpose):
     """Spend a live token and return its row; None if it is not live.
 
@@ -717,7 +729,9 @@ def unsubscribe():
         return render_template('email_unsubscribe.html', state='invalid', category=None,
                                token=''), 400
     user_id, category = parsed
-    if request.method == 'GET':
+    # HEAD is a GET without the body (link checkers and mail scanners send it),
+    # so it must not change anything either.
+    if request.method in ('GET', 'HEAD'):
         return render_template('email_unsubscribe.html', state='ask', category=category, token=token)
     conn = _get_db()
     try:

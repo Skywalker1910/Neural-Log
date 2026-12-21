@@ -373,7 +373,7 @@ def _error_page(message, status=400):
 
 @mcp_auth_bp.route('/oauth/authorize', methods=['GET', 'POST'])
 def authorize():
-    params = request.args if request.method == 'GET' else request.form
+    params = request.args if request.method in ('GET', 'HEAD') else request.form
     conn = _get_db()
     try:
         client = _client(conn, params.get('client_id'))
@@ -412,7 +412,7 @@ def authorize():
 
         label = app_label(redirect_uri, fallback=client['name'])
 
-        if request.method == 'GET':
+        if request.method in ('GET', 'HEAD'):
             target = urlsplit(redirect_uri)
             response = make_response(render_template(
                 'oauth_consent.html',

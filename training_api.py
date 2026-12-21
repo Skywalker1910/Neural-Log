@@ -287,7 +287,7 @@ def workout_detail(workout_id):
         conn.close()
         return jsonify({'error': 'Workout not found'}), 404
 
-    if request.method == 'GET':
+    if request.method in ('GET', 'HEAD'):
         payload = _session_payload(conn, row)
         conn.close()
         return jsonify(payload)
