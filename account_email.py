@@ -162,6 +162,37 @@ def send_confirmation(conn, user_id, address):
     }, user_id=user_id)
 
 
+def confirm_by_invitation(conn, user_id, address, invite_code):
+    """Treat an emailed invitation as proof of the address. No commit.
+
+    An invitation from the request queue (account_requests.py) went to one
+    address with a single-use code in it. Signing up with that code *and* that
+    address proves the person reads that inbox, so a second "confirm your
+    email" would only be a chore. Returns whether the address was confirmed; on
+    False the caller sends the ordinary confirmation link.
+    """
+    address = mailer.normalise_address(address)
+    if not invite_code or not address:
+        return False
+    invited = conn.execute(
+        "SELECT 1 FROM account_requests r JOIN invite_codes c ON c.id = r.invite_code_id "
+        "WHERE c.code = ? AND c.used_by = ? AND r.status = 'approved' AND r.email = ?",
+        (invite_code, user_id, address)).fetchone()
+    if not invited:
+        return False
+    taken = conn.execute(
+        'SELECT 1 FROM users WHERE lower(email) = ? AND email_verified_at IS NOT NULL AND id != ?',
+        (address, user_id)).fetchone()
+    if taken:
+        return False
+    conn.execute('UPDATE users SET email = ?, email_verified_at = CURRENT_TIMESTAMP WHERE id = ?',
+                 (address, user_id))
+    mailer.enqueue_for_user(conn, 'welcome', user_id, {
+        'help_url': f'{mailer.app_url()}/help',
+    }, dedupe_key=f'welcome:{user_id}')
+    return True
+
+
 def notify_password_changed(conn, user_id, how):
     """Queue password_changed to the confirmed address, if there is one. No commit."""
     return mailer.enqueue_for_user(conn, 'password_changed', user_id, {

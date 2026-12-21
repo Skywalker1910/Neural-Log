@@ -4,7 +4,7 @@ import json
 import pytest
 
 import mailer
-from conftest import login, register
+from conftest import login, register_quietly as register
 
 
 def _conn(app_module):

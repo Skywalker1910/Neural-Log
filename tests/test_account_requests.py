@@ -66,6 +66,10 @@ def admin(client, app_module, monkeypatch):
     """alice, the admin, with a confirmed address; registration by invite; signed out."""
     register(client, username='alice')
     _confirm(app_module, 'alice', 'alice@example.com')
+    # Signing up queued alice's own confirmation link; these tests count what
+    # the request flow sends, so start from an empty outbox.
+    _set(app_module, 'DELETE FROM email_outbox')
+    _set(app_module, 'DELETE FROM email_tokens')
     client.post('/logout')
     monkeypatch.setenv('REGISTRATION_MODE', 'invite')
     monkeypatch.delenv('REGISTRATION_CODE', raising=False)
@@ -435,6 +439,8 @@ def _bob(client, app_module, confirmed=True):
     register(client, username='bob')
     if confirmed:
         _confirm(app_module, 'bob', 'bob@example.com')
+    # Their sign-up confirmation links are not what these tests count.
+    _set(app_module, 'DELETE FROM email_outbox')
     return _uid(app_module, 'bob')
 
 
@@ -529,3 +535,36 @@ def test_every_kind_here_renders_both_parts(kind):
     subject, html, text = mailer.render(kind, context)
     assert subject and '<html' in html and text.strip()
     assert mailer.KINDS[kind].sender == ('update' if kind.startswith(('deletion', 'account')) else 'hello')
+
+
+def test_signing_up_from_the_invitation_confirms_that_address(client, app_module, admin):
+    _ask(client)
+    login(client)
+    [row] = _requests(app_module)
+    code = client.post(f"/api/admin/account-requests/{row['id']}/approve").get_json()['code']
+    client.post('/logout')
+    assert register(client, username='dana', email='Dana@Example.com', invite_code=code).status_code == 201
+    conn = _db(app_module)
+    user = conn.execute("SELECT email, email_verified_at FROM users WHERE username = 'dana'").fetchone()
+    conn.close()
+    assert user['email'] == 'dana@example.com' and user['email_verified_at']
+    assert _outbox(app_module, 'confirm_email') == []
+    [welcome] = _outbox(app_module, 'welcome')
+    assert welcome['to_address'] == 'dana@example.com'
+
+
+def test_signing_up_from_the_invitation_with_another_address_still_asks_to_confirm(
+        client, app_module, admin):
+    _ask(client)
+    login(client)
+    [row] = _requests(app_module)
+    code = client.post(f"/api/admin/account-requests/{row['id']}/approve").get_json()['code']
+    client.post('/logout')
+    assert register(client, username='dana', email='other@example.com', invite_code=code).status_code == 201
+    conn = _db(app_module)
+    user = conn.execute("SELECT email_verified_at FROM users WHERE username = 'dana'").fetchone()
+    conn.close()
+    assert user['email_verified_at'] is None
+    [confirm] = _outbox(app_module, 'confirm_email')
+    assert confirm['to_address'] == 'other@example.com'
+    assert _outbox(app_module, 'welcome') == []

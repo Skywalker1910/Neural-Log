@@ -4,21 +4,7 @@ from datetime import timedelta
 import pytest
 
 import mailer
-from conftest import register as _register
-
-
-def register(client, *args, **kwargs):
-    """Sign up, then empty the outbox: sign-up queues a confirm_email of its own
-    (account_email.py), and these tests count what they queue themselves."""
-    import app as app_module  # the app_module fixture's fresh copy, already imported
-
-    response = _register(client, *args, **kwargs)
-    db = app_module.get_db_connection()
-    db.execute('DELETE FROM email_outbox')
-    db.execute('DELETE FROM email_tokens')
-    db.commit()
-    db.close()
-    return response
+from conftest import register_quietly as register
 
 
 def _conn(app_module):
@@ -69,7 +55,8 @@ CONFIRM = {'confirm_url': 'https://x.test/c?t=abc', 'expires_in': '24 hours'}
 def test_every_kind_has_a_sender_and_both_templates():
     for name, kind in mailer.KINDS.items():
         assert kind.sender in mailer.SENDERS, name
-        assert (mailer.TEMPLATE_DIR / 'email' / f'{name}.html').exists() or name != 'confirm_email'
+        for ext in ('html', 'txt'):
+            assert (mailer.TEMPLATE_DIR / 'email' / f'{name}.{ext}').exists(), (name, ext)
 
 
 def test_addresses_come_from_the_configured_domain(monkeypatch):

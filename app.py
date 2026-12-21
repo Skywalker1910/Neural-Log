@@ -964,8 +964,11 @@ def register():
             pantry.seed_defaults(conn, user_id)
         except (sqlite3.Error, OSError, ValueError):
             app.logger.exception('Could not seed pantry staples for a new account')
-        # The confirmation link goes out with the account, in its transaction.
-        account_email.send_confirmation(conn, user_id, email)
+        # The confirmation link goes out with the account, in its transaction -
+        # unless the person came from an emailed invitation to this very
+        # address, which already proved it (account_email.confirm_by_invitation).
+        if not (claimed and account_email.confirm_by_invitation(conn, user_id, email, invite_code)):
+            account_email.send_confirmation(conn, user_id, email)
         conn.commit()
         conn.close()
 

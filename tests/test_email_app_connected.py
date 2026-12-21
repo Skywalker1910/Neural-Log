@@ -1,6 +1,6 @@
 """security@ tells the account's address when Claude or ChatGPT is connected - once per connection."""
 import mailer
-from conftest import register
+from conftest import register_quietly as register
 from test_mcp import connect
 
 

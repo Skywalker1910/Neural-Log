@@ -177,6 +177,23 @@ def register(client, username="alice", password="password123", **extra):
     return client.post("/register", json=payload)
 
 
+def register_quietly(client, *args, **kwargs):
+    """register(), then empty the outbox and the email tokens.
+
+    Sign-up queues its own confirm_email (account_email.py). Tests that count
+    the mail something else queues start from an empty outbox with this.
+    """
+    import app as app_module  # the app_module fixture's fresh copy, already imported
+
+    response = register(client, *args, **kwargs)
+    db = app_module.get_db_connection()
+    db.execute('DELETE FROM email_outbox')
+    db.execute('DELETE FROM email_tokens')
+    db.commit()
+    db.close()
+    return response
+
+
 def survey_items(client):
     """The questions this account is asked, through the compatibility view.
 

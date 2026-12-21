@@ -7,7 +7,7 @@ import email_letter
 import mailer
 import weekly_reviews
 from assistant import config
-from conftest import register
+from conftest import register_quietly as register
 from test_weekly_posts import provider
 from test_weekly_reviews import AFTER_SUMMER_SUNDAY
 
