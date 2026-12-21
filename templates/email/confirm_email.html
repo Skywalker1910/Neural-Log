@@ -1,0 +1,13 @@
+{% extends "email/base.html" %}
+{% from "email/_macros.html" import p, muted, button %}
+{% block preheader %}One click confirms this address for {{ username }}.{% endblock %}
+{% block heading %}Confirm your email{% endblock %}
+{% block body %}
+{% call p() %}Hi {{ username }}, press the button to confirm that this is your address for Neural Log.{% endcall %}
+{% call p() %}Once it is confirmed, you can reset your password from the sign-in page, and the emails you switch on in Settings come here.{% endcall %}
+{% endblock %}
+{% block action %}{% call button(confirm_url) %}Confirm my email{% endcall %}{% endblock %}
+{% block after %}
+{% call muted() %}The link works once and expires in {{ expires_in }}. If you did not add this address to Neural Log, ignore this email and nothing changes.{% endcall %}
+{% endblock %}
+{% block footer %}This email went to an address someone entered in Neural Log. Neural Log never sells or shares your data. <a href="{{ privacy_url }}" style="color:#a1a1a6;">Privacy policy</a>{% endblock %}

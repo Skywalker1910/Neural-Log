@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <title>Neural Log - Email settings</title>
+    <!-- mailer.unsubscribe: reached from an email's footer. No session, no script. -->
+    <style>
+        :root { color-scheme: dark; }
+        body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #000;
+               color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+               -webkit-font-smoothing: antialiased; padding: 1.25rem; box-sizing: border-box; }
+        .card { max-width: 28rem; width: 100%; background: #1d1d1f; border: 1px solid #2a2a2c;
+                border-radius: 1.25rem; padding: 2rem 1.75rem; }
+        .brand { display: flex; align-items: center; gap: .625rem; font-weight: 600; margin-bottom: 1.5rem; }
+        .brand img { width: 2rem; height: 2rem; border-radius: .5rem; }
+        h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 .75rem; letter-spacing: -0.02em; }
+        p { color: #a1a1a6; line-height: 1.6; margin: 0 0 1.25rem; }
+        button, .link { display: inline-flex; align-items: center; height: 2.75rem; padding: 0 1.25rem;
+                 border-radius: 980px; font: inherit; font-weight: 600; font-size: .9375rem; cursor: pointer; }
+        button { background: #e5484d; color: #fff; border: 0; }
+        button:hover { background: #f0595e; }
+        .link { color: #f5f5f7; border: 1px solid #2a2a2c; text-decoration: none; }
+        button:focus-visible, .link:focus-visible { outline: 2px solid #e5484d; outline-offset: 2px; }
+        .row { display: flex; flex-wrap: wrap; gap: .75rem; }
+    </style>
+</head>
+<body>
+<main class="card">
+    <div class="brand"><img src="/logo-192.png" alt="">Neural Log</div>
+    {% set what = 'the Sunday letter' if category == 'letter' else 'product news' %}
+    {% if state == 'ask' %}
+        <h1>Stop {{ what }} by email?</h1>
+        <p>You will still get emails about your account, like password resets. You can switch this back on any time in Settings, under Account and security.</p>
+        <form method="post" action="/email/unsubscribe" class="row">
+            <input type="hidden" name="t" value="{{ token }}">
+            <button type="submit">Unsubscribe</button>
+            <a class="link" href="/settings?zone=account">Open Settings</a>
+        </form>
+    {% elif state == 'done' %}
+        <h1>You're unsubscribed</h1>
+        <p>No more {{ what }} by email. {% if category == 'letter' %}Your letter still arrives in the app every Sunday. {% endif %}To switch it back on, open Settings, under Account and security.</p>
+        <div class="row"><a class="link" href="/settings?zone=account">Open Settings</a></div>
+    {% else %}
+        <h1>That link doesn't work</h1>
+        <p>It may have been copied incompletely. You can change which emails you get in Settings, under Account and security.</p>
+        <div class="row"><a class="link" href="/settings?zone=account">Open Settings</a></div>
+    {% endif %}
+</main>
+</body>
+</html>

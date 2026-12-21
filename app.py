@@ -2273,6 +2273,7 @@ import pulse_api  # noqa: E402
 import mcp_auth  # noqa: E402
 import mcp_server  # noqa: E402
 import account_api  # noqa: E402
+import mailer  # noqa: E402
 import account_data  # noqa: E402
 from tutorial_api import init_tutorial  # noqa: E402
 from privacy_page import init_privacy  # noqa: E402
@@ -2341,6 +2342,9 @@ account_api.init_account(app, get_db_connection, login_required, admin_required,
 init_tutorial(app, get_db_connection, login_required, evaluate_badges)
 # The privacy policy at /privacy: public, server-rendered, no session needed.
 init_privacy(app)
+# Email (mailer.py): the outbox every email goes through, the preferences API
+# and the one-click unsubscribe page. The sender thread starts in post_fork.
+mailer.init_email(app, get_db_connection, login_required)
 
 # Applied at import time so migrations run under gunicorn too, not only when
 # this module is executed directly. init_db() is idempotent.

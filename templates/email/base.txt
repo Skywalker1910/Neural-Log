@@ -1,0 +1,10 @@
+{% block body %}{% endblock %}
+
+--
+{% if unsubscribe_url %}
+You get this because it is switched on in your email settings: {{ settings_url }}
+Unsubscribe with one click: {{ unsubscribe_url }}
+{% else %}
+This is about your Neural Log account, so it goes out whatever your email settings say.
+{% endif %}
+Neural Log never sells or shares your data. {{ privacy_url }}

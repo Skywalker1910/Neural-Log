@@ -77,6 +77,23 @@ def _router_classifier(request, monkeypatch):
     monkeypatch.setattr(assistant_config, "ROUTER_CLASSIFY", False)
 
 
+@pytest.fixture(autouse=True)
+def _email_in_memory(monkeypatch):
+    """No test ever talks to a mail server: email goes to mailer.SENT instead.
+
+    Like the OpenAI fakes, this is not optional. Queued mail stays in the
+    outbox until a test calls mailer.run_due, and what that "sends" lands in
+    mailer.SENT, emptied before every test.
+    """
+    import mailer
+
+    monkeypatch.setenv("NEURAL_LOG_EMAIL_BACKEND", "memory")
+    monkeypatch.delenv("NEURAL_LOG_SMTP_HOST", raising=False)
+    mailer.SENT.clear()
+    yield
+    mailer.SENT.clear()
+
+
 @pytest.fixture(scope="session")
 def database_template(tmp_path_factory):
     """One fully migrated, fully seeded database, built once for the whole run.
