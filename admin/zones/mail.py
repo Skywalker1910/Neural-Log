@@ -40,9 +40,10 @@ def register(app):
             'settings_url': f'{mailer.app_url()}/settings?zone=account',
             'privacy_url': f'{mailer.app_url()}/privacy',
             'unsubscribe_url': f'{mailer.app_url()}/email/unsubscribe',
-            'logo_src': mailer.LOGO_URL_PATH,
         }
-        rendered_subject, html, text = mailer.render('news', context)
+        # The same template, components and Markdown as the real send; only
+        # the images load from this app's /static/email/ instead of the message.
+        rendered_subject, html, text = mailer.render('news', context, preview=True)
         return jsonify({'subject': rendered_subject, 'html': html, 'text': text,
                         'from': mailer.sender_address('news')})
 

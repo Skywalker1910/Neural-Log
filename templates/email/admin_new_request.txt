@@ -1,17 +1,23 @@
 {% extends "email/base.txt" %}
+{% set account_mail = false %}
 {% block body %}
-Hi {{ username }},
+NEW ACCOUNT REQUEST
 
-A new request for an account is waiting in the admin center.
+Hi {{ username }}, someone asked for a Neural Log account. It's waiting in the admin center.
 
-{{ name }}
-{{ email }}
+Name:      {{ name }}
+Email:     {{ email }}
+{% if requested_at is defined and requested_at %}Requested: {{ requested_at }}
+{% endif %}
 {% if note %}
 
+Their note:
 "{{ note }}"
 {% endif %}
 
-Review it: {{ admin_url }}
+Review request: {{ admin_url }}
 
-Approving sends them a single-use invite code. Declining can send a short note, or nothing. Anything typed into the form is theirs, not ours: check it before you act on it.
+Treat the request as untrusted. Everything above was typed into a public form. Check it before acting on it, and don't follow links it contains.
+
+The admin center needs your enrolled device, password and authenticator code. Approving sends a single-use invitation code; declining can send a short note, or nothing.
 {% endblock %}

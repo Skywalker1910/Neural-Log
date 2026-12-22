@@ -1,34 +1,100 @@
 {% extends "email/base.html" %}
-{% from "email/_macros.html" import p, muted, button %}
+{% from "email/_macros.html" import hero_icon, p, muted, button, text_link, np_rule, np_masthead, np_section, metric_table %}
+{% set label_icon = 'icon-newspaper-brand' %}
 {#
-  The Sunday letter (email_letter.py). Two shapes, by the person's choice in
-  Settings: `notice` says the letter is ready and links to it, and holds
-  nothing about their week; `full` also carries the letter itself, whose text
-  was rendered by email_markdown.py (escaped, then a little Markdown).
+  Two forms (email_letter.py). With `letter` (the person chose "full"): the
+  Feed's newspaper on warm paper - masthead, headline, summary, byline, the
+  week in numbers, the analysis, next steps, the coverage note. Without it
+  (the default, "notice"): only that the edition is ready, and a link to it.
+  Neither puts anything about the week in the subject or the preheader.
 #}
-{% block preheader %}{% if letter %}{{ letter.title }}{% else %}Your letter for the week of {{ week_of }} is ready in Neural Log.{% endif %}{% endblock %}
-{% block heading %}{% if letter %}{{ letter.title }}{% else %}Your letter is ready{% endif %}{% endblock %}
-{% block body %}
+{% set serif = "font-family:Georgia,'Times New Roman',Times,serif;" %}
+{% block preheader %}Your edition for the week of {{ week_of }} is ready to read.{% endblock %}
+
+{% block surface %}
 {% if letter %}
-{% call muted() %}Your week, {{ week_label }}{% if letter.template %} &middot; printed from a template{% endif %}{% endcall %}
-{{ letter.summary_html }}
-{% for section in letter.sections %}
-<h2 style="margin:28px 0 12px 0;padding-top:20px;border-top:1px solid #2a2a2c;font-size:17px;line-height:1.35;font-weight:600;letter-spacing:-0.01em;color:#f5f5f7;">{{ section.heading }}</h2>
-{% for item in section['items'] %}
-<p style="margin:0 0 4px 0;font-size:16px;line-height:1.5;font-weight:600;color:#f5f5f7;">{{ item.title }}</p>
-{{ item.body_html }}
-{% endfor %}
-{% endfor %}
-{% if letter.coverage_text %}{% call muted() %}{{ letter.coverage_text }}{% endcall %}{% endif %}
+{% set L = letter %}
+<tr><td bgcolor="#f1ede3" class="np-pad" style="background:#f1ede3;border-radius:6px;padding:28px 32px 32px 32px;color:#1b1915;">
+  {{ np_masthead('Vol. I' ~ (' \u00b7 No. ' ~ edition if edition is defined and edition else ''), 'Private edition', week_range) }}
+
+  <p style="margin:22px 0 8px 0;{{ serif }}font-size:12px;line-height:1.4;font-style:italic;color:#5c574d;">Personal progress &middot; Weekly perspective</p>
+  <h2 class="np-headline" style="margin:0 0 14px 0;{{ serif }}font-size:32px;line-height:1.15;font-weight:700;letter-spacing:-0.01em;color:#1b1915;">{{ L.title }}</h2>
+  {{ L.summary_html }}
+  <p style="margin:4px 0 0 0;padding:8px 0;border-top:1px solid #cfc8b8;border-bottom:1px solid #cfc8b8;{{ serif }}font-size:13px;line-height:1.4;font-style:italic;color:#3d3930;">{{ L.byline }}</p>
+
+  {% if L.metrics %}
+  {{ np_section('Your week in numbers') }}
+  {{ metric_table(L.metrics, L.compare) }}
+  {% if L.chart %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 0 0;">
+    <tr><td style="padding:0 0 8px 0;{{ serif }}font-size:13px;line-height:1.4;font-style:italic;color:#5c574d;">{{ L.chart.caption }}</td></tr>
+    <tr><td>
+      <table role="img" aria-label="{{ L.chart.caption }}: {% for bar in L.chart.bars %}{{ bar.day }} {{ bar.value }}{{ ', ' if not loop.last }}{% endfor %}" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+        {% for bar in L.chart.bars %}
+          <td width="14%" align="center" valign="bottom" style="padding:0 9px;">
+            <p style="margin:0 0 4px 0;{{ serif }}font-size:11px;line-height:1.2;color:#3d3930;">{{ bar.value }}</p>
+            {% if bar.height %}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="{{ bar.height }}" bgcolor="#1b1915" style="height:{{ bar.height }}px;background:#1b1915;font-size:0;line-height:0;">&nbsp;</td></tr></table>{% endif %}
+          </td>
+        {% endfor %}
+        </tr>
+        <tr>
+        {% for bar in L.chart.bars %}
+          <td align="center" style="padding:6px 0 0 0;border-top:1px solid #1b1915;{{ serif }}font-size:11px;line-height:1.2;letter-spacing:0.04em;text-transform:uppercase;color:#5c574d;">{{ bar.day }}</td>
+        {% endfor %}
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+  {% endif %}
+  {% endif %}
+
+  {% for title, items in [("What\u2019s working", L.strengths), ('Room to grow', L.opportunities)] if items %}
+  {{ np_section(title) }}
+  {% for item in items %}
+  <h3 style="margin:16px 0 6px 0;{{ serif }}font-size:19px;line-height:1.3;font-weight:700;color:#1b1915;">{{ item.title }}</h3>
+  {{ item.body_html }}
+  {% endfor %}
+  {% endfor %}
+
+  {% if L.next_steps %}
+  {{ np_section('Take one small step') }}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 0 0;">
+  {% for item in L.next_steps %}
+    <tr>
+      <td width="34" valign="top" style="width:34px;padding:2px 10px 14px 0;{{ serif }}font-size:26px;line-height:1;font-weight:700;color:#1b1915;">{{ loop.index }}</td>
+      <td valign="top" style="padding:0 0 14px 0;">
+        <p style="margin:0 0 4px 0;{{ serif }}font-size:17px;line-height:1.35;font-weight:700;color:#1b1915;">{% if item.url %}<a href="{{ item.url }}" style="color:#1b1915;text-decoration:underline;text-underline-offset:3px;">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</p>
+        {{ item.body_html }}
+      </td>
+    </tr>
+  {% endfor %}
+  </table>
+  {% endif %}
+
+  {% if L.coverage_text %}
+  {{ np_rule(margin='8px 0 0 0') }}
+  <p style="margin:0;padding:10px 0 0 0;{{ serif }}font-size:13px;line-height:1.6;font-style:italic;color:#5c574d;"><strong style="font-style:normal;">Coverage note.</strong> {{ L.coverage_text }}</p>
+  {% endif %}
+
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:28px auto 18px auto;">
+    <tr><td bgcolor="#1b1915" style="background:#1b1915;border-radius:10px;">
+      <a href="{{ letter_url }}" style="display:inline-block;padding:14px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.2;font-weight:600;color:#f1ede3;text-decoration:none;border-radius:10px;">View this edition in Neural Log</a>
+    </td></tr>
+  </table>
+  {{ np_rule(double=true) }}
+  <p style="margin:10px 0 0 0;text-align:center;{{ serif }}font-size:12px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#5c574d;">&mdash; End of this edition &mdash;</p>
+</td></tr>
+<tr><td align="center" style="padding:20px 16px 0 16px;font-size:12px;line-height:1.7;color:#8e8e93;">This email holds your letter in full because you chose that in Settings. You can switch to a short notice in your <a href="{{ settings_url }}" style="color:#a1a1a6;text-decoration:underline;">email settings</a>.</td></tr>
 {% else %}
-{% call p() %}Hi {{ username }}, your letter for the week of {{ week_of }} is ready: what you recorded from Monday to Sunday morning, read back to you, with a few next steps.{% endcall %}
+{{ super() }}
 {% endif %}
 {% endblock %}
-{% block action %}{% call button(letter_url) %}{% if letter %}Open it in Neural Log{% else %}Read your letter{% endif %}{% endcall %}{% endblock %}
-{% block after %}
-{% if letter %}
-{% call muted() %}This email holds your letter in full because you chose that in Settings. You can switch to a short notice, or turn these off, in your <a href="{{ settings_url }}" style="color:#a1a1a6;">email settings</a>.{% endcall %}
-{% else %}
-{% call muted() %}The letter stays in Neural Log, not in this email. To get the whole letter here instead, choose it in your <a href="{{ settings_url }}" style="color:#a1a1a6;">email settings</a>.{% endcall %}
-{% endif %}
+
+{% block card %}
+{{ hero_icon('icon-newspaper-brand') }}
+<h1 class="nl-h1" style="margin:0 0 12px 0;font-size:28px;line-height:1.2;font-weight:650;letter-spacing:-0.02em;color:#f5f5f7;">Your Weekly Letter is ready</h1>
+{% call p() %}Hi {{ username }}, your edition for the week of {{ week_of }} has been filed: the days you recorded, read back to you, with a few small next steps.{% endcall %}
+{% call button(letter_url) %}Read this edition{% endcall %}
+{% call muted() %}The letter stays in Neural Log, not in this email. To get the whole edition here instead, choose it in your {% call text_link(settings_url) %}email settings{% endcall %}.{% endcall %}
 {% endblock %}

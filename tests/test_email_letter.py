@@ -97,7 +97,7 @@ def test_notice_full_and_off(accounts, monkeypatch):
         assert 'http://localhost:5000/feed' in row['html_body'] and 'http://localhost:5000/feed' in row['text_body']
 
     # The notice says nothing about the week itself.
-    assert 'week of September 14 is ready' in notice['text_body']
+    assert 'week of September 14 has been filed' in notice['text_body']
     assert 'A rhythm worth keeping' not in notice['html_body'] + notice['text_body']
     assert 'You recorded a night of sleep' not in notice['html_body']
     # The full letter carries it.
@@ -105,7 +105,7 @@ def test_notice_full_and_off(accounts, monkeypatch):
     for text in ('You recorded a night of sleep.', 'More observations would help.',
                  'Add your next sleep entry.', 'Missing days are unknown.'):
         assert text in full['html_body'] and text in full['text_body']
-    assert 'WHAT WENT WELL' in full['text_body'] and 'What went well' in full['html_body']
+    assert "WHAT'S WORKING" in full['text_body'] and 'What\u2019s working' in full['html_body']
 
     assert mailer.run_due(accounts.get_db_connection, sleep=None) == 2
     assert sorted(msg['To'] for msg in mailer.SENT) == ['full@example.com', 'notice@example.com']
@@ -200,7 +200,7 @@ def test_the_template_edition_says_so(app_module, client):
     row = conn.execute("SELECT subject, text_body FROM email_outbox WHERE kind = 'weekly_letter'").fetchone()
     conn.close()
     assert row['subject'] == 'Your week in Neural Log: Oct 26 to Nov 1'
-    assert 'printed from a template' in row['text_body']
+    assert 'printed from your records, no AI' in row['text_body']
 
 
 def test_week_labels():

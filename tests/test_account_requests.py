@@ -307,8 +307,9 @@ def test_approving_sends_a_working_single_use_invitation(client, app_module, adm
 
     [invite] = _outbox(app_module, 'invitation')
     assert invite['to_address'] == 'dana@example.com' and invite['user_id'] is None
-    assert body['code'] in invite['text_body'] and 'works once' in invite['text_body']
-    assert 'Pulse' in invite['text_body'] and 'tour' in invite['text_body']
+    assert body['code'] in invite['text_body'] and 'Works once' in invite['text_body']
+    # Getting started lives in the welcome email now; the invitation stays on the code.
+    assert 'Create account' in invite['text_body'] and 'tour' not in invite['text_body']
     link = body['signup_url']
     assert link in invite['text_body']
     parsed = urlparse(link)
@@ -527,7 +528,7 @@ def test_restoring_queues_the_restored_notice(client, app_module, admin_client):
     _delete(client)
     assert admin_client.post(f'/api/admin/users/{bob}/restore').status_code == 200
     notices = _outbox(app_module, 'account_restored')
-    assert len(notices) == 2 and 'An admin restored it' in notices[1]['text_body']
+    assert len(notices) == 2 and 'restored by an administrator' in notices[1]['text_body']
     # A second deletion got its own scheduled notice.
     assert len(_outbox(app_module, 'deletion_scheduled')) == 2
 

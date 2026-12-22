@@ -1,11 +1,13 @@
 {% extends "email/base.html" %}
-{% from "email/_macros.html" import p, muted, button %}
-{% block preheader %}Mail for {{ username }} now goes to {{ new_address }}.{% endblock %}
-{% block heading %}Your email was changed{% endblock %}
-{% block body %}
-{% call p() %}Hi {{ username }}, the email address on your Neural Log account was changed to <strong style="color:#f5f5f7;">{{ new_address }}</strong> on {{ changed_at }}.{% endcall %}
+{% from "email/_macros.html" import hero_icon, p, muted, button, details, notice %}
+{% set label_icon = 'icon-shield-check-success' %}
+{% block preheader %}A security notice about your Neural Log account.{% endblock %}
+{% block card %}
+{{ hero_icon('icon-at-sign-brand') }}
+<h1 class="nl-h1" style="margin:0 0 12px 0;font-size:28px;line-height:1.2;font-weight:650;letter-spacing:-0.02em;color:#f5f5f7;">Your email address was changed</h1>
+{% call p() %}Hi {{ username }}, the email address on your Neural Log account was changed.{% endcall %}
+{{ details([('Account', username), ('New address', new_address), ('When', changed_at)]) }}
 {% call p() %}This is the last email this address gets from Neural Log. Once the new address is confirmed, password resets and the emails you switched on go there.{% endcall %}
-{% endblock %}
-{% block after %}
-{% call muted() %}<strong style="color:#f5f5f7;">If you did not change it</strong>, someone else may be signed in to your account. Sign in and change your password and email in Settings, or ask the person who runs your Neural Log for help.{% endcall %}
+{% call notice('warning', 'icon-shield-alert-warning', "Didn't change it?") %}Someone else may be signed in to your account. Sign in and change your password and email in Settings. If you can't get in, ask the person who runs your Neural Log for help.{% endcall %}
+{% call button(app_url ~ '/login') %}Sign in to Neural Log{% endcall %}
 {% endblock %}

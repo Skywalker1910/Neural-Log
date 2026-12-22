@@ -1,12 +1,12 @@
 {% extends "email/base.txt" %}
 {% block body %}
-Hi {{ username }},
+CONFIRM YOUR EMAIL
 
-Open this link to confirm that this is your address for Neural Log:
+Hi {{ username }}, confirm that this is your address for Neural Log. Once it is, you can reset your password from the sign-in page, and the emails you switch on in Settings come here.
 
+Confirm my email:
 {{ confirm_url }}
 
-Once it is confirmed, you can reset your password from the sign-in page, and the emails you switch on in Settings come here.
-
-The link works once and expires in {{ expires_in }}. If you did not add this address to Neural Log, ignore this email and nothing changes.
+Link expires in: {{ expires_in }}
+The link works once. Didn't add this address to Neural Log? Ignore this email and nothing changes.
 {% endblock %}

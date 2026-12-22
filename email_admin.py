@@ -80,7 +80,7 @@ def _draft(data):
 
 
 def _preheader(body):
-    text = ' '.join(re.sub(r'[*\[\]()]|https?://\S+|^\s*[-*\u2022]\s+', ' ', body, flags=re.M).split())
+    text = ' '.join(re.sub(r'[*\[\]()#]|https?://\S+|^\s*[-*\u2022]\s+', ' ', body, flags=re.M).split())
     return text[:110] + ('...' if len(text) > 110 else '')
 
 
@@ -91,6 +91,7 @@ def news_context(subject, body, heading=None):
         'preheader': _preheader(body),
         'body_html': email_markdown.to_html(body),
         'body_text': email_markdown.to_text(body),
+        'sections': email_markdown.sections(body),
     }
 
 

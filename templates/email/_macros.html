@@ -1,13 +1,273 @@
-{# Shared pieces for email templates: import with {% from "email/_macros.html" import p, muted, button %}
-   Sizes and colours are the app's tokens (see base.html): body 16px in ink,
-   small print in text-label ink-muted, and the primary Button - brand red,
-   radius-md (12px), medium weight - sized up a little for a thumb. #}
-{% macro p() %}<p style="margin:0 0 16px 0;font-size:16px;line-height:1.6;color:#f5f5f7;">{{ caller() }}</p>{% endmacro %}
-{% macro muted() %}<p style="margin:0 0 12px 0;font-size:13px;line-height:1.6;color:#a1a1a6;">{{ caller() }}</p>{% endmacro %}
-{% macro button(url) %}
+{#
+  The pieces every Neural Log email is built from. Import what a template uses:
+
+    {% from "email/_macros.html" import p, muted, button, details, notice %}
+
+  Everything is tables and inline styles, because that is what email clients
+  agree on; colours are the app's tokens (docs/architecture/DESIGN-SYSTEM.md):
+
+    surface-base #000000   surface-card #1d1d1f   surface-raised #252527
+    line #353537           ink #f5f5f7            ink-muted #a1a1a6
+    ink-subtle #8e8e93     brand #e5484d          success #3dbe72   warning #e0a93b
+
+  Images come only from `asset('name')` (mailer.EMAIL_ASSETS), each with alt
+  text, and every piece reads correctly with images blocked. Values passed in
+  are escaped by autoescaping; only email_markdown output arrives as markup.
+#}
+
+{# An allowlisted icon at its display size. Decorative icons pass alt="". #}
+{% macro icon(name, size=20, alt="") -%}
+<img src="{{ asset(name) }}" width="{{ size }}" height="{{ size }}" alt="{{ alt }}" style="display:block;border:0;outline:none;width:{{ size }}px;height:{{ size }}px;">
+{%- endmacro %}
+
+{# The icon on a raised tile, above a heading: what the email is about at a glance. #}
+{% macro hero_icon(name, alt="") -%}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">
+  <tr><td width="48" height="48" align="center" valign="middle" bgcolor="#252527" style="width:48px;height:48px;background:#252527;border:1px solid #353537;border-radius:14px;">{{ icon(name, 24, alt) }}</td></tr>
+</table>
+{%- endmacro %}
+
+{# Body text, 16px. #}
+{% macro p() -%}
+<p style="margin:0 0 16px 0;font-size:16px;line-height:1.6;color:#f5f5f7;">{{ caller() }}</p>
+{%- endmacro %}
+
+{# Small print in ink-muted. #}
+{% macro muted() -%}
+<p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#a1a1a6;">{{ caller() }}</p>
+{%- endmacro %}
+
+{# A section title inside the card. #}
+{% macro subheading() -%}
+<h2 style="margin:28px 0 12px 0;font-size:17px;line-height:1.35;font-weight:600;letter-spacing:-0.01em;color:#f5f5f7;">{{ caller() }}</h2>
+{%- endmacro %}
+
+{# The one primary action: brand red, radius-md, a thumb-sized target. #}
+{% macro button(url) -%}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px 0;">
-  <tr><td bgcolor="#e5484d" style="border-radius:12px;">
-    <a href="{{ url }}" style="display:inline-block;padding:13px 24px;font-size:15px;line-height:1.2;font-weight:600;letter-spacing:-0.01em;color:#ffffff;text-decoration:none;border-radius:12px;">{{ caller() }}</a>
+  <tr><td bgcolor="#e5484d" style="background:#e5484d;border-radius:12px;">
+    <a href="{{ url }}" style="display:inline-block;padding:14px 26px;font-size:16px;line-height:1.2;font-weight:600;letter-spacing:-0.01em;color:#ffffff;text-decoration:none;border-radius:12px;">{{ caller() }}</a>
   </td></tr>
 </table>
-{% endmacro %}
+{%- endmacro %}
+
+{# A secondary action, as a plain link. #}
+{% macro text_link(url) -%}
+<a href="{{ url }}" style="color:#f5f5f7;text-decoration:underline;text-decoration-color:#6e6e73;text-underline-offset:3px;">{{ caller() }}</a>
+{%- endmacro %}
+
+{# A raised panel for information that belongs together. #}
+{% macro info_card(margin="0 0 20px 0") -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:{{ margin }};">
+  <tr><td bgcolor="#252527" style="background:#252527;border:1px solid #353537;border-radius:14px;padding:18px 20px;">{{ caller() }}</td></tr>
+</table>
+{%- endmacro %}
+
+{# Label and value pairs, e.g. a security event. `rows` is [(label, value)];
+   a row whose value is empty is left out rather than shown blank. #}
+{% macro details(rows, caption="") -%}
+<table role="table" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#252527" style="margin:0 0 20px 0;background:#252527;border:1px solid #353537;border-radius:14px;border-collapse:separate;">
+  {% if caption %}<caption style="text-align:left;padding:0 0 8px 2px;font-size:12px;line-height:1.4;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#a1a1a6;">{{ caption }}</caption>{% endif %}
+  {% set shown = rows | selectattr(1) | list %}
+  {% for label, value in shown %}
+  <tr>
+    <th scope="row" align="left" valign="top" class="nl-dt" style="padding:12px 12px 12px 20px;width:38%;font-size:14px;line-height:1.5;font-weight:400;color:#a1a1a6;{% if not loop.last %}border-bottom:1px solid #353537;{% endif %}">{{ label }}</th>
+    <td align="left" valign="top" style="padding:12px 20px 12px 0;font-size:14px;line-height:1.5;font-weight:500;color:#f5f5f7;word-break:break-word;{% if not loop.last %}border-bottom:1px solid #353537;{% endif %}">{{ value }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{%- endmacro %}
+
+{# A callout with a coloured edge. tone: warning (amber), success (green), info (neutral). #}
+{% macro notice(tone="info", icon_name=none, title="") -%}
+{% set edge = {'warning': '#e0a93b', 'success': '#3dbe72', 'danger': '#e5484d'}.get(tone, '#6e6e73') %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">
+  <tr><td bgcolor="#252527" style="background:#252527;border:1px solid #353537;border-left:3px solid {{ edge }};border-radius:12px;padding:16px 18px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+      {% if icon_name %}<td width="30" valign="top" style="width:30px;padding:1px 10px 0 0;">{{ icon(icon_name, 20) }}</td>{% endif %}
+      <td valign="top" style="font-size:14px;line-height:1.6;color:#f5f5f7;">
+        {% if title %}<p style="margin:0 0 4px 0;font-size:15px;line-height:1.4;font-weight:600;color:#f5f5f7;">{{ title }}</p>{% endif %}
+        <div style="color:#d1d1d6;">{{ caller() }}</div>
+      </td>
+    </tr></table>
+  </td></tr>
+</table>
+{%- endmacro %}
+
+{# A date or time limit, set apart so it is found at a glance. Never a
+   countdown: the email may be opened days later. #}
+{% macro deadline(label, value, icon_name="icon-clock-warning") -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">
+  <tr><td bgcolor="#252527" style="background:#252527;border:1px solid #353537;border-radius:14px;padding:16px 20px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td width="34" valign="middle" style="width:34px;padding-right:12px;">{{ icon(icon_name, 22) }}</td>
+      <td valign="middle">
+        <p style="margin:0;font-size:12px;line-height:1.4;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#a1a1a6;">{{ label }}</p>
+        <p style="margin:2px 0 0 0;font-size:18px;line-height:1.35;font-weight:600;letter-spacing:-0.01em;color:#f5f5f7;">{{ value }}</p>
+      </td>
+    </tr></table>
+  </td></tr>
+</table>
+{%- endmacro %}
+
+{# The invitation code: the thing the email is for, so it is the biggest thing
+   in it. The code is plain selectable text, exactly as issued. #}
+{% macro code_box(code, label="Your invitation code") -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 24px 0;">
+  <tr><td align="center" bgcolor="#252527" style="background:#252527;border:1px solid #6b2a2d;border-radius:16px;padding:20px 16px 18px 16px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
+      <td valign="middle" style="padding-right:8px;">{{ icon('icon-ticket-brand', 18) }}</td>
+      <td valign="middle" style="font-size:12px;line-height:1.4;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#a1a1a6;">{{ label }}</td>
+    </tr></table>
+    <p class="nl-code" style="margin:12px 0 10px 0;font-family:'SF Mono',SFMono-Regular,ui-monospace,Menlo,Consolas,'Liberation Mono',monospace;font-size:26px;line-height:1.3;font-weight:600;letter-spacing:0.12em;color:#f5f5f7;word-break:break-all;">{{ code }}</p>
+    <p style="margin:0;font-size:13px;line-height:1.5;color:#a1a1a6;">Works once, for one account. Keep it to yourself.</p>
+  </td></tr>
+</table>
+{%- endmacro %}
+
+{# Numbered steps. `steps` is [(title, body)]. #}
+{% macro steps(items) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">
+  {% for title, body in items %}
+  <tr>
+    <td width="40" valign="top" style="width:40px;padding:0 12px {{ '0' if loop.last else '16px' }} 0;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="28" height="28" align="center" valign="middle" bgcolor="#3a1d1f" style="width:28px;height:28px;background:#3a1d1f;border-radius:14px;font-size:14px;line-height:28px;font-weight:600;color:#ff8589;">{{ loop.index }}</td></tr></table>
+    </td>
+    <td valign="top" style="padding:3px 0 {{ '0' if loop.last else '16px' }} 0;">
+      <p style="margin:0 0 2px 0;font-size:16px;line-height:1.4;font-weight:600;color:#f5f5f7;">{{ title }}</p>
+      <p style="margin:0;font-size:14px;line-height:1.55;color:#a1a1a6;">{{ body }}</p>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{%- endmacro %}
+
+{# Feature rows: the app's own icon, the name, one line on what it is for.
+   `items` is [(icon, name, description)]. #}
+{% macro feature_table(items) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#252527" style="margin:0 0 24px 0;background:#252527;border:1px solid #353537;border-radius:14px;border-collapse:separate;">
+  {% for icon_name, name, description in items %}
+  <tr>
+    <td width="44" valign="top" style="width:44px;padding:14px 0 14px 18px;{% if not loop.last %}border-bottom:1px solid #353537;{% endif %}">{{ icon(icon_name, 22) }}</td>
+    <td valign="top" style="padding:13px 18px 13px 12px;{% if not loop.last %}border-bottom:1px solid #353537;{% endif %}">
+      <p style="margin:0;font-size:15px;line-height:1.4;font-weight:600;color:#f5f5f7;">{{ name }}</p>
+      <p style="margin:2px 0 0 0;font-size:14px;line-height:1.5;color:#a1a1a6;">{{ description }}</p>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{%- endmacro %}
+
+{# What a connected app may and may not do. `items` is [(allowed, text)]. #}
+{% macro permission_list(items) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">
+  {% for allowed, text in items %}
+  <tr>
+    <td width="26" valign="top" style="width:26px;padding:2px 10px 10px 0;font-size:15px;line-height:1.4;font-weight:700;color:{{ '#3dbe72' if allowed else '#8e8e93' }};"><span role="img" aria-label="{{ 'Allowed' if allowed else 'Not allowed' }}">{{ '&#10003;' | safe if allowed else '&#10005;' | safe }}</span></td>
+    <td valign="top" style="padding:0 0 10px 0;font-size:15px;line-height:1.5;color:{{ '#f5f5f7' if allowed else '#a1a1a6' }};">{{ text }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{%- endmacro %}
+
+{# Neural Log beside the connected app. Branding is decided by the app's
+   verified redirect host (mcp_auth.app_brand), never by the name it gave:
+   'claude' shows Claude's mark; 'chatgpt' its name in text (OpenAI asks third
+   parties to use words, not its logo); anything else a plug. #}
+{% macro app_identity(brand, name) -%}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;">
+  <tr>
+    <td width="52" height="52" align="center" valign="middle" bgcolor="#252527" style="width:52px;height:52px;background:#252527;border:1px solid #353537;border-radius:14px;"><img src="{{ asset('logo') }}" width="30" height="30" alt="Neural Log" style="display:block;border:0;width:30px;height:30px;"></td>
+    <td valign="middle" style="padding:0 12px;font-size:18px;line-height:1;color:#6e6e73;" aria-hidden="true">&#8644;</td>
+    <td height="52" align="center" valign="middle" bgcolor="#252527" style="{% if brand == 'chatgpt' %}padding:0 14px;{% else %}width:52px;{% endif %}height:52px;background:#252527;border:1px solid #353537;border-radius:14px;">
+      {%- if brand == 'claude' -%}<img src="{{ asset('brand-claude') }}" width="28" height="28" alt="Claude" style="display:block;border:0;width:28px;height:28px;margin:0 auto;">
+      {%- elif brand == 'chatgpt' -%}<span style="font-size:15px;line-height:1;font-weight:600;color:#f5f5f7;white-space:nowrap;">ChatGPT</span>
+      {%- else -%}<img src="{{ asset('icon-plug-muted') }}" width="24" height="24" alt="{{ name }}" style="display:block;border:0;width:24px;height:24px;margin:0 auto;">{%- endif -%}
+    </td>
+  </tr>
+</table>
+{%- endmacro %}
+
+{# Someone else's words (a request note, a sample message), set apart and in
+   quotation so nobody mistakes them for Neural Log's. #}
+{% macro quote(label="") -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">
+  <tr><td bgcolor="#252527" style="background:#252527;border:1px solid #353537;border-left:3px solid #6e6e73;border-radius:12px;padding:14px 18px;">
+    {% if label %}<p style="margin:0 0 6px 0;font-size:12px;line-height:1.4;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#a1a1a6;">{{ label }}</p>{% endif %}
+    <p style="margin:0;font-size:15px;line-height:1.6;color:#f5f5f7;white-space:pre-line;word-break:break-word;">{{ caller() }}</p>
+  </td></tr>
+</table>
+{%- endmacro %}
+
+{# A chat bubble: what talking to Pulse looks like. #}
+{% macro chat_bubble(who, text, mine=true) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px 0;"><tr>
+  <td align="{{ 'right' if mine else 'left' }}">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="max-width:88%;"><tr>
+      <td bgcolor="{{ '#3a1d1f' if mine else '#2c2c2e' }}" style="background:{{ '#3a1d1f' if mine else '#2c2c2e' }};border-radius:14px;padding:10px 14px;">
+        <p style="margin:0 0 2px 0;font-size:11px;line-height:1.3;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;color:#a1a1a6;">{{ who }}</p>
+        <p style="margin:0;font-size:15px;line-height:1.5;color:#f5f5f7;">{{ text }}</p>
+      </td>
+    </tr></table>
+  </td>
+</tr></table>
+{%- endmacro %}
+
+{# A hairline between sections. #}
+{% macro divider(margin="24px 0") -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:{{ margin }};"><tr><td height="1" bgcolor="#353537" style="height:1px;background:#353537;font-size:0;line-height:0;">&nbsp;</td></tr></table>
+{%- endmacro %}
+
+{# ---- The weekly letter's paper (weekly_letter.html), after the Feed's newspaper. ---- #}
+
+{# A newspaper rule: one line, or a thick-and-thin double. #}
+{% macro np_rule(double=false, margin="0") -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:{{ margin }};">
+  <tr><td height="{{ 3 if double else 1 }}" bgcolor="#1b1915" style="height:{{ 3 if double else 1 }}px;background:#1b1915;font-size:0;line-height:0;">&nbsp;</td></tr>
+  {% if double %}<tr><td height="2" style="height:2px;font-size:0;line-height:0;">&nbsp;</td></tr><tr><td height="1" bgcolor="#1b1915" style="height:1px;background:#1b1915;font-size:0;line-height:0;">&nbsp;</td></tr>{% endif %}
+</table>
+{%- endmacro %}
+
+{# The nameplate: the paper's name between rules, with the edition line. #}
+{% macro np_masthead(left, right, centre) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td align="left" style="padding:0 0 8px 0;font-family:Georgia,'Times New Roman',Times,serif;font-size:11px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#5c574d;">{{ left }}</td>
+    <td align="right" style="padding:0 0 8px 0;font-family:Georgia,'Times New Roman',Times,serif;font-size:11px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#5c574d;">{{ right }}</td>
+  </tr>
+</table>
+{{ np_rule(double=true) }}
+<h1 class="np-title" style="margin:14px 0 10px 0;text-align:center;font-family:Georgia,'Times New Roman',Times,serif;font-size:40px;line-height:1.05;font-weight:700;letter-spacing:-0.01em;color:#1b1915;">The Weekly Letter</h1>
+{{ np_rule() }}
+<p style="margin:0;padding:7px 0;text-align:center;font-family:Georgia,'Times New Roman',Times,serif;font-size:12px;line-height:1.4;letter-spacing:0.08em;text-transform:uppercase;color:#3d3930;">{{ centre }}</p>
+{{ np_rule(double=true) }}
+{%- endmacro %}
+
+{# A section head on the paper: small capitals over a rule. #}
+{% macro np_section(title) -%}
+<p style="margin:28px 0 0 0;padding:0 0 6px 0;font-family:Georgia,'Times New Roman',Times,serif;font-size:12px;line-height:1.4;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#1b1915;">{{ title }}</p>
+{{ np_rule() }}
+{%- endmacro %}
+
+{# The week's figures, this week beside last. `rows` holds dicts from
+   email_letter.metrics(): label, value, previous, note. A dash is a week with
+   no observations; a 0 is a recorded zero. #}
+{% macro metric_table(rows, compare) -%}
+<table role="table" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 0 0;border-collapse:collapse;font-family:Georgia,'Times New Roman',Times,serif;">
+  <caption style="text-align:left;padding:0 0 8px 0;font-size:13px;line-height:1.5;font-style:italic;color:#5c574d;">A dash means nothing was recorded; a zero is a recorded zero.</caption>
+  <thead><tr>
+    <th scope="col" align="left" style="padding:6px 8px 6px 0;border-bottom:1px solid #1b1915;font-size:11px;line-height:1.3;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#3d3930;">Measure</th>
+    <th scope="col" align="right" style="padding:6px 0 6px 8px;border-bottom:1px solid #1b1915;font-size:11px;line-height:1.3;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#3d3930;">This week</th>
+    {% if compare %}<th scope="col" align="right" style="padding:6px 0 6px 12px;border-bottom:1px solid #1b1915;font-size:11px;line-height:1.3;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#3d3930;">Last week</th>{% endif %}
+  </tr></thead>
+  <tbody>
+  {% for row in rows %}
+  <tr>
+    <th scope="row" align="left" valign="top" style="padding:9px 8px 9px 0;border-bottom:1px solid #cfc8b8;font-size:15px;line-height:1.35;font-weight:400;color:#1b1915;">{{ row.label }}{% if row.note %}<br><span style="font-size:12px;font-style:italic;color:#5c574d;">{{ row.note }}</span>{% endif %}</th>
+    <td align="right" valign="top" style="padding:9px 0 9px 8px;border-bottom:1px solid #cfc8b8;font-size:15px;line-height:1.35;font-weight:700;color:#1b1915;white-space:nowrap;">{{ row.value }}</td>
+    {% if compare %}<td align="right" valign="top" style="padding:9px 0 9px 12px;border-bottom:1px solid #cfc8b8;font-size:15px;line-height:1.35;color:#5c574d;white-space:nowrap;">{{ row.previous }}</td>{% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{%- endmacro %}

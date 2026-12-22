@@ -254,6 +254,7 @@ def _tell_admins(conn, name, email, note):
         if mailer.looks_like_email(admin['email']):
             mailer.enqueue(conn, 'admin_new_request', admin['email'], {
                 'username': admin['username'], 'name': name, 'email': email, 'note': note or '',
+                'requested_at': mailer.now_utc().strftime('%A %d %B %Y at %H:%M UTC'),
                 'admin_url': f'{admin_center_url()}/#/access'})
 
 

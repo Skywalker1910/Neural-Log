@@ -1,14 +1,22 @@
 {% extends "email/base.txt" %}
 {% block body %}
-Hi {{ username }},
+YOUR ACCOUNT IS SCHEDULED FOR DELETION
 
-You asked to delete your Neural Log account, so it is switched off and every device has been signed out. Nothing is erased yet.
+Hi {{ username }}, you asked to delete your Neural Log account. It's switched off and every device has been signed out, but nothing is erased yet.
 
-On {{ purge_date }} the account and everything in it is deleted for good: check-ins, workouts, meals, study sessions, goals, notes and what Pulse remembers.
+Account: {{ username }}
+Status:  Switched off, can be restored
+Deleted for good on: {{ purge_date }}
 
-Changed your mind? Sign in with your username and password before then and choose Restore my account. Everything comes back as it was. The same page has Download my data, if you want a copy to keep either way.
+What will be deleted
+The account and everything in it: check-ins, workouts, meals, study sessions, goals, notes and what Pulse remembers.
 
-{{ login_url }}
+Changed your mind?
+Sign in with your username and password before then and choose Restore my account. Everything comes back as it was. The same page has Download my data, if you'd like a copy either way.
 
-Connected apps were disconnected and stay that way after a restore. If you did not ask for this, sign in and restore the account, then change your password.
+Sign in to restore: {{ login_url }}
+
+Connected apps were disconnected and stay that way after a restore.
+
+Didn't ask for this? Sign in and restore the account, then change your password.
 {% endblock %}

@@ -1,6 +1,11 @@
 {% extends "email/base.txt" %}
+{% set account_mail = false %}
 {% block body %}
+ABOUT YOUR REQUEST
+
 Thank you for asking for a Neural Log account. We can't offer one right now.
 
-Neural Log is small and run by a few people, so places are limited. Thanks for your interest, and you are welcome to ask again later.
+Neural Log is a small service and places are limited, so this isn't a judgement about you. You're welcome to ask again later.
+
+Nothing was set up for this address, and you don't need to do anything.
 {% endblock %}

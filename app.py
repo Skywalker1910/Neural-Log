@@ -7,6 +7,7 @@ import io
 import sqlite3
 import io
 import json
+import re
 from pathlib import Path
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
@@ -767,7 +768,15 @@ def safe_next(raw):
     raw = raw if isinstance(raw, str) else ''
     if raw.startswith('/oauth/authorize?') and '\\' not in raw and len(raw) < 4000:
         return raw
+    # And one edition of the weekly letter, the link its email carries.
+    # Matched whole, so nothing else can ride along.
+    if _EDITION_LINK.fullmatch(raw):
+        return raw
     return None
+
+
+#: /feed?edition=2026-12-20 - the weekly letter email's link (email_letter.letter_url).
+_EDITION_LINK = re.compile(r'/feed\?edition=\d{4}-\d{2}-\d{2}')
 
 
 def render_login_page():
@@ -1258,6 +1267,10 @@ def index(_subpath=''):
     if _subpath.startswith(SERVER_PREFIXES):
         abort(404)
     if 'user_id' not in session:
+        # The letter email's link to one edition survives signing in.
+        edition = request.args.get('edition') if _subpath == 'feed' else None
+        if isinstance(edition, str) and safe_next(f'/feed?edition={edition}'):
+            return redirect(url_for('login', next=f'/feed?edition={edition}'))
         return redirect(url_for('login'))
     return serve_spa_shell()
 

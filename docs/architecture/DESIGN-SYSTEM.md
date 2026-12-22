@@ -540,3 +540,12 @@ every other page title. Below that is a 2x2 grid:
 `BookFan` computes the positions rather than leaving them to flex, because each
 book moves by a different amount depending on which one is revealed. CSS has no
 way to say "everything after the hovered sibling".
+
+## Email
+
+Email follows the app's tokens, written out inline because mail clients ignore
+style sheets. The card, line, ink, brand red and category accents are the ones
+here. Icons are the same Lucide icons, drawn as PNGs in their accent colours.
+The weekly letter uses the Feed's newspaper paper and ink. The components, the
+image allowlist and the catalogue are in
+[EMAIL.md](../operations/EMAIL.md#how-it-looks).

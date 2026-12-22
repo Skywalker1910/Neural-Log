@@ -5,6 +5,42 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## Unreleased
+
+### Every email redesigned, and the weekly letter arrives as a newspaper
+
+The emails all looked the same: paragraphs in a card. Each now has a layout
+for what it says, built from shared components and the app's own icons.
+
+- **Components.** `templates/email/_macros.html` gains an event table, notices,
+  a deadline panel, the invitation code box, numbered steps, a feature table, a
+  permission list, the connected-app pair and the newspaper pieces. Every kind's
+  HTML and plain text is rewritten in shorter, plainer words.
+- **Icons.** The app's Lucide icons, in its accent colours, as small PNGs
+  (`frontend/scripts/email-assets.mjs`), attached inside the message. Only names
+  on `mailer.EMAIL_ASSETS` can be used or attached, each once.
+- **Connected apps.** The email shows Neural Log beside the app, an event table,
+  and what the app may and may not do. Claude's mark appears only for Claude's
+  verified host; ChatGPT is named in text (OpenAI asks for words, not its
+  logo); any other app gets a plug.
+- **The weekly letter in full** is the Feed's newspaper on warm paper:
+  - masthead, edition number, headline, byline and the analysis, all from the
+    stored report (no second model call);
+  - the week in numbers: totals and honest averages, with dashes for days not
+    recorded, last week beside it and a small bar chart.
+
+  The notice mode still says nothing about the week. Subjects and preheaders
+  carry only dates.
+- **Edition links.** The letter's button opens `/feed?edition=<week_end>`. It
+  survives signing in (`app.safe_next` allows that one exact shape), and the
+  Feed opens that edition, or says it isn't there and shows the latest.
+- **Product news** can have `## ` sections (New, Improvements, Fixes get icons).
+  Old campaigns render as before. The test send is labelled as one.
+- **The catalogue.** `python scripts/email_catalogue.py` renders every kind and
+  variant from the production templates with synthetic data
+  (`email_samples.py`) into `.tmp/email-catalogue/`, at desktop and phone
+  widths, beside the plain text.
+
 ## v2.8.1 - Pulse notes expire, and only the most pressing show
 
 ### Pulse notes expire, and only the most pressing show

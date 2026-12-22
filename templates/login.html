@@ -391,7 +391,7 @@
         <img class="mark" src="/logo-192.png" width="64" height="64" alt="" aria-hidden="true" />
 
         <h1>Neural Log</h1>
-        <p class="tagline">{% if next_url %}Sign in to connect an app to your log.{% else %}Track what you actually did.{% endif %}</p>
+        <p class="tagline">{% if next_url and next_url.startswith('/oauth/') %}Sign in to connect an app to your log.{% elif next_url %}Sign in to read this edition of your letter.{% else %}Track what you actually did.{% endif %}</p>
 
         {# "Request access" is a tab wherever an invite is needed to join; an
            open instance needs no request, so it keeps two tabs. #}

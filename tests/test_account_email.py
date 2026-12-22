@@ -449,7 +449,7 @@ def test_resetting_the_password(client, app_module):
     assert login(client, password='brand-new-pw').get_json()['success']
 
     [changed] = _outbox(app_module, 'password_changed')
-    assert changed['to_address'] == 'alice@example.com' and 'with a reset link' in changed['text_body']
+    assert changed['to_address'] == 'alice@example.com' and 'Password reset link' in changed['text_body']
     # Spent.
     again = client.post('/api/password/reset', json={'token': token, 'password': 'another-pw'})
     assert again.status_code == 400 and again.get_json()['error'] == 'expired'
