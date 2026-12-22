@@ -84,8 +84,26 @@ someone who never logs meals is nagging, not help.
   kind has a window. A box that was down at 3 PM writes the lunch note at 3:20
   if lunch is still missing; one that was down until 7 PM writes nothing.
 - **Everything can be switched off**, per kind or all at once, in Settings.
-- **Opening Pulse reads them.** The dot on the launcher clears, and notes
-  older than two weeks drop out of the inbox.
+- **Opening Pulse reads them.** The dot on the launcher clears.
+- **Notes expire.** A note is about a moment, so it leaves with it
+  (`LIFETIME_DAYS` in `assistant/proactive.py`). Expiry follows each person's
+  own time zone:
+
+  | Kind | Leaves the panel |
+  |---|---|
+  | `brief` ("Your Monday"), `streak`, `lunch`, `study`, `task` | when that day ends |
+  | `wrapup` | when the next day ends |
+  | `goal` | two days after the day it was written |
+
+- **Only the most pressing few.** The panel shows four live notes, most
+  pressing first (`PRIORITY`): streak, tasks due, the brief, a goal deadline,
+  study, lunch, the wrap-up, and newer before older within a kind.
+  `GET /api/pulse/notes` returns those four and `waiting`, the count behind
+  them. Dismissing one lets the next in.
+- **Expired notes are deleted.** About once an hour the scheduler deletes
+  notes two days past their expiry (`prune`). The margin covers every time
+  zone, and keeps a goal note past the goal rule's three-day look-back, so
+  a deadline is never announced again sooner than it should be.
 
 ## Where a note shows, and what its button does
 

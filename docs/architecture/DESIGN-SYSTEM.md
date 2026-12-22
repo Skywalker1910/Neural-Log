@@ -217,7 +217,7 @@ border, so a card reads as part of the conversation rather than a dialog over it
 | `QuizCard` | A self-quiz, one question at a time, marked on each tap |
 | `WorkoutRowsCard` | A training session with per-set numbers rather than one set of numbers for every exercise |
 | `RecipeBookOffer` | After a dish from a photo is logged, offers to add it to the recipe book |
-| `PulseNotesInbox` | Notes Pulse left on its own, at the top of the panel; three at most before "more" |
+| `PulseNotesInbox` | Notes Pulse left on its own, at the top of the panel; the four most pressing live notes, and how many wait behind them |
 | `ReplyFeedback` | Thumbs up or down, stored against the turn's trace |
 | `ViaAssistant` | A quiet mark on a row entered or last changed through Pulse |
 

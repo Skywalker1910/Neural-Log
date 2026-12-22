@@ -35,6 +35,12 @@ use - and writes the ones whose condition holds:
 - nothing during the person's quiet hours;
 - every kind can be switched off, and so can the whole thing;
 - `task` and `goal` are folded into the morning brief when there is one;
+- notes expire. One about a day (the brief, streak, lunch, study, tasks due)
+  leaves the panel when that day ends in the person's time zone; the evening
+  wrap-up lasts through the next day, a goal deadline two more days
+  (`LIFETIME_DAYS`). The panel shows the four most pressing live notes
+  (`PRIORITY`); dismissing one lets the next in. Expired notes are deleted
+  about once an hour (`prune`);
 - catch-up without backlog: only *today's* local date is ever considered, and
   each kind has a window it may be written in. A box that was down at 3 PM
   writes the lunch note at 3:20 if lunch is still missing; one that was down
@@ -103,7 +109,20 @@ ACCOUNT_KEYS = ('time_zone',)
 #: The columns of pulse_preferences this module reads and writes.
 STORED = tuple(key for key in DEFAULTS if key not in ACCOUNT_KEYS)
 #: How long a note stays in the inbox.
-NOTES_DAYS = 14
+#: How long a note stays: through the end of its own local day plus this
+#: many days. A brief is about its morning; "Your Monday" is noise by Tuesday.
+LIFETIME_DAYS = {'brief': 0, 'streak': 0, 'lunch': 0, 'study': 0, 'task': 0, 'wrapup': 1, 'goal': 2}
+#: Most pressing first: a streak ends at midnight, tasks are due today, the
+#: brief plans the day; a goal has days left; lunch and the wrap-up can wait.
+PRIORITY = ('streak', 'task', 'brief', 'goal', 'study', 'lunch', 'wrapup')
+#: The panel shows this many; the rest wait their turn.
+SHOWN = 4
+#: Expired notes are deleted this many days after they expire. The margin
+#: covers every time zone, and keeps a goal note past rule_goal's three-day
+#: look-back so the same deadline is not announced again.
+KEEP_EXPIRED_DAYS = 2
+PRUNE_EVERY = timedelta(hours=1)
+_last_prune = None
 BOOLEAN_PREFS = tuple(key for key, value in DEFAULTS.items() if isinstance(value, bool))
 TIME_PREFS = ('brief_time', 'wrapup_time', 'quiet_start', 'quiet_end')
 
@@ -180,11 +199,48 @@ def save_preferences(conn, user_id, changes):
     return prefs
 
 
+def utcnow():
+    """The clock the inbox reads. A function so tests can set it."""
+    return datetime.now(timezone.utc)
+
+
+def live_notes(conn, user_id, now=None):
+    """This person's notes that have not expired or been dismissed, most pressing first."""
+    zone = _zone(time_zones.user_time_zone(conn, user_id))
+    today = (now or utcnow()).astimezone(zone).date()
+    oldest = today - timedelta(days=max(LIFETIME_DAYS.values()))
+    rows = conn.execute(
+        'SELECT * FROM pulse_notes WHERE user_id = ? AND dismissed_at IS NULL AND local_date >= ?',
+        (user_id, _iso(oldest))).fetchall()
+
+    def live(row):
+        try:
+            day = _date.fromisoformat(row['local_date'][:10])
+        except ValueError:
+            return False
+        return day + timedelta(days=LIFETIME_DAYS.get(row['kind'], 0)) >= today
+
+    def rank(row):
+        kind = PRIORITY.index(row['kind']) if row['kind'] in PRIORITY else len(PRIORITY)
+        return (kind, -_date.fromisoformat(row['local_date'][:10]).toordinal(), -row['id'])
+
+    return sorted((row for row in rows if live(row)), key=rank)
+
+
 def unread_count(conn, user_id):
-    """Notes not yet read or dismissed, for the dot on the launcher."""
-    return conn.execute(
-        'SELECT COUNT(*) FROM pulse_notes WHERE user_id = ? AND read_at IS NULL AND dismissed_at IS NULL '
-        f"AND created_at >= datetime('now', '-{NOTES_DAYS} days')", (user_id,)).fetchone()[0]
+    """Live notes not yet read, for the dot on the launcher."""
+    return sum(1 for row in live_notes(conn, user_id) if row['read_at'] is None)
+
+
+def prune(conn, now):
+    """Delete notes well past their expiry. Returns how many. The caller commits."""
+    today = now.date()
+    removed = 0
+    for kind, days in LIFETIME_DAYS.items():
+        cutoff = today - timedelta(days=days + KEEP_EXPIRED_DAYS)
+        removed += conn.execute('DELETE FROM pulse_notes WHERE kind = ? AND local_date < ?',
+                                (kind, _iso(cutoff))).rowcount
+    return removed
 
 
 # --- time ----------------------------------------------------------------------
@@ -610,6 +666,13 @@ def run_due(get_db_connection, now=None, holder=None, push_sender=None, client_f
     try:
         if not _acquire(conn, holder):
             return None
+        global _last_prune
+        if _last_prune is None or not timedelta(0) <= now - _last_prune < PRUNE_EVERY:
+            removed = prune(conn, now)
+            conn.commit()
+            _last_prune = now
+            if removed:
+                log.info('pulse notes: deleted %s expired', removed)
         rows = conn.execute(
             'SELECT u.id, COALESCE(u.is_synthetic, 0) AS synthetic, u.time_zone AS account_time_zone, '
             'p.* FROM users u '

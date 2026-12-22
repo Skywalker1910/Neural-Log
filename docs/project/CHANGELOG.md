@@ -5,6 +5,22 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## Unreleased
+
+### Pulse notes expire, and only the most pressing show
+
+Notes from two days ago were stacking up in the Pulse panel: yesterday's
+"Your Monday" under today's "Your Tuesday".
+
+- **Expiry.** A note about a day leaves when that day ends, in the person's own
+  time zone: the morning brief, the streak, lunch, study and tasks-due notes.
+  The evening wrap-up lasts through the next day, a goal deadline two more days.
+- **Priority.** The panel shows the four most pressing live notes (streak, tasks
+  due, brief, goal, study, lunch, wrap-up) with "N more after these"; dismissing
+  one lets the next in. The launcher's dot counts live notes only.
+- **Space.** The scheduler deletes notes two days past expiry, about once an
+  hour. Nothing else changes about what Pulse writes or when.
+
 ## v2.8.0 - The admin center wears the Neural Log mark, and shows its devices
 
 ### The admin center wears the Neural Log mark, and shows its devices

@@ -28,8 +28,6 @@ PUSH_HOSTS = (
     'push.apple.com',                                     # Safari, iPhone home-screen apps
     'notify.windows.com',                                 # Edge on Windows
 )
-NOTES_SHOWN = 20
-NOTES_DAYS = proactive.NOTES_DAYS
 
 
 def init_pulse(app, get_db_connection, login_required):
@@ -66,11 +64,12 @@ unread_count = proactive.unread_count
 def list_notes():
     conn = _get_db()
     try:
-        rows = conn.execute(
-            'SELECT * FROM pulse_notes WHERE user_id = ? AND dismissed_at IS NULL '
-            f"AND created_at >= datetime('now', '-{NOTES_DAYS} days') ORDER BY id DESC LIMIT ?",
-            (_uid(), NOTES_SHOWN)).fetchall()
-        return jsonify({'notes': [_note(row) for row in rows], 'unread': unread_count(conn, _uid())})
+        # Live notes only, most pressing first; a few at a time, the rest wait
+        # for a dismissal (assistant/proactive.py, LIFETIME_DAYS and PRIORITY).
+        rows = proactive.live_notes(conn, _uid())
+        return jsonify({'notes': [_note(row) for row in rows[:proactive.SHOWN]],
+                        'waiting': max(0, len(rows) - proactive.SHOWN),
+                        'unread': sum(1 for row in rows if row['read_at'] is None)})
     finally:
         conn.close()
 
