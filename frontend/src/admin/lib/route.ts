@@ -9,7 +9,7 @@ import { useSyncExternalStore } from 'react'
  * it serves admin.html at `/` and nothing else.
  */
 
-export const ZONE_IDS = ['overview', 'people', 'access', 'email', 'pulse', 'content', 'security', 'system'] as const
+export const ZONE_IDS = ['overview', 'people', 'access', 'email', 'pulse', 'content', 'security', 'devices', 'system'] as const
 export type ZoneId = (typeof ZONE_IDS)[number]
 
 export interface AdminRoute {

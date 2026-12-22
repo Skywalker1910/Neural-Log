@@ -49,6 +49,9 @@ MAX_FAILURES_PER_USERNAME = 5
 MAX_FAILURES_PER_IP = 20
 
 FINGERPRINT_HEADER = 'X-Client-Cert-Fingerprint'
+# The whole certificate, DER in base64, also from Caddy. Shown in the Devices
+# zone, and believed only when it hashes to the fingerprint above.
+CERTIFICATE_HEADER = 'X-Client-Cert-DER'
 SESSION_COOKIE_SECURE = '__Host-nl_admin'
 SESSION_COOKIE_LOCAL = 'nl_admin'
 
@@ -99,6 +102,62 @@ def normalise_fingerprint(raw):
 
 def presented_fingerprint():
     return normalise_fingerprint(request.headers.get(FINGERPRINT_HEADER))
+
+
+def presented_certificate():
+    """What the device's certificate says, or None without one.
+
+    Display only: nothing is decided on it. It counts only when its SHA-256 is
+    the fingerprint Caddy passed, so it is the certificate the handshake used.
+    """
+    raw = request.headers.get(CERTIFICATE_HEADER) or ''
+    fingerprint = presented_fingerprint()
+    if not raw or not fingerprint or len(raw) > 16384:
+        return None
+    try:
+        der = base64.b64decode(raw, validate=True)
+    except ValueError:
+        return None
+    if not hmac.compare_digest(hashlib.sha256(der).hexdigest(), fingerprint):
+        return None
+    try:
+        from cryptography import x509
+        from cryptography.hazmat.primitives.asymmetric import ec, rsa
+        from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+        cert = x509.load_der_x509_certificate(der)
+
+        def name_part(name, oid):
+            values = name.get_attributes_for_oid(oid)
+            return values[0].value if values else None
+
+        key = cert.public_key()
+        if isinstance(key, rsa.RSAPublicKey):
+            key_text = f'RSA {key.key_size}'
+        elif isinstance(key, ec.EllipticCurvePublicKey):
+            key_text = f'EC {key.curve.name}'
+        else:
+            key_text = type(key).__name__
+        try:
+            usage = cert.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+            client_auth = ExtendedKeyUsageOID.CLIENT_AUTH in usage
+        except x509.ExtensionNotFound:
+            client_auth = False
+        not_after = cert.not_valid_after_utc
+        return {
+            'subject': name_part(cert.subject, NameOID.COMMON_NAME) or cert.subject.rfc4514_string(),
+            'organisation': name_part(cert.subject, NameOID.ORGANIZATION_NAME),
+            'issuer': name_part(cert.issuer, NameOID.COMMON_NAME) or cert.issuer.rfc4514_string(),
+            'serial': format(cert.serial_number, 'x'),
+            'not_before': cert.not_valid_before_utc.isoformat().replace('+00:00', 'Z'),
+            'not_after': not_after.isoformat().replace('+00:00', 'Z'),
+            'days_left': (not_after - now()).days,
+            'key': key_text,
+            'signature': cert.signature_hash_algorithm.name if cert.signature_hash_algorithm else None,
+            'client_auth': client_auth,
+        }
+    except Exception:  # a certificate this cannot read is simply not shown
+        return None
 
 
 def device_matches(enrolled):

@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { KeyRound, LogIn, MonitorX, RotateCw, ShieldCheck } from 'lucide-react'
 
+import logoUrl from '../../assets/brand/logo.png'
+
 import { Button } from '../../components/ui/Button'
 import { Field, TextInput } from '../../components/ui/Field'
 import { ApiError } from '../api/client'
@@ -21,10 +23,17 @@ function Frame({ children }: { children: ReactNode }) {
   return (
     <main id="main" className="admin-auth" data-page-theme="admin">
       <div className="w-full max-w-sm">
-        <p className="mb-6 flex items-center justify-center gap-2 text-label text-ink-muted">
-          <ShieldCheck size={18} className="text-brand" aria-hidden />
-          Neural Log · Admin center
-        </p>
+        {/* The Neural Log mark, the same one as the main app and the tab icon. */}
+        <div className="mb-6 flex flex-col items-center gap-3 text-center" data-testid="admin-brand">
+          <img src={logoUrl} alt="" aria-hidden className="size-14 object-contain" />
+          <div>
+            <p className="text-heading font-semibold tracking-tight text-ink">Neural Log</p>
+            <p className="mt-1 inline-flex items-center gap-1.5 text-meta text-ink-muted">
+              <ShieldCheck size={14} className="text-brand" aria-hidden />
+              Admin center
+            </p>
+          </div>
+        </div>
         <div className="rounded-xl border border-line bg-surface-card p-6 shadow-card">{children}</div>
       </div>
     </main>

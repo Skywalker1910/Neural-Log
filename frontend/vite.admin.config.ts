@@ -12,7 +12,7 @@ import tailwindcss from '@tailwindcss/vite'
 
   The admin backend serves the SPA at `/`, so the page is written out as
   index.html. The main app's public/ folder (service worker, install
-  manifest) is deliberately not used: public-admin/ holds only the favicon.
+  manifest) is deliberately not used: public-admin/ holds only the tab and home-screen icons.
 */
 
 // The admin backend's dev server (python -m admin, port 5001).

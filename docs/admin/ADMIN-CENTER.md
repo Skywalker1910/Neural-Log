@@ -43,7 +43,7 @@ flowchart LR
     device -->|"mTLS: certificate required"| caddy
     other -.->|"handshake refused"| caddy
     caddy -->|"neurallog.adityamore.dev"| app
-    caddy -->|"admin.neurallog.adityamore.dev<br/>+ X-Client-Cert-Fingerprint"| admin
+    caddy -->|"admin.neurallog.adityamore.dev<br/>+ X-Client-Cert-Fingerprint, X-Client-Cert-DER"| admin
     app --- data
     admin --- data
 ```
@@ -137,6 +137,7 @@ opening into a detailed view.
 | **Pulse** | Spend by account and model, recent changes Pulse made, and traces. |
 | **Content** | The shared core survey questions, the edit that used to hang off the admin bit in the main app. |
 | **Security** | The admin audit log, failed sign-ins and lockouts (app and admin), connected apps (OAuth grants) across accounts with revoke, and admin sessions with revoke. |
+| **Devices** | Read-only. This device's certificate (fingerprint, issued to and by, validity and days left, key), the device each admin is enrolled to and when, every device that has had a session, and sign-ins refused for the wrong device. Enrolling or moving a device stays `admin.cli enroll-device` over SSH, so a stolen session can never add a device of its own. |
 | **System** | Data counts, migrations applied, database size, backup status, and which settings are configured (names only, never values). |
 
 ## API
@@ -230,6 +231,14 @@ too.
 - `GET /api/admin/security/sessions` returns `{sessions: [{id, admin, device_label, fingerprint_tail, ip, user_agent, created_at, last_seen_at, expires_at, current}]}`.
 - `POST /api/admin/security/sessions/<id>/revoke`.
 
+**Devices**
+- `GET /api/admin/devices` returns:
+  - `device_check`;
+  - `this_device: {fingerprint, label, enrolled, certificate}`. `certificate` is `{subject, organisation, issuer, serial, not_before, not_after, days_left, key, signature, client_auth}` or null. It is read from `X-Client-Cert-DER`, which Caddy sets from `{http.request.tls.client.certificate_der_base64}`, and believed only when its SHA-256 equals the fingerprint. It is shown, never used to decide anything;
+  - `enrolled: [{admin, you, label, fingerprint, enrolled_at, last_login_at, disabled, active_sessions}]`;
+  - `seen: [{fingerprint, fingerprint_tail, enrolled_for, label, current, first_seen, last_seen, sessions, last_ip, last_user_agent}]`, at most 50;
+  - `refused: {last_30_days, recent: [{username, ip, at}]}`, from `admin_login_attempts` with reason `device`.
+
 **System**
 - `GET /api/admin/stats`: as before, minus `accounts.admins`.
 - `GET /api/admin/system` returns:
@@ -244,7 +253,7 @@ New account requests notify every enabled admin with an `admins.email`.
 
 ## Tables (migration 042)
 
-- **`admins`**: `id`, `username` (unique), `password_hash`, `totp_secret` (Fernet-encrypted under `NEURAL_LOG_ADMIN_KEY`), `totp_last_counter`, `email`, `device_fingerprint`, `device_label`, `disabled_at`, `created_at`, `last_login_at`.
+- **`admins`**: `id`, `username` (unique), `password_hash`, `totp_secret` (Fernet-encrypted under `NEURAL_LOG_ADMIN_KEY`), `totp_last_counter`, `email`, `device_fingerprint`, `device_label`, `disabled_at`, `created_at`, `last_login_at`, and `device_enrolled_at` (044, set by `admin.cli create` and `enroll-device`).
 - **`admin_sessions`**: `id`, `token_hash`, `admin_id`, `device_fingerprint`, `ip`, `user_agent`, `created_at`, `last_seen_at`, `expires_at`, `stepped_up_until`, `revoked_at`.
 - **`admin_audit`**: `id`, `admin_id`, `action`, `target_type`, `target_id`, `detail` (JSON), `outcome`, `ip`, `created_at`.
 - **`admin_login_attempts`**: `id`, `username`, `ip`, `created_at`, `reason`.

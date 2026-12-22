@@ -13,7 +13,7 @@ import pytest
 from flask.testing import FlaskClient
 
 from admin import auth
-from conftest import (ADMIN_DEVICE, ADMIN_PASSWORD, admin_code, fresh_admin_client, make_admin, register,
+from conftest import (ADMIN_DEVICE, ADMIN_PASSWORD, admin_code, assert_admin_only, fresh_admin_client, make_admin, register,
                       register_quietly)
 
 OTHER_DEVICE = 'cd' * 32
@@ -717,3 +717,99 @@ def test_an_invite_code_with_no_user_behind_it_is_valid(app_module):
     finally:
         conn.close()
 
+
+
+# --- the Devices zone -----------------------------------------------------------------
+
+def _device_certificate(days=730):
+    """A client certificate like scripts/admin_device_cert.py makes, as (der, sha256 hex)."""
+    import base64
+    import hashlib
+    from datetime import datetime, timedelta, timezone
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Neural Log admin device: Test')])
+    issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Neural Log Admin CA')])
+    start = datetime.now(timezone.utc) - timedelta(minutes=1)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(issuer).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(start)
+            .not_valid_after(start + timedelta(days=days))
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
+            .sign(key, hashes.SHA256()))
+    der = cert.public_bytes(serialization.Encoding.DER)
+    return base64.b64encode(der).decode(), hashlib.sha256(der).hexdigest()
+
+
+def test_devices_is_the_admin_centers_alone(client):
+    assert_admin_only(client, '/api/admin/devices')
+
+
+def test_devices_lists_the_enrolled_device_and_where_it_was_seen(app_module, admin_client):
+    data = admin_client.get('/api/admin/devices').get_json()
+
+    enrolled = data['enrolled'][0]
+    assert (enrolled['admin'], enrolled['you'], enrolled['label']) == ('boss', True, 'Test laptop')
+    assert enrolled['fingerprint'] == ADMIN_DEVICE and enrolled['active_sessions'] == 1
+    assert data['seen'] == []  # the device check is off here, so no fingerprint was recorded
+    assert data['refused'] == {'last_30_days': 0, 'recent': []}
+
+
+def test_devices_shows_the_certificate_the_handshake_used(app_module, device_check):
+    der, fingerprint = _device_certificate()
+    _, secret = make_admin(app_module, device=fingerprint)
+    client = _on_device(fresh_admin_client(), fingerprint)
+    client.environ_base['HTTP_X_CLIENT_CERT_DER'] = der
+    assert _login(client, secret).status_code == 200
+
+    data = client.get('/api/admin/devices').get_json()
+
+    device = data['this_device']
+    assert device['enrolled'] is True and device['fingerprint'] == fingerprint
+    certificate = device['certificate']
+    assert certificate['subject'] == 'Neural Log admin device: Test'
+    assert certificate['issuer'] == 'Neural Log Admin CA'
+    assert certificate['key'] == 'EC secp256r1' and certificate['client_auth'] is True
+    assert 728 <= certificate['days_left'] <= 730
+    seen = data['seen'][0]
+    assert (seen['fingerprint'], seen['current'], seen['enrolled_for'], seen['sessions']) == (fingerprint, True, 'boss', 1)
+
+
+def test_a_certificate_that_is_not_the_fingerprinted_one_is_not_shown(app_module, device_check):
+    other_der, _ = _device_certificate()
+    _, fingerprint = _device_certificate()
+    _, secret = make_admin(app_module, device=fingerprint)
+    client = _on_device(fresh_admin_client(), fingerprint)
+    client.environ_base['HTTP_X_CLIENT_CERT_DER'] = other_der
+    assert _login(client, secret).status_code == 200
+
+    assert client.get('/api/admin/devices').get_json()['this_device']['certificate'] is None
+    client.environ_base['HTTP_X_CLIENT_CERT_DER'] = 'not base64 at all!'
+    assert client.get('/api/admin/devices').get_json()['this_device']['certificate'] is None
+
+
+def test_devices_counts_sign_ins_refused_for_the_wrong_device(app_module, device_check):
+    _, secret = make_admin(app_module)
+    assert _login(_on_device(fresh_admin_client(), OTHER_DEVICE), secret).status_code == 403
+    client = _on_device(fresh_admin_client(), ADMIN_DEVICE)
+    assert _login(client, secret, offset=1).status_code == 200
+
+    refused = client.get('/api/admin/devices').get_json()['refused']
+    assert refused['last_30_days'] == 1 and refused['recent'][0]['username'] == 'boss'
+
+
+def test_the_cli_records_when_a_device_was_enrolled(app_module, capsys, monkeypatch):
+    from admin import cli
+
+    monkeypatch.setenv('NEURAL_LOG_ADMIN_PASSWORD', ADMIN_PASSWORD)
+    cli.main(['create', '--username', 'chief', '--email', 'chief@example.com', '--device', ADMIN_DEVICE])
+    first = _one(app_module, "SELECT device_enrolled_at FROM admins WHERE username = 'chief'")[0]
+    assert first
+
+    cli.main(['enroll-device', '--username', 'chief', '--device', OTHER_DEVICE])
+    row = _one(app_module, "SELECT device_fingerprint, device_enrolled_at FROM admins WHERE username = 'chief'")
+    assert row['device_fingerprint'] == OTHER_DEVICE and row['device_enrolled_at'] >= first

@@ -86,9 +86,9 @@ def create(args):
         if conn.execute('SELECT 1 FROM admins WHERE username = ?', (username,)).fetchone():
             sys.exit(f'An admin called {username!r} already exists.')
         conn.execute('INSERT INTO admins (username, password_hash, totp_secret, email, device_fingerprint, '
-                     'device_label) VALUES (?, ?, ?, ?, ?, ?)',
+                     'device_label, device_enrolled_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
                      (username, auth.hash_password(password), auth.seal(secret), args.email,
-                      device, args.label))
+                      device, args.label, auth.stamp(auth.now())))
         conn.commit()
     finally:
         conn.close()
@@ -116,8 +116,8 @@ def enroll_device(args):
     conn = _connection()
     try:
         admin = _admin(conn, args.username)
-        conn.execute('UPDATE admins SET device_fingerprint = ?, device_label = COALESCE(?, device_label) '
-                     'WHERE id = ?', (device, args.label, admin['id']))
+        conn.execute('UPDATE admins SET device_fingerprint = ?, device_label = COALESCE(?, device_label), '
+                     'device_enrolled_at = ? WHERE id = ?', (device, args.label, auth.stamp(auth.now()), admin['id']))
         ended = _end_sessions(conn, admin['id'])
         conn.commit()
     finally:
