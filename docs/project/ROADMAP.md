@@ -42,6 +42,7 @@ release by release; [CHANGELOG.md](CHANGELOG.md) has the detail of each.
 | v2.6.0 | Email through Amazon SES: request access and invitations, confirmed addresses, forgot password, the Sunday letter by email, product news, account and security notices | Shipped 2026-12-21 |
 | v2.6.1 | HEAD requests never write: confirmation links survive mail scanners | Shipped 2026-12-21 |
 | v2.7.0 | The admin center as its own app: one device, password and TOTP, zones | Shipped 2026-12-21 |
+| v2.8.0 | Admin center branding and a Devices zone | Shipped 2026-12-21 |
 | Next | **UI improvements** - more pages with fewer boxes | In progress |
 
 Shipping is last. It used to carry a re-platform with it - Next.js 16 on Amplify

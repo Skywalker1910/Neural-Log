@@ -5,7 +5,7 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
-## Unreleased
+## v2.8.0 - The admin center wears the Neural Log mark, and shows its devices
 
 ### The admin center wears the Neural Log mark, and shows its devices
 
