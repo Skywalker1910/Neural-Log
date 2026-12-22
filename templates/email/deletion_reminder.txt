@@ -1,12 +1,12 @@
 {% extends "email/base.txt" %}
 {% block body %}
-Hi {{ username }},
+ONE WEEK LEFT TO KEEP YOUR ACCOUNT
 
-A reminder: your Neural Log account is deleted for good on {{ purge_date }}, along with everything you logged.
+Hi {{ username }}, your Neural Log account and everything you logged will be deleted for good on {{ purge_date }}.
 
-If that is what you want, there is nothing to do. To keep it, sign in before then and choose Restore my account. To keep a copy of your data instead, sign in and choose Download my data.
+If that's what you want, there's nothing to do. To keep the account, sign in before then and choose Restore my account. To keep a copy of your data instead, sign in and choose Download my data.
 
-{{ login_url }}
+Sign in to restore: {{ login_url }}
 
-This is the last email about it. After {{ purge_date }} the account cannot be brought back.
+This is the last email about it. After {{ purge_date }} the account can't be brought back.
 {% endblock %}

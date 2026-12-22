@@ -1,16 +1,15 @@
 {% extends "email/base.html" %}
-{% from "email/_macros.html" import p, muted, button %}
-{% block preheader %}{{ name }} would like an account.{% endblock %}
-{% block heading %}Someone asked for an account{% endblock %}
-{% block body %}
-{% call p() %}Hi {{ username }}, a new request is waiting in the admin center.{% endcall %}
-{% call p() %}<strong>{{ name }}</strong><br>{{ email }}{% endcall %}
-{% if note %}
-{% call muted() %}&ldquo;{{ note }}&rdquo;{% endcall %}
-{% endif %}
+{% from "email/_macros.html" import hero_icon, p, muted, button, details, quote, notice %}
+{% set label_icon = 'icon-user-plus-brand' %}
+{% set account_mail = false %}
+{% block preheader %}A new account request is waiting in the admin center.{% endblock %}
+{% block card %}
+{{ hero_icon('icon-user-plus-brand') }}
+<h1 class="nl-h1" style="margin:0 0 12px 0;font-size:28px;line-height:1.2;font-weight:650;letter-spacing:-0.02em;color:#f5f5f7;">New account request</h1>
+{% call p() %}Hi {{ username }}, someone asked for a Neural Log account. It's waiting in the admin center.{% endcall %}
+{{ details([('Name', name), ('Email', email), ('Requested', requested_at | default(''))], caption='Applicant') }}
+{% if note %}{% call quote('Their note') %}{{ note }}{% endcall %}{% endif %}
+{% call button(admin_url) %}Review request{% endcall %}
+{% call notice('warning', 'icon-shield-alert-warning', 'Treat the request as untrusted') %}Everything above was typed into a public form. Check it before acting on it, and don't follow links it contains.{% endcall %}
+{% call muted() %}The admin center needs your enrolled device, password and authenticator code. Approving sends a single-use invitation code; declining can send a short note, or nothing.{% endcall %}
 {% endblock %}
-{% block action %}{% call button(admin_url) %}Review the request{% endcall %}{% endblock %}
-{% block after %}
-{% call muted() %}Approving sends them a single-use invite code. Declining can send a short note, or nothing. Anything typed into the form is theirs, not ours: check it before you act on it.{% endcall %}
-{% endblock %}
-{% block footer %}You get this because you are an admin of this Neural Log. Opening the link needs your enrolled device. Neural Log never sells or shares your data. <a href="{{ privacy_url }}" style="color:#a1a1a6;">Privacy policy</a>{% endblock %}

@@ -87,7 +87,8 @@ def test_a_confirm_email_is_queued_rendered_and_sent(app_module, client):
     [msg] = mailer.SENT
     assert msg['From'] == 'Neural Log <hello@neurallog.adityamore.dev>'
     assert msg['To'] == 'alice@example.com'
-    assert msg.get_body(('plain',)).get_content().strip().startswith('Hi alice')
+    plain = msg.get_body(('plain',)).get_content().strip()
+    assert plain.startswith('CONFIRM YOUR EMAIL') and 'Hi alice' in plain
     assert 'List-Unsubscribe' not in msg
     sent = _row(app_module, outbox_id)
     assert sent['status'] == 'sent' and sent['message_id']
@@ -273,10 +274,11 @@ def test_the_logo_travels_inside_the_message_and_the_card_is_labelled(app_module
     assert 'src="cid:logo@neurallog"' in html and 'Welcome' in html and '#e5484d' in html
     _send(app_module)
     [msg] = mailer.SENT
-    images = [part for part in msg.walk() if part.get_content_type() == 'image/png']
-    assert len(images) == 1
-    assert images[0]['Content-ID'] == '<logo@neurallog>'
-    assert images[0].get_content() == mailer.LOGO_PATH.read_bytes()
+    images = {part['Content-ID']: part for part in msg.walk() if part.get_content_type() == 'image/png'}
+    # The logo, as before, plus the icons this email shows - each attached once.
+    assert set(images) == {f'<{name}@neurallog>' for name in mailer.assets_in(html)}
+    assert images['<logo@neurallog>'].get_content() == mailer.LOGO_PATH.read_bytes()
+    assert '<icon-mail-check-brand@neurallog>' in images
     assert msg.get_body(('html',)).get_content().count('cid:logo@neurallog') == 1
 
 

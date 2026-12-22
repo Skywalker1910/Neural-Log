@@ -1,15 +1,48 @@
 {% extends "email/base.html" %}
-{% from "email/_macros.html" import p, muted, button %}
-{% block preheader %}Your address is confirmed. Here is where to start.{% endblock %}
-{% block heading %}Welcome, {{ username }}{% endblock %}
-{% block body %}
-{% call p() %}Your email is confirmed, so this address is now your way back in: if you ever forget your password, the sign-in page can send a reset link here.{% endcall %}
-{% call p() %}Three things worth doing first:{% endcall %}
-{% call p() %}<strong style="color:#f5f5f7;">Finish setup.</strong> Your height, weight and targets are what every score is measured against.<br>
-<strong style="color:#f5f5f7;">Check in today.</strong> One minute a day keeps your streak going and pays XP.<br>
-<strong style="color:#f5f5f7;">Tell Pulse what you did.</strong> Write it the way you would say it, and Pulse logs it for you.{% endcall %}
-{% endblock %}
-{% block action %}{% call button(app_url) %}Open Neural Log{% endcall %}{% endblock %}
-{% block after %}
-{% call muted() %}Every Sunday at 8 AM you get a short letter about your week. Choose whether it comes by email, as a link or in full, in <a href="{{ settings_url }}" style="color:#a1a1a6;">Settings</a>. Questions? <a href="{{ help_url }}" style="color:#a1a1a6;">Help</a> has the answers and a guided tour.{% endcall %}
+{% from "email/_macros.html" import hero_icon, p, muted, button, subheading, feature_table, steps, chat_bubble, text_link, divider %}
+{% set label_icon = 'icon-sparkles-brand' %}
+{% set apps = apps_url | default(app_url ~ '/settings?zone=apps') %}
+{% block preheader %}Your email is confirmed. Here's how to get going in a few minutes.{% endblock %}
+{% block card %}
+<h1 class="nl-h1" style="margin:0 0 12px 0;font-size:30px;line-height:1.15;font-weight:650;letter-spacing:-0.02em;color:#f5f5f7;">Welcome, {{ username }}</h1>
+{% call p() %}Neural Log is your private log for the things that add up: training, meals, sleep, learning and goals. Record a little each day and it shows you how the weeks are going.{% endcall %}
+{% call subheading() %}What's inside{% endcall %}
+{{ feature_table([
+  ('icon-calendar-check-discipline', 'Today', 'A one-minute daily check-in that keeps your streak going.'),
+  ('icon-dumbbell-fitness', 'Training', 'Log workouts and sets, and see your strength build.'),
+  ('icon-utensils-crossed-lifestyle', 'Nutrition', 'Meals, protein and calories against your own targets.'),
+  ('icon-heart-pulse-recovery', 'Lifestyle', 'Sleep, steps, water and mood, side by side.'),
+  ('icon-graduation-cap-learning', 'Learning', 'Study sessions and plans, so practice turns into progress.'),
+  ('icon-target-goals', 'Goals', 'Targets, tasks and habits with a clear next step.'),
+  ('icon-chart-line-learning', 'Analytics', 'Trends across everything you record.'),
+  ('icon-sparkles-brand', 'Pulse', 'An assistant that logs what you tell it and answers from your records.'),
+  ('icon-newspaper-brand', 'The Weekly Letter', 'Every Sunday at 8 AM, your week read back to you.'),
+]) }}
+{% call subheading() %}Get started in three steps{% endcall %}
+{{ steps([
+  ('Complete your profile and goals', 'Your height, weight and targets are what every score is measured against.'),
+  ('Make your first daily check-in', 'It takes a minute, starts your streak and earns XP.'),
+  ('Meet Pulse', 'Tell it what you did, the way you would say it, and it logs it for you.'),
+]) }}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;"><tr><td bgcolor="#252527" style="background:#252527;border:1px solid #353537;border-radius:14px;padding:14px 14px 6px 14px;">
+{{ chat_bubble('You, to Pulse', 'I studied machine learning for two hours and completed a 45-minute workout today.') }}
+<p style="margin:2px 0 8px 2px;font-size:13px;line-height:1.5;color:#a1a1a6;">One message like this logs both: the study session and the workout.</p>
+</td></tr></table>
+{% call button(app_url) %}Get started{% endcall %}
+{{ divider('4px 0 20px 0') }}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px 0;"><tr>
+  <td valign="top" style="font-size:15px;line-height:1.4;font-weight:600;color:#f5f5f7;padding:0 0 6px 0;">Optional: use it from Claude or ChatGPT</td>
+</tr><tr>
+  <td valign="top">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 8px 0;"><tr>
+      <td width="36" height="36" align="center" valign="middle" bgcolor="#252527" style="width:36px;height:36px;background:#252527;border:1px solid #353537;border-radius:10px;"><img src="{{ asset('brand-claude') }}" width="20" height="20" alt="Claude" style="display:block;border:0;width:20px;height:20px;margin:0 auto;"></td>
+      <td width="8" style="width:8px;font-size:0;">&nbsp;</td>
+      <td height="36" align="center" valign="middle" bgcolor="#252527" style="height:36px;padding:0 12px;background:#252527;border:1px solid #353537;border-radius:10px;font-size:13px;line-height:1;font-weight:600;color:#f5f5f7;white-space:nowrap;">ChatGPT</td>
+    </tr></table>
+    <p style="margin:0;font-size:14px;line-height:1.55;color:#a1a1a6;">Connect either one through MCP and ask about your week, or log from a chat. You choose read-only or read-and-write, and can disconnect any time in {% call text_link(apps) %}Connected apps{% endcall %}.</p>
+  </td>
+</tr></table>
+{{ divider('8px 0 20px 0') }}
+{% call muted() %}<strong style="color:#f5f5f7;">This address is your way back in.</strong> If you forget your password, the sign-in page can send a reset link here.{% endcall %}
+{% call muted() %}A guided tour starts on your first visit, and you can replay it from {% call text_link(help_url) %}Help{% endcall %}. Choose whether the Sunday letter comes as a short notice, in full or not at all in your {% call text_link(settings_url) %}email settings{% endcall %}.{% endcall %}
 {% endblock %}

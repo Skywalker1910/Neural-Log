@@ -1,17 +1,28 @@
 {% extends "email/base.html" %}
-{% from "email/_macros.html" import p, muted, button %}
-{#
-  A new connected app (mcp_auth.py, on the first tokens of a new grant).
-  Sent once per connection, never on a token refresh.
-#}
-{% block preheader %}{{ app_name }} was connected to your account {{ connected_at }}.{% endblock %}
-{% block heading %}{{ app_name }} is connected{% endblock %}
-{% block body %}
-{% call p() %}Hi {{ username }}, {{ app_name }} was connected to your Neural Log account on {{ connected_at }}.{% endcall %}
-{% call p() %}It can {% if can_write %}read your log and add to it{% else %}read your log, but not change it{% endif %}, until you disconnect it.{% endcall %}
-{% call p() %}<strong>If this wasn't you</strong>, disconnect it now, then change your password: changing it also ends every app's access.{% endcall %}
-{% endblock %}
-{% block action %}{% call button(apps_url) %}Review connected apps{% endcall %}{% endblock %}
-{% block after %}
-{% call muted() %}If you connected it yourself, there is nothing to do. You can see and end every connection under Settings, Apps and integrations.{% endcall %}
+{% from "email/_macros.html" import p, muted, button, details, notice, app_identity, permission_list, subheading, text_link %}
+{% set label_icon = 'icon-plug-muted' %}
+{% set brand = app_brand | default(none) %}
+{% set writes = can_write %}
+{% block preheader %}A new app was connected to your account. Here's what it can do.{% endblock %}
+{% block card %}
+{{ app_identity(brand, app_name) }}
+<h1 class="nl-h1" style="margin:0 0 12px 0;font-size:28px;line-height:1.2;font-weight:650;letter-spacing:-0.02em;color:#f5f5f7;">{{ app_name }} is connected</h1>
+{% call p() %}Hi {{ username }}, {{ app_name }} can now use your Neural Log account through MCP, until you disconnect it.{% endcall %}
+{{ details([
+  ('Application', app_name),
+  ('Account', username),
+  ('Connection', 'MCP'),
+  ('Access', 'Read and write' if writes else 'Read only'),
+  ('Connected', connected_at),
+  ('Status', 'Connected'),
+]) }}
+{% call subheading() %}What {{ app_name }} can do{% endcall %}
+{{ permission_list([
+  (true, 'Read your log: days, meals, sleep, workouts, study, goals, tasks, trends and what Pulse remembers about you.'),
+  (true, 'Log and edit for you: add entries, tick off tasks, and correct or delete entries. Every change can be undone, and days older than a week stay locked.') if writes else (false, 'Add, change or delete anything. It can read, but not write.'),
+  (false, 'See your password. Apps never get it.'),
+]) }}
+{% call button(apps_url) %}Manage connected apps{% endcall %}
+{% call notice('warning', 'icon-shield-alert-warning', "Didn't connect it?") %}Disconnect it in Connected apps now, then {% call text_link(settings_url) %}change your password{% endcall %}. Changing it also ends every app's access.{% endcall %}
+{% call muted() %}If you connected it yourself, there's nothing to do. You won't get this email again when the app refreshes its access, only for a new connection.{% endcall %}
 {% endblock %}

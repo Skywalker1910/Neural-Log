@@ -44,6 +44,7 @@ release by release; [CHANGELOG.md](CHANGELOG.md) has the detail of each.
 | v2.7.0 | The admin center as its own app: one device, password and TOTP, zones | Shipped 2026-12-21 |
 | v2.8.0 | Admin center branding and a Devices zone | Shipped 2026-12-21 |
 | v2.8.1 | Pulse notes expire; only the most pressing show | Shipped 2026-12-22 |
+| v2.9.0 | Every email redesigned; the weekly letter as a newspaper | Shipped 2026-12-22 |
 | Next | **UI improvements** - more pages with fewer boxes | In progress |
 
 Shipping is last. It used to carry a re-platform with it - Next.js 16 on Amplify

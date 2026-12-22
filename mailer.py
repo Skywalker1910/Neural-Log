@@ -52,11 +52,13 @@ itself to NEURAL_LOG_EMAIL_RATE messages a second (SES starts at 1, then 14),
 and retries a failed send with backoff. A permanent refusal (an SMTP 5xx) fails
 the message at once.
 """
+import contextvars
 import hashlib
 import json
 import logging
 import os
 import random
+import re
 import secrets
 import smtplib
 import ssl
@@ -106,14 +108,57 @@ SENDER_STYLE = {
     'news': ("What's new", '#a96bf0'),
 }
 
-#: The logo travels inside each message (multipart/related, Content-ID), not as
-#: a link: most mail apps block remote images until asked, and a brand mark
-#: that only appears after "Show images" is not much of one.
-LOGO_PATH = ROOT / 'static' / 'email' / 'logo.png'
-LOGO_CID = 'logo@neurallog'
+#: Images travel inside each message (multipart/related, Content-ID), not as
+#: links: most mail apps block remote images until asked, a brand mark that only
+#: appears after "Show images" is not much of one, and a remote image is a
+#: tracking pixel whether anyone means it to be or not.
+#:
+#: EMAIL_ASSETS is the whole list: a template names one with `asset('name')`,
+#: which refuses any other name, and build_message attaches only names from
+#: here, read from static/email/, never a path or address from a context. The
+#: icons are the app's own Lucide icons drawn as PNGs by
+#: frontend/scripts/email-assets.mjs (which keeps the same list).
+EMAIL_ASSET_DIR = ROOT / 'static' / 'email'
+EMAIL_ASSET_URL = '/static/email'
+EMAIL_ASSETS = (
+    'logo',
+    # features, in their sidebar colours
+    'icon-calendar-check-discipline', 'icon-dumbbell-fitness', 'icon-utensils-crossed-lifestyle',
+    'icon-heart-pulse-recovery', 'icon-graduation-cap-learning', 'icon-target-goals',
+    'icon-chart-line-learning', 'icon-sparkles-brand', 'icon-newspaper-brand',
+    # what an email is about
+    'icon-inbox-brand', 'icon-user-plus-brand', 'icon-ticket-brand', 'icon-mail-check-brand',
+    'icon-mail-muted', 'icon-key-round-brand', 'icon-lock-keyhole-brand', 'icon-at-sign-brand',
+    'icon-plug-muted', 'icon-shield-check-success', 'icon-shield-alert-warning',
+    'icon-circle-check-success', 'icon-clock-warning', 'icon-hourglass-warning',
+    'icon-trash-warning', 'icon-rotate-ccw-success', 'icon-download-muted',
+    # product news
+    'icon-sparkles-goals', 'icon-zap-goals', 'icon-bug-goals',
+    # the one third-party mark email uses (see templates/email/app_connected.html)
+    'brand-claude',
+)
+_ASSET_DOMAIN = 'neurallog'
+_CID_REF = re.compile(r'cid:([a-z0-9-]+)@' + _ASSET_DOMAIN)
+
+LOGO_PATH = EMAIL_ASSET_DIR / 'logo.png'
+LOGO_CID = f'logo@{_ASSET_DOMAIN}'   # unchanged, so mail queued before still finds it
 LOGO_SRC = f'cid:{LOGO_CID}'
 #: Where a browser preview (the admin console) loads the same file from.
-LOGO_URL_PATH = '/static/email/logo.png'
+LOGO_URL_PATH = f'{EMAIL_ASSET_URL}/logo.png'
+
+
+def asset_path(name):
+    return EMAIL_ASSET_DIR / f'{name}.png'
+
+
+def assets_in(html):
+    """The allowlisted images an email's HTML refers to, each once, in order."""
+    seen = []
+    for name in _CID_REF.findall(html or ''):
+        if name in EMAIL_ASSETS and name not in seen:
+            seen.append(name)
+    return seen
+
 
 #: Optional categories a person can switch off, and what the switch is called.
 LETTER, NEWS = 'letter', 'news'
@@ -232,15 +277,44 @@ _env = Environment(
 )
 
 
-def render(kind, context):
-    """(subject, html, text) for one email. Templates live in templates/email/<kind>.*"""
+#: How `asset()` writes an image's address while a template renders: 'cid'
+#: for a message, 'url' for a browser preview (the admin console, the catalogue).
+_asset_mode = contextvars.ContextVar('email_asset_mode', default='cid')
+_asset_base = contextvars.ContextVar('email_asset_base', default='')
+
+
+def asset(name):
+    """An allowlisted image's src: cid:<name>@neurallog in mail, a URL in a preview."""
+    if name not in EMAIL_ASSETS:
+        raise ValueError(f'{name!r} is not an email asset (mailer.EMAIL_ASSETS)')
+    if _asset_mode.get() == 'url':
+        return f'{_asset_base.get()}{EMAIL_ASSET_URL}/{name}.png'
+    return f'cid:{name}@{_ASSET_DOMAIN}'
+
+
+_env.globals['asset'] = asset
+
+
+def render(kind, context, preview=False, asset_base=''):
+    """(subject, html, text) for one email. Templates live in templates/email/<kind>.*
+
+    `preview=True` points images at /static/email/ (prefixed by `asset_base`)
+    instead of the message's own parts, for showing the email in a browser.
+    """
     spec = KINDS[kind]
     subject = _env.from_string(spec.subject).render(**context).strip()
     label, accent = SENDER_STYLE[spec.sender]
-    full = {'subject': subject, 'sender_name': SENDERS[spec.sender], 'kind': kind,
-            'eyebrow': label, 'accent': accent, 'logo_src': LOGO_SRC, **context}
-    html = _env.get_template(f'email/{kind}.html').render(**full)
-    text = _env.get_template(f'email/{kind}.txt').render(**full)
+    mode = _asset_mode.set('url' if preview else 'cid')
+    base = _asset_base.set(asset_base)
+    try:
+        full = {'subject': subject, 'sender_name': SENDERS[spec.sender], 'kind': kind,
+                'eyebrow': label, 'accent': accent, 'sender': spec.sender, **context}
+        full['logo_src'] = asset('logo')
+        html = _env.get_template(f'email/{kind}.html').render(**full)
+        text = _env.get_template(f'email/{kind}.txt').render(**full)
+    finally:
+        _asset_mode.reset(mode)
+        _asset_base.reset(base)
     return subject, html, text
 
 
@@ -469,10 +543,15 @@ def build_message(row):
         msg[name] = value
     msg.set_content(row['text_body'])
     msg.add_alternative(row['html_body'], subtype='html')
-    if LOGO_SRC in row['html_body'] and LOGO_PATH.exists():
-        html_part = msg.get_payload()[1]
-        html_part.add_related(LOGO_PATH.read_bytes(), 'image', 'png', cid=f'<{LOGO_CID}>',
-                              filename='neural-log.png', disposition='inline')
+    # Each allowlisted image the HTML refers to, once, under the Content-ID it
+    # was written with - including mail queued before there was more than the logo.
+    html_part = msg.get_payload()[1]
+    for name in assets_in(row['html_body']):
+        path = asset_path(name)
+        if path.exists():
+            html_part.add_related(path.read_bytes(), 'image', 'png', cid=f'<{name}@{_ASSET_DOMAIN}>',
+                                  filename='neural-log.png' if name == 'logo' else f'{name}.png',
+                                  disposition='inline')
     return msg
 
 

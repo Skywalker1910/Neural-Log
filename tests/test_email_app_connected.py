@@ -29,9 +29,9 @@ def test_a_new_connection_is_emailed_once(client, app_module):
     assert row['sender'] == 'security' and row['to_address'] == 'alice@example.com'
     assert row['subject'] == 'Claude can now use your Neural Log'
     assert row['dedupe_key'].startswith('app-connected:')
-    assert 'read your log and add to it' in row['text_body']
+    assert 'Log and edit for you' in row['text_body'] and 'Read and write' in row['text_body']
     assert 'http://localhost:5000/settings?zone=apps' in row['html_body']
-    assert "If this wasn't you" in row['text_body'] and 'change your password' in row['text_body']
+    assert "Didn't connect it?" in row['text_body'] and 'change your password' in row['text_body']
     assert '(GMT)' in row['text_body'] or '(BST)' in row['text_body']
     assert row['headers_json'] == '{}'          # essential: no unsubscribe
 
@@ -44,7 +44,7 @@ def test_a_new_connection_is_emailed_once(client, app_module):
     # Connecting again is a new connection, and says so.
     connect(client, allow_write=False)
     rows = _rows(app_module)
-    assert len(rows) == 2 and 'read your log, but not change it' in rows[1]['text_body']
+    assert len(rows) == 2 and 'Read only' in rows[1]['text_body'] and 'It can read, but not write' in rows[1]['text_body']
 
     assert mailer.run_due(app_module.get_db_connection, sleep=None) == 2
     assert all(msg['From'] == 'Neural Log Security <security@neurallog.adityamore.dev>' for msg in mailer.SENT)

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Newspaper, RefreshCw, Sparkles } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
 import { useFeedPosts, useWriteWeeklyPost } from '../api/feed'
 import type { WeeklyFeedDay, WeeklyPost } from '../api/types'
@@ -28,6 +28,8 @@ const METRICS: { key: keyof WeeklyFeedDay; label: string; unit: string; accent: 
 ]
 
 const frontId = (post: WeeklyPost) => `edition-${post.week_end}`
+/** `?edition=2026-12-20`: the week a letter email links to (email_letter.letter_url). */
+const EDITION_PARAM = /^\d{4}-\d{2}-\d{2}$/
 const insideId = (post: WeeklyPost) => `edition-${post.week_end}-inside`
 const written = (post: WeeklyPost) => new Date(`${post.generated_at.replace(' ', 'T')}Z`)
 
@@ -243,7 +245,16 @@ export function Feed() {
   const attempted = useRef<string | null>(null)
   const [selectedEnd, setSelectedEnd] = useState('')
   const [active, setActive] = useState<string | null>(null)
+  const [params, setParams] = useSearchParams()
   const data = feed.data
+  // An email's link names one edition. Open it when the paper has it; once the
+  // reader turns a page, their page wins. If it is not in the paper (never
+  // written, or from before the account), say so and show the latest instead.
+  const asked = params.get('edition')
+  const requested = asked && EDITION_PARAM.test(asked) ? asked : null
+  const found = requested ? data?.posts.find((post) => post.week_end === requested) : undefined
+  const opening = active ?? (found ? frontId(found) : null)
+  const missing = Boolean(requested && data && !found && !write.isPending && data.posts.length > 0)
   useEffect(() => {
     if (!data?.configured || !data.has_data || write.isPending || attempted.current === data.latest_week_end || data.posts.some((post) => post.week_end === data.latest_week_end)) return
     attempted.current = data.latest_week_end
@@ -257,11 +268,15 @@ export function Feed() {
   return <>
     <PageHeader title="The weekly letter" illustration="feed" description="Your private paper. A new edition arrives every Sunday at 8 AM your time, written from the days you recorded." icon={Sparkles} accent="brand" />
     <QueryBoundary query={feed} loading={<SkeletonGrid />}>{(response) => <div className="mx-auto max-w-6xl space-y-6">
+      {missing && requested && <div role="status" data-testid="edition-missing" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-card p-4 text-label text-ink-muted">
+        <span>The edition for the week ending {fullDate(requested)} isn’t in your paper, so here is the latest.</span>
+        <button type="button" className="text-brand" onClick={() => setParams({}, { replace: true })}>Dismiss</button>
+      </div>}
       {write.isPending && <div role="status" className="flex items-center gap-3 rounded-xl border border-brand/30 bg-brand-muted/30 p-5 text-label text-ink"><Sparkles size={18} className="animate-pulse text-brand" />Your weekly review is being written…</div>}
       {write.error && <div role="alert" className="rounded-xl border border-line p-5 text-meta text-ink-muted"><p>{write.error.message}</p><button type="button" className="mt-3 text-brand" onClick={() => writeWeek(selectedEnd || response.latest_week_end)}>Try again</button></div>}
       {response.posts.length === 0 && !write.isPending
         ? <div className="rounded-2xl border border-line bg-surface-card p-8 text-center"><Newspaper size={32} className="mx-auto text-brand" /><h2 className="mt-5 font-serif text-2xl text-ink">Your first edition is taking shape.</h2><p className="mx-auto mt-3 max-w-md text-label leading-7 text-ink-muted">{!response.configured ? 'AI weekly reviews will be available when Pulse is configured. Your daily logs are ready whenever you are.' : !response.has_data ? 'Record meals, movement, sleep, or learning. Your first edition is written for you on the Sunday morning after a week with recorded activity.' : 'Your first weekly review brings your recorded days together.'}</p><Link to="/today" className="mt-5 inline-block text-label text-brand">Go to today’s log →</Link></div>
-        : response.posts.length > 0 && <WeeklyPaper posts={response.posts} active={active} onActive={setActive} />}
+        : response.posts.length > 0 && <WeeklyPaper posts={response.posts} active={opening} onActive={setActive} />}
       {response.configured && <div className="np-desk-bar">
         <label>Review a week ending Sunday
           <input aria-label="Review week ending" type="date" min="2000-01-02" step={7} max={response.latest_week_end} value={selectedEnd || response.latest_week_end} onChange={(event) => setSelectedEnd(event.target.value)} />

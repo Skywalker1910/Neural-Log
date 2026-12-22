@@ -1,52 +1,59 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="color-scheme" content="dark">
 <meta name="supported-color-schemes" content="dark">
+<meta name="x-apple-disable-message-reformatting">
 <title>{{ subject }}</title>
 {#
-  The one layout every Neural Log email uses (mailer.py). Email clients ignore
-  most CSS, so this is tables and inline styles, with the app's design tokens
-  written out (docs/architecture/DESIGN-SYSTEM.md):
+  The layout every Neural Log email uses (mailer.render). Tables and inline
+  styles, because that is what mail clients agree on; the pieces are in
+  _macros.html and the tokens are listed there.
 
-    surface-base #000000   surface-card #1d1d1f   line #2a2a2c
-    ink #f5f5f7            ink-muted #a1a1a6      ink-subtle #6e6e73
-    brand #e5484d          radius-lg 18px (cards), radius-md 12px (buttons)
-    text-heading 28/650/-0.02em   text-section 17/600   text-label 13/500
-    text-meta 12
-
-  The card is the app's Card: a header row (the sender's label beside a dot in
-  its zone accent, from mailer.SENDER_STYLE) over a hairline, then the body.
-  The logo is embedded in the message (logo_src is cid:...), so it shows
-  without "load images".
+  From the top: the logo and wordmark; the card, headed by the sender's label
+  beside its icon (what kind of email this is); the body; then the footer,
+  which says why the email came and, for optional mail, how to stop it.
 
   A kind's template extends this and fills:
-    preheader   the grey line inbox lists show after the subject
-    heading     the big line at the top of the card
-    body        paragraphs; use the `p` macro for spacing that survives Outlook
-    action      optional: {% call button(url) %}Label{% endcall %}
-    after       optional: small print under the button (links expire, etc.)
-  Start a kind's template with
-    {% from "email/_macros.html" import p, muted, button %}
-  Every kind also has a .txt twin with the same words.
+    preheader   the grey line inboxes show after the subject: never personal
+                detail, since an inbox list is not always private
+    label_icon    {% set %} at the top: the icon beside the sender label
+                  (an EMAIL_ASSETS name)
+    account_mail  {% set %} false for mail to someone with no account yet, so
+                  the footer does not call it account mail
+    card        the inside of the card: use the macros
+    surface     optional: replaces the card entirely (the weekly letter's paper)
+  Every kind also has a .txt twin that says the same things.
+
+  Images: the logo and icons come from asset(), so mail carries them as
+  Content-ID parts and a preview loads them from /static/email/. With images
+  off, the wordmark, labels and alt text carry the meaning.
 #}
 <style>
-  /* Clients that honour <style> get the phone padding; the rest get the inline sizes. */
+  /* Progressive: clients that honour <style> get phone spacing; the rest the inline sizes. */
   @media (max-width: 480px) {
+    .nl-outer { padding: 24px 10px 24px 10px !important; }
     .nl-pad { padding-left: 20px !important; padding-right: 20px !important; }
     .nl-h1 { font-size: 24px !important; }
+    .nl-code { font-size: 21px !important; letter-spacing: 0.06em !important; }
+    .nl-dt { width: 42% !important; }
+    .np-pad { padding-left: 18px !important; padding-right: 18px !important; }
+    .np-title { font-size: 32px !important; }
+    .np-headline { font-size: 26px !important; }
   }
+  a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
 </style>
 </head>
-<body style="margin:0;padding:0;background:#000000;-webkit-font-smoothing:antialiased;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#000000;">{% block preheader %}{% endblock %}&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>
+<body style="margin:0;padding:0;background:#000000;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;color:#000000;">{% block preheader %}{% endblock %}&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background:#000000;">
-  <tr><td align="center" style="padding:40px 16px 32px 16px;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display','Segoe UI Variable Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <tr><td align="center" class="nl-outer" style="padding:40px 16px 40px 16px;">
+    <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI Variable Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 
-      <!-- Brand: the mark and the wordmark, as on the sign-in page. -->
       <tr><td align="center" style="padding:0 0 24px 0;">
         <a href="{{ app_url }}" style="text-decoration:none;color:#f5f5f7;">
           <img src="{{ logo_src }}" width="40" height="40" alt="Neural Log" style="display:block;margin:0 auto 10px auto;border:0;outline:none;width:40px;height:40px;">
@@ -54,37 +61,35 @@
         </a>
       </td></tr>
 
-      <!-- The card. -->
-      <tr><td bgcolor="#1d1d1f" style="background:#1d1d1f;border:1px solid #2a2a2c;border-radius:18px;">
+      {% block surface %}
+      <tr><td bgcolor="#1d1d1f" style="background:#1d1d1f;border:1px solid #353537;border-radius:20px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-          <tr><td class="nl-pad" style="padding:18px 28px;border-bottom:1px solid #2a2a2c;">
+          <tr><td class="nl-pad" style="padding:16px 32px;border-bottom:1px solid #353537;">
             <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-              <td style="padding-right:10px;vertical-align:middle;"><div style="width:8px;height:8px;border-radius:8px;background:{{ accent }};font-size:0;line-height:0;">&nbsp;</div></td>
-              <td style="vertical-align:middle;font-size:13px;line-height:1.4;font-weight:500;letter-spacing:-0.005em;color:#a1a1a6;">{{ eyebrow }}</td>
+              <td valign="middle" style="padding-right:10px;"><img src="{{ asset(label_icon | default('icon-mail-muted')) }}" width="18" height="18" alt="" style="display:block;border:0;width:18px;height:18px;"></td>
+              <td valign="middle" style="font-size:13px;line-height:1.4;font-weight:600;letter-spacing:0.02em;color:#a1a1a6;">{{ eyebrow }}</td>
             </tr></table>
           </td></tr>
-          <tr><td class="nl-pad" style="padding:28px 28px 24px 28px;">
-            <h1 class="nl-h1" style="margin:0 0 20px 0;font-size:28px;line-height:1.15;font-weight:650;letter-spacing:-0.02em;color:#f5f5f7;">{% block heading %}{% endblock %}</h1>
-            {% block body %}{% endblock %}
-            {% block action %}{% endblock %}
-            {% block after %}{% endblock %}
+          <tr><td class="nl-pad" style="padding:32px 32px 16px 32px;">
+            {% block card %}{% endblock %}
           </td></tr>
         </table>
       </td></tr>
+      {% endblock %}
 
-      <!-- Footer: why this came, and the one-click way out when there is one. -->
-      <tr><td align="center" style="padding:24px 12px 0 12px;font-size:12px;line-height:1.6;color:#6e6e73;">
+      <tr><td align="center" style="padding:24px 16px 0 16px;font-size:12px;line-height:1.7;color:#8e8e93;">
         {% block footer %}
         {% if unsubscribe_url %}
-        You get this because it is switched on in your <a href="{{ settings_url }}" style="color:#a1a1a6;">email settings</a>.
-        <a href="{{ unsubscribe_url }}" style="color:#a1a1a6;">Unsubscribe</a> with one click.<br>
-        {% else %}
-        This is about your Neural Log account, so it goes out whatever your email settings say.<br>
+        You get this because it is switched on in your <a href="{{ settings_url }}" style="color:#a1a1a6;text-decoration:underline;">email settings</a>.
+        <a href="{{ unsubscribe_url }}" style="color:#a1a1a6;text-decoration:underline;">Unsubscribe</a> with one click.<br>
+        {% elif account_mail | default(true) %}
+        This is about your Neural Log account, so it is sent whatever your email settings say.<br>
         {% endif %}
-        Neural Log never sells or shares your data. <a href="{{ privacy_url }}" style="color:#a1a1a6;">Privacy policy</a>
+        Neural Log never sells or shares your data. <a href="{{ privacy_url }}" style="color:#a1a1a6;text-decoration:underline;">Privacy policy</a>
         {% endblock %}
       </td></tr>
     </table>
+    <!--[if mso]></td></tr></table><![endif]-->
   </td></tr>
 </table>
 </body>

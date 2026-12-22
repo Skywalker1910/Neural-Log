@@ -1,9 +1,12 @@
 {% extends "email/base.html" %}
-{% from "email/_macros.html" import p, muted, button %}
-{% block preheader %}We can't offer you an account right now.{% endblock %}
-{% block heading %}About your request{% endblock %}
-{% block body %}
+{% from "email/_macros.html" import hero_icon, p, muted %}
+{% set label_icon = 'icon-inbox-brand' %}
+{% set account_mail = false %}
+{% block preheader %}An update on your request for a Neural Log account.{% endblock %}
+{% block card %}
+{{ hero_icon('icon-mail-muted') }}
+<h1 class="nl-h1" style="margin:0 0 12px 0;font-size:28px;line-height:1.2;font-weight:650;letter-spacing:-0.02em;color:#f5f5f7;">About your request</h1>
 {% call p() %}Thank you for asking for a Neural Log account. We can't offer one right now.{% endcall %}
-{% call p() %}Neural Log is small and run by a few people, so places are limited. Thanks for your interest, and you are welcome to ask again later.{% endcall %}
+{% call p() %}Neural Log is a small service and places are limited, so this isn't a judgement about you. You're welcome to ask again later.{% endcall %}
+{% call muted() %}Nothing was set up for this address, and you don't need to do anything.{% endcall %}
 {% endblock %}
-{% block footer %}This email went to an address someone entered in Neural Log. Neural Log never sells or shares your data. <a href="{{ privacy_url }}" style="color:#a1a1a6;">Privacy policy</a>{% endblock %}

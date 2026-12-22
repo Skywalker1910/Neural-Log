@@ -1,13 +1,18 @@
 {% extends "email/base.html" %}
-{% from "email/_macros.html" import p, muted, button %}
-{% block preheader %}Sign in before {{ purge_date }} to keep it. After that it is gone for good.{% endblock %}
-{% block heading %}Your account will be deleted on {{ purge_date }}{% endblock %}
-{% block body %}
-{% call p() %}Hi {{ username }}, you asked to delete your Neural Log account, so it is switched off and every device has been signed out. Nothing is erased yet.{% endcall %}
-{% call p() %}On {{ purge_date }} the account and everything in it is deleted for good: check-ins, workouts, meals, study sessions, goals, notes and what Pulse remembers.{% endcall %}
-{% call p() %}<strong>Changed your mind?</strong> Sign in with your username and password before then and choose Restore my account. Everything comes back as it was. The same page has Download my data, if you want a copy to keep either way.{% endcall %}
-{% endblock %}
-{% block action %}{% call button(login_url) %}Sign in to restore{% endcall %}{% endblock %}
-{% block after %}
-{% call muted() %}Connected apps were disconnected and stay that way after a restore. If you did not ask for this, sign in and restore the account, then change your password.{% endcall %}
+{% from "email/_macros.html" import hero_icon, p, muted, button, deadline, details, notice, subheading %}
+{% set label_icon = 'icon-trash-warning' %}
+{% block preheader %}Your account is switched off. You can still restore it before the date inside.{% endblock %}
+{% block card %}
+{{ hero_icon('icon-trash-warning') }}
+<h1 class="nl-h1" style="margin:0 0 12px 0;font-size:28px;line-height:1.2;font-weight:650;letter-spacing:-0.02em;color:#f5f5f7;">Your account is scheduled for deletion</h1>
+{% call p() %}Hi {{ username }}, you asked to delete your Neural Log account. It's switched off and every device has been signed out, but nothing is erased yet.{% endcall %}
+{{ details([('Account', username), ('Status', 'Switched off, can be restored')]) }}
+{{ deadline('Deleted for good on', purge_date, 'icon-hourglass-warning') }}
+{% call subheading() %}What will be deleted{% endcall %}
+{% call p() %}The account and everything in it: check-ins, workouts, meals, study sessions, goals, notes and what Pulse remembers.{% endcall %}
+{% call subheading() %}Changed your mind?{% endcall %}
+{% call p() %}Sign in with your username and password before then and choose <strong>Restore my account</strong>. Everything comes back as it was. The same page has <strong>Download my data</strong>, if you'd like a copy either way.{% endcall %}
+{% call button(login_url) %}Sign in to restore{% endcall %}
+{% call muted() %}Connected apps were disconnected and stay that way after a restore.{% endcall %}
+{% call notice('warning', 'icon-shield-alert-warning', "Didn't ask for this?") %}Sign in and restore the account, then change your password.{% endcall %}
 {% endblock %}

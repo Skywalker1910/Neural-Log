@@ -201,7 +201,7 @@ function Composer() {
           </Field>
           <Field
             label="Update"
-            hint="Blank lines make paragraphs. **bold**, lines starting with - for a list, and https:// links work; anything else shows as typed."
+            hint="Blank lines make paragraphs. **bold**, lines starting with - for a list, and https:// links work. A line starting ## starts a section; ## New, ## Improvements and ## Fixes get their icons. Anything else shows as typed."
             error={body.length > BODY_MAX ? `Keep it to ${BODY_MAX.toLocaleString()} characters.` : undefined}
           >
             {(id) => (

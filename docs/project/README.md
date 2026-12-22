@@ -88,6 +88,7 @@ timeline
         2026-12-21 : v2.7.0 : Admin center on its own host : One trusted device : TOTP : Zones
         2026-12-21 : v2.8.0 : Admin branding : Devices zone
         2026-12-22 : v2.8.1 : Pulse notes expire
+        2026-12-22 : v2.9.0 : Emails redesigned : Letter as a newspaper : Edition links
     section Next
         In progress : UI improvements : More pages, fewer boxes
 ```

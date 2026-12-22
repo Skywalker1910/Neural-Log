@@ -176,6 +176,23 @@ def app_label(redirect_uri, fallback='An app'):
     return f'{fallback} ({host})'
 
 
+def app_brand(redirect_uri):
+    """'claude', 'chatgpt' or None: whose brand an email may show for this app.
+
+    Judged exactly as app_label judges the name - by the verified redirect
+    host, never the name the client registered - so an app that calls itself
+    "Claude" from anywhere else gets the generic plug, not Claude's mark.
+    """
+    if not redirect_uri_allowed(redirect_uri):
+        return None
+    host = (urlsplit(redirect_uri).hostname or '').lower()
+    if host in ('claude.ai', 'claude.com'):
+        return 'claude'
+    if host in ('chatgpt.com', 'platform.openai.com'):
+        return 'chatgpt'
+    return None
+
+
 def _client(conn, client_id):
     if not client_id or not isinstance(client_id, str) or len(client_id) > 100:
         return None
@@ -530,7 +547,7 @@ def _issue_tokens(conn, grant_id, user_id, scope):
     }
 
 
-def _queue_connected_email(conn, user_id, grant_id, app_name, scope, now):
+def _queue_connected_email(conn, user_id, grant_id, app_name, scope, now, brand=None):
     """Queue the security@ "an app can now use your Neural Log" email.
 
     Only for a new grant, keyed by its id, so nothing a client does with
@@ -546,6 +563,7 @@ def _queue_connected_email(conn, user_id, grant_id, app_name, scope, now):
             'app_name': app_name,
             'connected_at': when,
             'can_write': SCOPE_WRITE in parse_scope(scope),
+            'app_brand': brand,
             'apps_url': f'{mailer.app_url()}/settings?zone=apps',
         }, dedupe_key=f'app-connected:{int(grant_id)}')
     except Exception:  # noqa: BLE001
@@ -623,7 +641,8 @@ def token():
             # Tell the account's confirmed address, once per new connection
             # (a refresh below is not a new one).
             _queue_connected_email(conn, row['user_id'], grant_id,
-                                   app_label(row['redirect_uri'], client['name']), row['scope'], now)
+                                   app_label(row['redirect_uri'], client['name']), row['scope'], now,
+                                   brand=app_brand(row['redirect_uri']))
             conn.commit()
             achievements.evaluate_quietly(_evaluate_badges, conn, row['user_id'])
             return _no_store(jsonify(body))

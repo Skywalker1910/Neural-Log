@@ -1,12 +1,13 @@
 {% extends "email/base.html" %}
-{% from "email/_macros.html" import p, muted, button %}
-{% block preheader %}Your account is deleted for good on {{ purge_date }}.{% endblock %}
-{% block heading %}One week left{% endblock %}
-{% block body %}
-{% call p() %}Hi {{ username }}, a reminder: your Neural Log account is deleted for good on {{ purge_date }}, along with everything you logged.{% endcall %}
-{% call p() %}If that is what you want, there is nothing to do. To keep it, sign in before then and choose Restore my account. To keep a copy of your data instead, sign in and choose Download my data.{% endcall %}
-{% endblock %}
-{% block action %}{% call button(login_url) %}Sign in{% endcall %}{% endblock %}
-{% block after %}
-{% call muted() %}This is the last email about it. After {{ purge_date }} the account cannot be brought back.{% endcall %}
+{% from "email/_macros.html" import hero_icon, p, muted, button, deadline %}
+{% set label_icon = 'icon-trash-warning' %}
+{% block preheader %}A reminder about your account's deletion date.{% endblock %}
+{% block card %}
+{{ hero_icon('icon-hourglass-warning') }}
+<h1 class="nl-h1" style="margin:0 0 12px 0;font-size:28px;line-height:1.2;font-weight:650;letter-spacing:-0.02em;color:#f5f5f7;">One week left to keep your account</h1>
+{% call p() %}Hi {{ username }}, your Neural Log account and everything you logged will be deleted for good on the date below.{% endcall %}
+{{ deadline('Deleted for good on', purge_date, 'icon-hourglass-warning') }}
+{% call p() %}If that's what you want, there's nothing to do. To keep the account, sign in before then and choose <strong>Restore my account</strong>. To keep a copy of your data instead, sign in and choose <strong>Download my data</strong>.{% endcall %}
+{% call button(login_url) %}Sign in to restore{% endcall %}
+{% call muted() %}This is the last email about it. After {{ purge_date }} the account can't be brought back.{% endcall %}
 {% endblock %}

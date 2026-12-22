@@ -1,12 +1,21 @@
 {% extends "email/base.html" %}
-{% from "email/_macros.html" import p, muted, button %}
+{% from "email/_macros.html" import hero_icon, p, muted, info_card %}
+{% set label_icon = 'icon-inbox-brand' %}
+{% set account_mail = false %}
 {% block preheader %}Your request is in. Nothing else to do for now.{% endblock %}
-{% block heading %}We got your request{% endblock %}
-{% block body %}
-{% call p() %}Thanks for asking for a Neural Log account. Your request is with the people who run it, and there is nothing else to do for now.{% endcall %}
-{% call p() %}If it is approved, an invitation comes to this address with a code and a link that sets up your account.{% endcall %}
+{% block card %}
+{{ hero_icon('icon-circle-check-success') }}
+<h1 class="nl-h1" style="margin:0 0 12px 0;font-size:28px;line-height:1.2;font-weight:650;letter-spacing:-0.02em;color:#f5f5f7;">We have your request</h1>
+{% call p() %}Thanks for asking for a Neural Log account. Your request has arrived and is waiting to be reviewed.{% endcall %}
+{% call info_card() %}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+  <td valign="middle" style="padding-right:10px;"><div style="width:10px;height:10px;border-radius:10px;background:#e0a93b;font-size:0;line-height:0;">&nbsp;</div></td>
+  <td valign="middle" style="font-size:12px;line-height:1.4;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#a1a1a6;">Status</td>
+</tr></table>
+<p style="margin:8px 0 4px 0;font-size:18px;line-height:1.35;font-weight:600;color:#f5f5f7;">Awaiting review</p>
+<p style="margin:0;font-size:14px;line-height:1.55;color:#a1a1a6;">There is nothing you need to do right now.</p>
+{% endcall %}
+<h2 style="margin:24px 0 8px 0;font-size:17px;line-height:1.35;font-weight:600;color:#f5f5f7;">What happens next</h2>
+{% call p() %}If your request is approved, an invitation comes to this address with a single-use code and a link that sets up your account.{% endcall %}
+{% call muted() %}Didn't ask for an account? Ignore this email. Nothing was set up, and this address won't hear from us about it again.{% endcall %}
 {% endblock %}
-{% block after %}
-{% call muted() %}If you did not ask for an account, ignore this email. Nothing was set up, and this address will not hear from us again about it.{% endcall %}
-{% endblock %}
-{% block footer %}This email went to an address someone entered in Neural Log. Neural Log never sells or shares your data. <a href="{{ privacy_url }}" style="color:#a1a1a6;">Privacy policy</a>{% endblock %}

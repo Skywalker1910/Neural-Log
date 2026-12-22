@@ -1,12 +1,13 @@
 {% extends "email/base.html" %}
-{% from "email/_macros.html" import p, muted, button %}
-{% block preheader %}Your deletion is cancelled and everything is where you left it.{% endblock %}
-{% block heading %}Your account is back{% endblock %}
-{% block body %}
-{% call p() %}Hi {{ username }}, your Neural Log account is restored. The deletion is cancelled and everything you logged is where you left it.{% endcall %}
-{% call p() %}Connected apps were disconnected when you asked to delete, so connect them again from Settings if you use them.{% endcall %}
-{% endblock %}
-{% block action %}{% call button(app_url) %}Open Neural Log{% endcall %}{% endblock %}
-{% block after %}
-{% call muted() %}{% if by_admin %}An admin restored it.{% endif %} If you did not expect this, sign in and change your password.{% endcall %}
+{% from "email/_macros.html" import hero_icon, p, muted, button, details, notice %}
+{% set label_icon = 'icon-rotate-ccw-success' %}
+{% block preheader %}The deletion is cancelled and your records are where you left them.{% endblock %}
+{% block card %}
+{{ hero_icon('icon-circle-check-success') }}
+<h1 class="nl-h1" style="margin:0 0 12px 0;font-size:28px;line-height:1.2;font-weight:650;letter-spacing:-0.02em;color:#f5f5f7;">Your account is back</h1>
+{% call p() %}Hi {{ username }}, your Neural Log account {% if by_admin %}was restored by an administrator{% else %}is restored{% endif %}.{% endcall %}
+{% call notice('success', 'icon-circle-check-success', 'Deletion cancelled') %}Nothing will be deleted. Everything you logged is where you left it.{% endcall %}
+{% call p() %}Connected apps were disconnected when deletion was requested, so connect them again from Settings if you use them.{% endcall %}
+{% call button(app_url) %}Open Neural Log{% endcall %}
+{% call muted() %}Didn't expect this? Sign in and change your password.{% endcall %}
 {% endblock %}

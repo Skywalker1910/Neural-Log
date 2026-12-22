@@ -36,6 +36,17 @@ UL_STYLE = 'margin:0 0 16px 0;padding:0 0 0 22px;font-size:16px;line-height:1.6;
 LI_STYLE = 'margin:0 0 6px 0;'
 A_STYLE = 'color:#f5f5f7;text-decoration:underline;text-decoration-color:#48484a;text-underline-offset:3px;'
 
+#: The same pieces set for the weekly letter's paper (#f1ede3, ink #1b1915, Georgia).
+_SERIF = "font-family:Georgia,'Times New Roman',Times,serif;"
+TONES = {
+    'dark': {'p': P_STYLE, 'ul': UL_STYLE, 'a': A_STYLE},
+    'paper': {
+        'p': 'margin:0 0 14px 0;' + _SERIF + 'font-size:16px;line-height:1.65;color:#1b1915;',
+        'ul': 'margin:0 0 14px 0;padding:0 0 0 20px;' + _SERIF + 'font-size:16px;line-height:1.65;color:#1b1915;',
+        'a': 'color:#1b1915;text-decoration:underline;text-underline-offset:3px;',
+    },
+}
+
 _BULLET = re.compile(r'^\s*[-*\u2022]\s+(.*)$')
 # What an address may hold: no space, quote, backtick, backslash or angle
 # bracket, so it can never close the href it is put in.
@@ -50,18 +61,19 @@ _INLINE = re.compile(
 _TRAILING = '.,;:!?)\'"'
 
 
-def _link(href, label):
-    return Markup('<a href="{}" style="{}">{}</a>').format(href, Markup(A_STYLE), label)
+def _link(href, label, style=A_STYLE):
+    return Markup('<a href="{}" style="{}">{}</a>').format(href, Markup(style), label)
 
 
-def inline(text):
+def inline(text, tone='dark'):
     """One line of text: escaped, with **bold** and http(s) links made real."""
+    link_style = TONES[tone]['a']
     out = []
     position = 0
     for match in _INLINE.finditer(text):
         out.append(escape(text[position:match.start()]))
         if match.group('label') is not None:
-            out.append(_link(match.group('href'), escape(match.group('label'))))
+            out.append(_link(match.group('href'), escape(match.group('label')), link_style))
         elif match.group('bare') is not None:
             url = match.group('bare')
             trail = ''
@@ -69,12 +81,12 @@ def inline(text):
                 trail = url[-1] + trail
                 url = url[:-1]
             if re.match(r'^https?://[^/]', url, re.IGNORECASE):
-                out.append(_link(url, escape(url)))
+                out.append(_link(url, escape(url), link_style))
             else:
                 out.append(escape(url))
             out.append(escape(trail))
         else:
-            out.append(Markup('<strong>{}</strong>').format(inline(match.group('bold'))))
+            out.append(Markup('<strong>{}</strong>').format(inline(match.group('bold'), tone)))
         position = match.end()
     out.append(escape(text[position:]))
     return Markup('').join(out)
@@ -85,8 +97,10 @@ def _blocks(text):
     return [block for block in re.split(r'\n[ \t]*\n', text.strip()) if block.strip()]
 
 
-def to_html(text):
-    """The text as email-safe HTML (a Markup string)."""
+def to_html(text, tone='dark'):
+    """The text as email-safe HTML (a Markup string), in the 'dark' card's
+    styles or on the letter's 'paper'."""
+    styles = TONES[tone]
     parts = []
     for block in _blocks(text):
         lines = [line.rstrip() for line in block.split('\n')]
@@ -94,15 +108,15 @@ def to_html(text):
 
         def flush_paragraph():
             if run:
-                body = Markup('<br>\n').join(inline(line.strip()) for line in run)
-                parts.append(Markup('<p style="{}">{}</p>').format(Markup(P_STYLE), body))
+                body = Markup('<br>\n').join(inline(line.strip(), tone) for line in run)
+                parts.append(Markup('<p style="{}">{}</p>').format(Markup(styles['p']), body))
                 run.clear()
 
         def flush_list():
             if items:
-                body = Markup('').join(Markup('<li style="{}">{}</li>').format(Markup(LI_STYLE), inline(item))
+                body = Markup('').join(Markup('<li style="{}">{}</li>').format(Markup(LI_STYLE), inline(item, tone))
                                        for item in items)
-                parts.append(Markup('<ul style="{}">{}</ul>').format(Markup(UL_STYLE), body))
+                parts.append(Markup('<ul style="{}">{}</ul>').format(Markup(styles['ul']), body))
                 items.clear()
 
         for line in lines:
@@ -121,3 +135,58 @@ def to_html(text):
 def to_text(text):
     """The text for a plain-text email: as written, with tidy line endings."""
     return (text or '').replace('\r\n', '\n').replace('\r', '\n').strip()
+
+
+# --- product news sections -------------------------------------------------------------
+#
+# Product news may be split into sections with a line starting `## `, e.g.
+#
+#     A short introduction.
+#
+#     ## New
+#     - Your letter now has numbers.
+#
+#     ## Fixes
+#     - Notes no longer pile up.
+#
+# Each section's heading is escaped text like everything else; if it names a
+# known kind of change it gets that kind's icon (an EMAIL_ASSETS name). A body
+# with no `## ` line is one untitled section - exactly what news looked like
+# before sections existed, so earlier campaigns render as they always did.
+
+_HEADING = re.compile(r'^##[ \t]+(\S.*?)[ \t#]*$')
+SECTION_ICONS = (
+    (('new', 'feature', 'highlight', 'introducing'), 'icon-sparkles-goals'),
+    (('improve', 'better', 'faster', 'polish', 'change'), 'icon-zap-goals'),
+    (('fix', 'bug', 'repair'), 'icon-bug-goals'),
+)
+
+
+def section_icon(heading):
+    words = (heading or '').lower()
+    for keys, name in SECTION_ICONS:
+        if any(key in words for key in keys):
+            return name
+    return None
+
+
+def sections(text):
+    """[{heading, icon, html, text}] - the intro first, with heading ''."""
+    text = (text or '').replace('\r\n', '\n').replace('\r', '\n')
+    found, heading, lines = [], '', []
+
+    def close():
+        body = '\n'.join(lines).strip()
+        if body or heading:
+            found.append({'heading': heading, 'icon': section_icon(heading),
+                          'html': to_html(body), 'text': to_text(body)})
+
+    for line in text.split('\n'):
+        match = _HEADING.match(line)
+        if match:
+            close()
+            heading, lines = match.group(1).strip()[:80], []
+        else:
+            lines.append(line)
+    close()
+    return found

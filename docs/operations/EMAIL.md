@@ -71,25 +71,154 @@ flowchart LR
 
 ## How it looks
 
-Every email is the app in miniature, built from the tokens in
-[DESIGN-SYSTEM.md](../architecture/DESIGN-SYSTEM.md):
+Every email should read like a page of the app: the same true-black page,
+charcoal card and type, built from the tokens in
+[DESIGN-SYSTEM.md](../architecture/DESIGN-SYSTEM.md). Each kind gets a layout
+that suits what it says: a code box for an invitation, an event table for a
+security notice, a deadline panel for a deletion date, a newspaper for the
+letter. Each email has one primary action.
 
-- **Page and card:** a true-black page with the logo and wordmark centred above
-  one card, using the app's surface, hairline and 18px corners.
-- **Card header:** the sender's label beside a dot in its zone accent
-  (`mailer.SENDER_STYLE`). Account security, Your account and Welcome are brand
-  red; Your week is learning blue; What's new is goals purple.
-- **Type:** the heading is `text-heading` (28px, 650). Body text is 16px in ink,
-  and small print is `text-label` in ink-muted.
-- **Button:** the primary button, brand red with 12px corners.
+### The pieces
 
-The logo is attached to each message as an inline image (`cid:`), not linked,
-because most mail apps hide remote images until asked. The file is
-`static/email/logo.png`, an 80px copy of the app icon. The admin console's
-preview loads the same file from the site.
+`templates/email/base.html` is the frame: logo and wordmark, then the card,
+whose header shows the sender's label beside an icon, then the footer, which
+says why the email came. `templates/email/_macros.html` holds the components a
+kind's template is built from:
 
-The layout lives in `templates/email/base.html` and `_macros.html`; a kind's
-template fills in only its words. Every kind also has a plain-text twin.
+| Macro | For |
+|---|---|
+| `hero_icon`, `icon` | The email's subject at a glance, on a raised tile |
+| `p`, `muted`, `subheading`, `text_link` | Body text, small print, section titles, secondary links |
+| `button` | The one primary action: brand red, 12px corners, thumb-sized |
+| `info_card`, `details` | Grouped facts; label and value rows (rows with no value are left out) |
+| `notice` | Callouts with a coloured edge: `warning` (a "wasn't you?" warning), `success`, `info` |
+| `deadline` | A date or time limit, set apart. Never a countdown, because the email may be opened days later |
+| `code_box` | The invitation code: large, monospace, selectable, exactly as issued |
+| `steps`, `feature_table` | Numbered onboarding steps; feature rows with the app's own icons |
+| `permission_list`, `app_identity` | What a connected app may do; Neural Log beside the app's mark |
+| `quote`, `chat_bubble`, `divider` | Someone else's words; a sample Pulse message; a hairline |
+| `np_masthead`, `np_section`, `np_rule`, `metric_table` | The weekly letter's newspaper |
+
+A kind's template sets `label_icon` (and `account_mail = false` for mail to
+someone with no account yet), fills `preheader` and `card`, and has a `.txt`
+twin that says the same things. Autoescaping and `StrictUndefined` stay on;
+optional values are checked with `is defined` and left out when missing.
+Text written by a model or an admin goes through `email_markdown.py`, which
+escapes everything first.
+
+### Images
+
+Email clients don't render SVG reliably and most block remote images, so every
+image is a small PNG attached to the message itself (`multipart/related`,
+`cid:<name>@neurallog`):
+
+- **The list is closed.** `mailer.EMAIL_ASSETS` names every image email may
+  use. Templates call `asset('name')`, which refuses any other name.
+  `build_message` attaches only the names the HTML refers to, each once, read
+  from `static/email/`. Nothing comes from a context or a URL, and there are no
+  remote images or tracking pixels.
+- **Icons are the app's own.** `frontend/scripts/email-assets.mjs` draws the
+  Lucide icons the app uses, in the app's accent colours, at three times their
+  display size (72px, shown at 18 to 24px). Run it after changing the list;
+  `tests/test_email_templates.py` checks the script and `EMAIL_ASSETS` agree.
+- **Third-party marks.** Claude's mark is the simple-icons path (CC0) already in
+  `BrandIcons.tsx`, unmodified, in its own colour, and always beside the word
+  "Claude". ChatGPT is named in text, not shown as the OpenAI logo: OpenAI's
+  brand page (openai.com/brand) asks third parties to "use words rather than
+  OpenAI logos", and simple-icons removed the mark for lack of permission.
+- **Who gets which mark** is decided by the app's verified redirect host
+  (`mcp_auth.app_brand`), never by the name it registered, so an app calling
+  itself "Claude" from another host gets the generic plug.
+- **Images off.** The wordmark, labels and alt text carry the meaning, and
+  decorative icons have empty alt text.
+- **Previews** (the admin console, the catalogue) call
+  `mailer.render(..., preview=True)`, which points the same images at
+  `/static/email/`. Mail queued before this change refers only to
+  `cid:logo@neurallog`, which still attaches.
+
+### The weekly letter
+
+The letter email follows the person's setting (Settings, Email):
+
+- **`notice`** (the default) says the edition is ready and links to it. It
+  includes nothing about the week.
+- **`full`** sets the edition as the Feed's newspaper, on warm paper (`#f1ede3`,
+  ink `#1b1915`, Georgia) inside the black page. It has:
+  - the masthead, with the edition number counted as the Feed counts it, the
+    date range and "Private edition";
+  - the headline, summary and byline (Pulse, or "printed from your records, no
+    AI" for the template edition);
+  - the week in numbers, with a small bar chart;
+  - what's working, room to grow, one small step, and the coverage note;
+  - a button to this edition.
+- **`off`** sends nothing.
+
+The words are the stored report exactly as written; nothing asks a model again.
+The numbers come from the snapshot the report was written from
+(`email_letter.metrics`):
+
+- workouts, sets and learning time are totals;
+- sleep, steps, water and protein are averages over the days that have a
+  value, with how many days that was;
+- a dash means nothing was recorded, which is not the same as a recorded zero.
+
+Last week's column appears only when last week has records. The chart takes
+the first of sleep, steps or learning with at least four recorded days, and
+shows missing days as a dash, not as zero. No figure is labelled good or bad.
+
+Subjects and preheaders carry only the week's dates, in both modes. The
+button opens `/feed?edition=<week_end>`. Signed out, `/login?next=` carries
+that one link shape (`app.safe_next` matches it exactly) through sign-in. The
+Feed opens that edition. If it isn't in the paper, the Feed says so and shows
+the latest.
+
+### Product news
+
+An admin writes Markdown. A line starting `## ` begins a section, and a
+heading that names a kind of change (New, Improvements, Fixes) gets that kind's
+icon. A body with no `## ` lines is a single section, exactly as before. The
+preview, the test send and the real send use one template; the test send is
+labelled as one and has no unsubscribe link, because no account sits behind
+the admin's address.
+
+### Compatibility
+
+The HTML is table-based, with inline styles, `bgcolor` attributes and system
+fonts. A few `<style>` media queries tighten the spacing on phones; clients
+that drop them get the inline sizes. There is no JavaScript, grid or flexbox,
+no web fonts and no base64 images. The largest email (the full letter) is
+about 25 KB of HTML, well under the roughly 102 KB at which Gmail clips. The
+markup declares `color-scheme: dark`, and every colour is set explicitly.
+Clients that force their own dark mode may still adjust the letter's paper.
+
+What has been checked: rendering in Chromium at 600, 430, 375 and 320px (no
+sideways scroll, no broken images), and `.eml` files built by the file
+backend. What has not: real Gmail, Apple Mail and Outlook clients. Test sends
+there are the next step before relying on a detail such as rounded corners in
+Outlook for Windows, which shows square ones.
+
+### Seeing every email: the catalogue
+
+```bash
+python scripts/email_catalogue.py          # .tmp/email-catalogue/index.html
+python scripts/email_catalogue.py --eml    # also .eml files, via the file backend
+```
+
+The catalogue renders every kind and variant through the production
+templates, using synthetic data from `email_samples.py`:
+
+- Claude, ChatGPT and an unknown app;
+- read-only and read-and-write access;
+- each way a password can be changed;
+- restores by the person and by an admin;
+- the letter's notice, full, template and sparse editions;
+- news and its test send.
+
+For each email it shows the subject, sender, trigger, template files and size,
+with the HTML at desktop and phone widths beside the plain text, and it can
+filter by sender. It is a folder of static files on your own disk under
+`.tmp/`, which is not committed and never served. Since it uses the real
+templates, there are no separate mock designs to fall out of date.
 
 ## The flows
 
@@ -101,7 +230,7 @@ template fills in only its words. Every kind also has a plain-text twin.
 | Confirm | `/email/confirm?t=` | The GET only shows a button, because mail scanners open links; the POST spends the token. Welcome goes on first confirmation |
 | Change address | Settings, Account and security, Email card | Needs the password; the old confirmed address is told |
 | Forgot password | Sign-in page, `/reset-password?t=` | Same answer whether or not anything matched; per-IP and per-account limits; resetting signs out every session and disconnects connected apps |
-| The Sunday letter | `email_letter.py`, from `weekly_reviews.run_due` | Queued with the letter; a failure to queue never loses the letter |
+| The Sunday letter | `email_letter.py`, from `weekly_reviews.run_due` | Queued with the letter; a failure to queue never loses the letter; links to its own edition |
 | Product news | Admin center, Email zone (`admin/zones/mail.py`) | Preview, test to your admin address, then send against a fresh recipient count (needs a fresh code) |
 | Deletion notices | `account_api.py` | On request, 7 days before the purge, and on restore |
 | An app connected | `mcp_auth.py` | Once per new grant, not on token refresh |

@@ -1,8 +1,19 @@
 {% extends "email/base.txt" %}
+{% set parts = sections if sections is defined else [{'heading': '', 'text': body_text}] %}
 {% block body %}
-{{ heading }}
+{% if kind == 'news_test' %}[TEST SEND - only you received this. Subscribers get the same email with an unsubscribe link.]
 
-{{ body_text }}
+{% endif %}
+PRODUCT UPDATE
+{{ heading }}
+{% for part in parts %}
+{% if part.heading %}
+
+{{ part.heading | upper }}
+{% endif %}
+
+{{ part.text }}
+{% endfor %}
 
 Open Neural Log: {{ app_url }}
 {% endblock %}
