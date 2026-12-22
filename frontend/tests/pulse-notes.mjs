@@ -27,6 +27,8 @@ let notes = [
     action: { label: 'Plan my day', message: 'What should I focus on today?' }, source: 'model', created_at: '2026-12-17 12:30:00', read: false },
 ]
 let unread = 2
+// More live notes than the panel shows: the server sends the top few and counts the rest.
+let waiting = 1
 let prefs = {
   enabled: true, brief_enabled: true, wrapup_enabled: false, streak_enabled: true, lunch_enabled: true,
   study_enabled: true, goal_enabled: true, task_enabled: true, brief_time: '07:30', wrapup_time: '21:00',
@@ -53,12 +55,13 @@ await context.route('**/api/**', async route => {
   else if (path === '/api/assistant/state') body = { configured: true, pending_proposal: null, budget: {}, pulse_unread: unread }
   else if (path === '/api/assistant/conversation') body = { messages: [] }
   else if (path === '/api/assistant/thread') body = { messages: [], next: null }
-  else if (path === '/api/pulse/notes') body = { notes, unread }
+  else if (path === '/api/pulse/notes') body = { notes, waiting, unread }
   else if (path === '/api/pulse/notes/read-all') { calls.readAll += 1; unread = 0; notes = notes.map(n => ({ ...n, read: true })); body = { success: true, unread: 0 } }
   else if (/^\/api\/pulse\/notes\/\d+\/dismiss$/.test(path)) {
     const id = Number(path.split('/')[4])
     calls.dismissed.push(id)
     notes = notes.filter(n => n.id !== id)
+    waiting = Math.max(0, waiting - 1)
     body = { success: true, unread }
   }
   else if (path === '/api/pulse/preferences' && request.method() === 'PUT') {
@@ -100,6 +103,7 @@ try {
   const inbox = panel.getByRole('region', { name: 'Notes from Pulse' })
   await inbox.getByText('2 tasks due today').waitFor()
   await inbox.getByText('Your Thursday').waitFor()
+  assert.equal(await inbox.getByTestId('pulse-notes-waiting').innerText(), '1 more after these')
   for (let i = 0; i < 20 && calls.readAll === 0; i += 1) await page.waitForTimeout(50)
   assert.equal(calls.readAll, 1)
   await page.screenshot({ path: `${artifacts}/inbox.png` })
@@ -110,6 +114,7 @@ try {
   await panel.getByText('File taxes and Call mum are due today.').waitFor()
   assert.deepEqual(sent, ['Show my tasks for today.'])
   assert.deepEqual(calls.dismissed, [5])
+  await inbox.getByTestId('pulse-notes-waiting').waitFor({ state: 'detached' })
 
   // 4. Dismissing the other leaves an empty inbox, which is not drawn at all.
   await inbox.getByRole('button', { name: 'Dismiss: Your Thursday' }).click()

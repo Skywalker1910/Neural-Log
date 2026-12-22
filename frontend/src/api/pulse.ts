@@ -69,7 +69,7 @@ export const pulseKeys = {
 export function usePulseNotes(enabled = true) {
   return useQuery({
     queryKey: pulseKeys.notes,
-    queryFn: () => api.get<{ notes: PulseNote[]; unread: number }>('/api/pulse/notes'),
+    queryFn: () => api.get<{ notes: PulseNote[]; waiting: number; unread: number }>('/api/pulse/notes'),
     enabled,
     retry: false,
   })

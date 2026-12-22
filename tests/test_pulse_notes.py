@@ -52,8 +52,13 @@ class FakeSender:
 
 @pytest.fixture
 def pulse(client, app_module, monkeypatch):
-    """alice, signed in, with the assistant configured and the fakes installed."""
+    """alice, signed in, with the assistant configured and the fakes installed.
+
+    The inbox's clock is noon on TODAY, so notes written for TODAY are live.
+    """
     monkeypatch.setattr(config, 'is_configured', lambda: True)
+    monkeypatch.setattr(proactive, 'utcnow', lambda: ny(12))
+    monkeypatch.setattr(proactive, '_last_prune', None)
     register(client, username='alice')
     fake = FakeClient()
 
@@ -500,7 +505,7 @@ def _mallory_with_a_note(world, client):
 
 def test_alice_cannot_see_or_touch_mallorys_notes(pulse, client):
     alice_note = _mallory_with_a_note(pulse, client)
-    assert client.get('/api/pulse/notes').get_json() == {'notes': [], 'unread': 0}
+    assert client.get('/api/pulse/notes').get_json() == {'notes': [], 'waiting': 0, 'unread': 0}
     assert client.post(f'/api/pulse/notes/{alice_note}/read').status_code == 404
     assert client.post(f'/api/pulse/notes/{alice_note}/dismiss').status_code == 404
     client.post('/api/pulse/notes/read-all')
@@ -692,3 +697,104 @@ def test_the_manifest_and_service_worker_are_served_when_built(client, app_modul
     worker = client.get('/sw.js')
     assert worker.status_code == 200 and worker.mimetype == 'text/javascript'
     assert 'no-cache' in worker.headers['Cache-Control']
+
+
+# --- expiry, priority, and pruning -------------------------------------------------
+
+def _note_on(world, kind, day, user='alice', read=False):
+    return world.sql(
+        'INSERT INTO pulse_notes (user_id, kind, local_date, title, body, read_at) VALUES (?, ?, ?, ?, ?, ?)',
+        (world.uid(user), kind, day, f'{kind} {day}', 'b', '2026-12-17 12:00:00' if read else None))
+
+
+def _inbox(client):
+    return client.get('/api/pulse/notes').get_json()
+
+
+def test_a_days_notes_expire_when_that_day_ends(pulse, client, monkeypatch):
+    for kind in ('brief', 'streak', 'lunch', 'study', 'task'):
+        _note_on(pulse, kind, YESTERDAY)
+    _note_on(pulse, 'brief', TODAY)
+
+    body = _inbox(client)
+    assert [n['title'] for n in body['notes']] == [f'brief {TODAY}']
+    assert body['unread'] == 1
+    assert client.get('/api/assistant/state').get_json()['pulse_unread'] == 1
+
+    # 11:59 PM is still today; a minute past midnight it has gone too.
+    monkeypatch.setattr(proactive, 'utcnow', lambda: ny(23, 59))
+    assert len(_inbox(client)['notes']) == 1
+    monkeypatch.setattr(proactive, 'utcnow', lambda: ny(0, 1, day=18))
+    assert _inbox(client) == {'notes': [], 'waiting': 0, 'unread': 0}
+
+
+def test_expiry_follows_the_persons_own_time_zone(pulse, client, monkeypatch):
+    _note_on(pulse, 'brief', TODAY)
+    # 1 AM on the 18th in New York is still the 17th in Los Angeles.
+    monkeypatch.setattr(proactive, 'utcnow', lambda: ny(1, day=18))
+    assert _inbox(client)['notes'] == []
+    pulse.sql("UPDATE users SET time_zone = 'America/Los_Angeles' WHERE id = ?", (pulse.uid(),))
+    assert len(_inbox(client)['notes']) == 1
+
+
+def test_the_wrapup_lasts_a_day_more_and_a_goal_two(pulse, client):
+    _note_on(pulse, 'wrapup', YESTERDAY)
+    _note_on(pulse, 'goal', TWO_DAYS_AGO)
+    _note_on(pulse, 'wrapup', TWO_DAYS_AGO)
+    _note_on(pulse, 'goal', '2026-12-14')
+    assert [n['title'] for n in _inbox(client)['notes']] == [f'goal {TWO_DAYS_AGO}', f'wrapup {YESTERDAY}']
+
+
+def test_four_most_pressing_are_shown_and_the_next_comes_in_on_dismissal(pulse, client):
+    for kind in ('wrapup', 'lunch', 'study', 'goal', 'brief', 'task', 'streak'):
+        _note_on(pulse, kind, TODAY)
+
+    body = _inbox(client)
+    assert [n['kind'] for n in body['notes']] == ['streak', 'task', 'brief', 'goal']
+    assert body['waiting'] == 3 and body['unread'] == 7
+
+    client.post(f"/api/pulse/notes/{body['notes'][0]['id']}/dismiss")
+    body = _inbox(client)
+    assert [n['kind'] for n in body['notes']] == ['task', 'brief', 'goal', 'study']
+    assert body['waiting'] == 2
+
+
+def test_todays_note_outranks_an_older_one_of_the_same_kind(pulse, client):
+    _note_on(pulse, 'goal', YESTERDAY)
+    _note_on(pulse, 'goal', TODAY)
+    assert [n['title'] for n in _inbox(client)['notes']] == [f'goal {TODAY}', f'goal {YESTERDAY}']
+
+
+def test_expired_notes_are_deleted_and_live_ones_kept(pulse):
+    keep = [_note_on(pulse, 'brief', '2026-12-15'), _note_on(pulse, 'goal', '2026-12-13'),
+            _note_on(pulse, 'brief', TODAY)]
+    _note_on(pulse, 'brief', '2026-12-14')
+    _note_on(pulse, 'streak', '2026-12-01')
+    _note_on(pulse, 'goal', '2026-12-12')
+    _note_on(pulse, 'brief', '2026-12-10', user='alice', read=True)
+
+    pulse.run(ny(9))
+
+    assert sorted(row['id'] for row in pulse.notes()) == sorted(keep)
+
+
+def test_pruning_runs_about_once_an_hour(pulse):
+    pulse.run(ny(9))
+    _note_on(pulse, 'brief', '2026-12-01')
+    pulse.run(ny(9, 30))
+    assert len(pulse.notes()) == 1
+    pulse.run(ny(10, 1))
+    assert pulse.notes() == []
+
+
+def test_a_pruned_goal_is_not_announced_again_too_soon(pulse):
+    only(pulse, 'goal')
+    pulse.sql("INSERT INTO goals (user_id, title, target_date, status) VALUES (?, 'Marathon', '2026-12-20', 'active')",
+              (pulse.uid(),))
+    pulse.run(ny(10, day=14))
+    assert [row['kind'] for row in pulse.notes()] == ['goal']
+    for day in (15, 16, 17):
+        pulse.run(ny(10, day=day))
+    # Announced on the 14th, again after three days on the 17th, never deleted in between.
+    assert [row['local_date'] for row in pulse.notes()] == ['2026-12-14', '2026-12-17']
+

@@ -226,6 +226,7 @@ const GROUPS: Group[] = [
         question: 'Why did Pulse leave me a note?',
         answer: [
           'Pulse can speak first: a morning brief, or a nudge when a streak is about to end. You choose which notes you get, and whether they come as phone notifications, in Settings.',
+          'Notes do not pile up. One about a day, like the morning brief, goes when that day ends; the panel shows the few that matter most, and dismissing one lets the next in.',
         ],
         tryIt: [{ label: 'Open Settings', to: '/settings?zone=pulse' }],
       },

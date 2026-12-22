@@ -262,7 +262,7 @@ See [BOOKS-AND-FEED.md](../workspaces/BOOKS-AND-FEED.md).
 | `ai_memories` [032] | What Pulse remembers about a person: kind, text, source (said, inferred, manual), status (confirmed, suggested, dismissed) |
 | `ai_memory_scans` [032] | Which finished conversations were already read for memories |
 | `journal_fts` [032] | FTS5 index over `lifestyle_days.journal`, kept in step by triggers, so "what did I write about stress" is a text search |
-| `pulse_notes` [033] | Notes Pulse leaves unasked; one per kind per person per local day |
+| `pulse_notes` [033] | Notes Pulse leaves unasked; one per kind per person per local day. Deleted two days after they expire (a day's notes at its end, a wrap-up a day later, a goal two) |
 | `pulse_preferences` [033] | Per-person note settings, times and quiet hours. Its `time_zone` column is no longer read; `users.time_zone` replaced it [039]. No row means the defaults |
 | `push_subscriptions` [033] | Web Push endpoints, one per browser or installed app |
 | `oauth_clients` [035] | Apps (Claude, ChatGPT) that registered themselves to connect over MCP. Secrets hashed |

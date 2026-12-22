@@ -86,7 +86,7 @@ await context.route('**/api/**', async route => {
   } else if (path === '/api/dishes/61/keep') {
     kept = true
     body = { success: true, recipe: { id: 61, name: 'Shrimp rice bowl' } }
-  } else if (path === '/api/pulse/notes') body = { notes: [], unread: 0 }
+  } else if (path === '/api/pulse/notes') body = { notes: [], waiting: 0, unread: 0 }
   if (body === undefined) await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'No fixture.' }) })
   else await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
 })

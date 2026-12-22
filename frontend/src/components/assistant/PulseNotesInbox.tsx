@@ -19,25 +19,25 @@ const KIND: Record<PulseNoteKind, { icon: LucideIcon; accent: Accent }> = {
   task: { icon: ListChecks, accent: 'goals' },
 }
 
-const SHOWN = 3
-
 /**
  * Notes Pulse left on its own, at the top of the panel.
  *
- * Quiet by design: nothing when there are none, three at most before "more",
- * and opening the panel counts as reading them (which clears the launcher's
- * dot). A note's button only starts a chat; whatever it leads to still goes
- * through a proposal and Undo.
+ * Quiet by design: nothing when there are none, and only the few most
+ * pressing live notes - the server picks them, and dismissing one lets the
+ * next in (assistant/proactive.py, PRIORITY). A note about a day leaves when
+ * that day ends. Opening the panel counts as reading them (which clears the
+ * launcher's dot). A note's button only starts a chat; whatever it leads to
+ * still goes through a proposal and Undo.
  */
 export function PulseNotesInbox({ onAction }: { onAction: (note: PulseNote) => void }) {
   const queryClient = useQueryClient()
   const notes = usePulseNotes()
-  const [expanded, setExpanded] = useState(false)
   const [hidden, setHidden] = useState<number[]>([])
   const markedRead = useRef(false)
 
   const list = (notes.data?.notes ?? []).filter((note) => !hidden.includes(note.id))
   const unread = notes.data?.unread ?? 0
+  const waiting = notes.data?.waiting ?? 0
 
   useEffect(() => {
     if (markedRead.current || !unread) return
@@ -56,21 +56,18 @@ export function PulseNotesInbox({ onAction }: { onAction: (note: PulseNote) => v
       .catch(() => setHidden((current) => current.filter((id) => id !== note.id)))
   }
 
-  const visible = expanded ? list : list.slice(0, SHOWN)
-
   return (
     <section aria-label="Notes from Pulse" className="pulse-notes mb-5">
       <div className="mb-2 flex items-center justify-between gap-2 px-1">
         <h2 className="text-caption font-semibold uppercase tracking-wide text-ink-subtle">From Pulse</h2>
-        {list.length > SHOWN && (
-          <button type="button" onClick={() => setExpanded((value) => !value)}
-                  className="text-caption font-medium text-ink-subtle hover:text-ink">
-            {expanded ? 'Show fewer' : `Show all ${list.length}`}
-          </button>
+        {waiting > 0 && (
+          <span className="text-caption text-ink-subtle" data-testid="pulse-notes-waiting">
+            {waiting} more after these
+          </span>
         )}
       </div>
       <ul className="space-y-2">
-        {visible.map((note) => {
+        {list.map((note) => {
           const kind = KIND[note.kind] ?? KIND.brief
           return (
             <li key={note.id} className="pulse-note relative flex gap-3 rounded-md border border-line bg-surface-card p-3">
