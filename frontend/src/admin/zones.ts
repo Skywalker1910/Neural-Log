@@ -1,10 +1,10 @@
 import {
-  FileQuestion, Gauge, Inbox, Mail, Server, ShieldAlert, Sparkles, Users, type LucideIcon,
+  FileQuestion, Gauge, Inbox, Mail, MonitorSmartphone, Server, ShieldAlert, Sparkles, Users, type LucideIcon,
 } from 'lucide-react'
 
 import type { Accent } from '../navigation'
-import { useOverview, useAiUsage, useCoreQuestions, useSignIns, useAdminSessions, useSystem } from './api/queries'
-import type { BackupStatus } from './api/types'
+import { useOverview, useAiUsage, useCoreQuestions, useSignIns, useAdminSessions, useDevices, useSystem } from './api/queries'
+import type { BackupStatus, DeviceCertificate } from './api/types'
 import { bytes, plural } from './lib/format'
 import type { ZoneId } from './lib/route'
 
@@ -36,6 +36,8 @@ export const ZONES: ZoneDef[] = [
     description: 'The shared daily survey questions' },
   { id: 'security', title: 'Security', icon: ShieldAlert, accent: 'brand',
     description: 'Audit log, sign-ins, connected apps, admin sessions' },
+  { id: 'devices', title: 'Devices', icon: MonitorSmartphone, accent: 'learning',
+    description: 'Enrolled devices, certificates, devices seen and refused' },
   { id: 'system', title: 'System', icon: Server, accent: 'recovery',
     description: 'Database, migrations, backups, configuration' },
 ]
@@ -63,6 +65,14 @@ export function backupLine(backup: BackupStatus | undefined): SummaryLine {
   return { label: 'Backup', value: `${backup.offsite ? 'Off-instance' : 'On this instance only'}${age}`, alert: !backup.offsite }
 }
 
+/** This device's certificate: how long it has left. Unknown when Caddy did not pass it. */
+export function certificateLine(certificate: DeviceCertificate | null | undefined): SummaryLine {
+  if (certificate === undefined) return { label: 'Certificate', value: LOADING }
+  if (certificate === null) return { label: 'Certificate', value: 'Not shown', muted: true }
+  if (certificate.days_left < 0) return { label: 'Certificate', value: 'Expired', alert: true }
+  return { label: 'Certificate', value: `${plural(certificate.days_left, 'day')} left`, alert: certificate.days_left < 30 }
+}
+
 /** How many things on the overview want a look. */
 export function attentionCount(attention: { pending_requests: number; failed_email: number; purging_within_7_days: number; backup: BackupStatus } | undefined) {
   if (!attention) return 0
@@ -80,6 +90,7 @@ export function useZoneSummaries(): Record<ZoneId, SummaryLine[]> {
   const signIns = useSignIns().data
   const sessions = useAdminSessions().data
   const system = useSystem().data
+  const devices = useDevices().data
 
   const commit = overview?.commit && overview.commit !== 'unknown' ? ` · ${overview.commit.slice(0, 7)}` : ''
   const attention = attentionCount(overview?.attention)
@@ -124,6 +135,10 @@ export function useZoneSummaries(): Record<ZoneId, SummaryLine[]> {
       { label: 'Failed sign-ins, 24 h', value: failedSignIns === null ? LOADING : failedSignIns.toLocaleString(),
         muted: failedSignIns === 0, alert: (failedSignIns ?? 0) > 0 },
       { label: 'Admin sessions', value: sessions ? `${sessions.sessions.length} active` : LOADING },
+    ],
+    devices: [
+      { label: 'Enrolled', value: devices ? plural(devices.enrolled.filter((row) => row.fingerprint).length, 'device') : LOADING },
+      certificateLine(devices?.this_device.certificate),
     ],
     system: [
       { label: 'Database', value: system ? `${bytes(system.database.size_bytes)} · ${system.database.integrity === 'ok' ? 'healthy' : system.database.integrity}` : LOADING,

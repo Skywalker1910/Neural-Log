@@ -5,6 +5,7 @@ import type {
   AccountConnection,
   AdminOverview,
   AdminSessionRow,
+  DevicesReport,
   AdminStats,
   AdminUser,
   AiActionsReport,
@@ -43,6 +44,7 @@ export const adminKeys = {
   connections: ['admin', 'security', 'connections'] as const,
   sessions: ['admin', 'security', 'sessions'] as const,
   system: ['admin', 'system'] as const,
+  devices: ['admin', 'devices'] as const,
 }
 
 /* ------------------------------------------------------------- overview */
@@ -268,4 +270,10 @@ export function useRevokeSession() {
 
 export function useSystem() {
   return useQuery({ queryKey: adminKeys.system, queryFn: () => api.get<SystemReport>('/api/admin/system') })
+}
+
+/* -------------------------------------------------------------- devices */
+
+export function useDevices() {
+  return useQuery({ queryKey: adminKeys.devices, queryFn: () => api.get<DevicesReport>('/api/admin/devices') })
 }

@@ -34,6 +34,28 @@ export const OVERVIEW = {
   ],
 }
 
+export const DEVICES = {
+  device_check: true,
+  this_device: {
+    fingerprint: '0123456789abcdef'.repeat(3) + '0123456789ab9f3a', label: 'Studio desktop', enrolled: true,
+    certificate: {
+      subject: 'Neural Log admin device: Studio desktop', organisation: 'Neural Log Admin', issuer: 'Neural Log Admin CA',
+      serial: '5f2c9a1b7e', not_before: '2026-12-21T20:00:00Z', not_after: '2028-12-20T20:00:00Z', days_left: 729,
+      key: 'RSA 2048', signature: 'sha256', client_auth: true,
+    },
+  },
+  enrolled: [{
+    admin: 'boss', you: true, label: 'Studio desktop', fingerprint: '0123456789abcdef'.repeat(3) + '0123456789ab9f3a',
+    enrolled_at: '2026-12-21 21:00:00', last_login_at: '2026-12-21 22:50:00', disabled: false, active_sessions: 1,
+  }],
+  seen: [{
+    fingerprint: '0123456789abcdef'.repeat(3) + '0123456789ab9f3a', fingerprint_tail: '89ab9f3a',
+    enrolled_for: 'boss', label: 'Studio desktop', current: true, first_seen: '2026-12-21 22:50:00',
+    last_seen: '2026-12-21 23:10:00', sessions: 2, last_ip: '203.0.113.9', last_user_agent: 'Chrome',
+  }],
+  refused: { last_30_days: 1, recent: [{ username: 'root', ip: '192.0.2.1', at: '2026-12-20 23:00:00' }] },
+}
+
 export const STATS = {
   accounts: { total: 6, synthetic: 2, active: 5, active_this_week: 3 },
   logging: { activities: 120, days: 48 },
@@ -60,6 +82,7 @@ export function commonBody(path, username = 'boss') {
     case '/api/admin/survey/core': return { questions: [] }
     case '/api/admin/security/sign-ins': return { app_failures: [], locked: [], admin_failures: [] }
     case '/api/admin/security/sessions': return { sessions: [] }
+    case '/api/admin/devices': return DEVICES
     case '/api/admin/system': return {
       version: '2.7.0', commit: 'abcdef1', python: '3.13.1', sqlite: '3.47.0',
       database: { size_bytes: 5_242_880, wal_bytes: 65_536, integrity: 'ok' },

@@ -14,6 +14,7 @@ import { useRoute, type ZoneId } from './lib/route'
 import { ZONES, useZoneSummaries, zoneById } from './zones'
 import { Access } from './zones/Access'
 import { Content } from './zones/Content'
+import { Devices } from './zones/Devices'
 import { EmailConsole } from './zones/EmailConsole'
 import { Overview } from './zones/Overview'
 import { People } from './zones/People'
@@ -69,7 +70,7 @@ function Home() {
         <h1 className="text-heading text-ink">Admin center</h1>
         <p className="text-meta text-ink-subtle">Pick a zone to see and manage everything in it.</p>
       </div>
-      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="zone-grid">
+      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="zone-grid">
         {ZONES.map((zone) => <ZoneTile key={zone.id} zone={zone} lines={summaries[zone.id]} />)}
       </div>
     </>
@@ -85,6 +86,7 @@ function ZoneBody({ zone, item }: { zone: ZoneId; item: string | null }) {
     case 'pulse': return <Pulse />
     case 'content': return <Content />
     case 'security': return <Security />
+    case 'devices': return <Devices />
     case 'system': return <System />
   }
 }

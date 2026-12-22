@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 
-import { OVERVIEW, STATS, adminURL, expectedFetchError, signedInSession } from './admin-fixtures.mjs'
+import { DEVICES, OVERVIEW, STATS, adminURL, expectedFetchError, signedInSession } from './admin-fixtures.mjs'
 
 /**
  * The admin center, end to end against a fake admin API.
@@ -34,6 +34,7 @@ const ZONES = [
   ['pulse', 'Pulse', 'Pulse spend'],
   ['content', 'Content', 'Core survey'],
   ['security', 'Security', 'Audit log'],
+  ['devices', 'Devices', 'Enrolled devices'],
   ['system', 'System', 'Migrations'],
 ]
 
@@ -142,6 +143,7 @@ async function newPage(state, width, mobile = false) {
       case '/api/admin/security/sessions': body = { sessions: [
         { id: 77, admin: 'boss', device_label: 'Studio desktop', fingerprint_tail: '9f3a', ip: '203.0.113.9', user_agent: 'Chrome', created_at: '2026-12-21 08:59:00', last_seen_at: '2026-12-21 09:10:00', expires_at: '2026-12-21 16:59:00', current: true },
       ] }; break
+      case '/api/admin/devices': body = DEVICES; break
       case '/api/admin/system': body = {
         version: '2.7.0', commit: 'abcdef1', python: '3.13.1', sqlite: '3.47.0',
         database: { size_bytes: 5_242_880, wal_bytes: 65_536, integrity: 'ok' },
@@ -190,6 +192,10 @@ try {
   const desk = await newPage(state, 1280)
   await desk.goto(adminURL + '/')
   await desk.getByRole('heading', { name: 'Sign in' }).waitFor()
+  // Branded: the Neural Log mark, loaded (not a broken image), above the form.
+  const authLogo = desk.getByTestId('admin-brand').locator('img')
+  assert.ok(await authLogo.evaluate(img => img.complete && img.naturalWidth > 0), 'the logo loads on sign-in')
+  await desk.getByTestId('admin-brand').getByText('Neural Log', { exact: true }).waitFor()
   const code = desk.getByLabel('One-time code')
   assert.equal(await code.getAttribute('inputmode'), 'numeric')
   assert.equal(await code.getAttribute('autocomplete'), 'one-time-code')
@@ -203,13 +209,16 @@ try {
   // 2. The grid: eight zones with live summaries, the session bar.
   const grid = desk.getByTestId('zone-grid')
   await grid.waitFor()
-  assert.equal(await grid.getByRole('link').count(), 8)
+  assert.equal(await grid.getByRole('link').count(), ZONES.length)
   await grid.getByText('v2.7.0 · abcdef1').waitFor()
   await grid.getByText('4 items').waitFor()
   await grid.getByText('$1.37 estimated').waitFor()
   const bar = desk.getByTestId('session-bar')
   assert.equal(await bar.getByTestId('session-admin').innerText(), 'boss')
   await bar.getByText('Studio desktop').waitFor()
+  assert.ok(await bar.getByTestId('admin-brand').locator('img').evaluate(img => img.complete && img.naturalWidth > 0), 'the logo loads in the top bar')
+  await bar.getByText('Admin', { exact: true }).waitFor()
+  await grid.getByText('729 days left').waitFor()
   assert.match(await bar.getByTestId('session-idle').innerText(), /^1[3-6] min$/)
   assert.ok(await fits(desk))
   await desk.screenshot({ path: `${artifacts}/grid-1280.png`, fullPage: true })

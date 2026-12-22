@@ -161,6 +161,59 @@ export interface AdminSessionRow {
   current: boolean
 }
 
+/* --------------------------------------------------------------- devices */
+
+/** What the device's certificate says; null when Caddy did not pass it. */
+export interface DeviceCertificate {
+  subject: string
+  organisation: string | null
+  issuer: string
+  serial: string
+  not_before: string
+  not_after: string
+  days_left: number
+  key: string
+  signature: string | null
+  client_auth: boolean
+}
+
+export interface EnrolledDevice {
+  admin: string
+  you: boolean
+  label: string | null
+  fingerprint: string | null
+  enrolled_at: string | null
+  last_login_at: string | null
+  disabled: boolean
+  active_sessions: number
+}
+
+export interface SeenDevice {
+  fingerprint: string
+  fingerprint_tail: string | null
+  enrolled_for: string | null
+  label: string | null
+  current: boolean
+  first_seen: string | null
+  last_seen: string | null
+  sessions: number
+  last_ip: string | null
+  last_user_agent: string | null
+}
+
+export interface DevicesReport {
+  device_check: boolean
+  this_device: {
+    fingerprint: string | null
+    label: string | null
+    enrolled: boolean
+    certificate: DeviceCertificate | null
+  }
+  enrolled: EnrolledDevice[]
+  seen: SeenDevice[]
+  refused: { last_30_days: number; recent: { username: string | null; ip: string | null; at: string | null }[] }
+}
+
 /* ---------------------------------------------------------------- system */
 
 export interface SystemReport {

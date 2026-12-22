@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { ArrowLeft, ChevronRight, LayoutGrid, LogOut, MonitorSmartphone, ShieldCheck, Timer } from 'lucide-react'
 
+import logoUrl from '../../assets/brand/logo.png'
+
 import { Button } from '../../components/ui/Button'
 import { cn } from '../../lib/cn'
 import { accentText } from '../../navigation'
@@ -24,9 +26,10 @@ function SessionBar({ session }: { session: SignedInSession }) {
 
   return (
     <header className="admin-topbar" data-testid="session-bar">
-      <a href="#/" className="admin-title" aria-label="Admin center home">
-        <ShieldCheck size={18} className="text-brand" aria-hidden />
-        <span className="hidden sm:inline">Admin center</span>
+      <a href="#/" className="admin-title" aria-label="Neural Log admin center home" data-testid="admin-brand">
+        <img src={logoUrl} alt="" aria-hidden className="size-7 shrink-0 object-contain" />
+        <span className="hidden sm:inline">Neural Log</span>
+        <span className="admin-badge">Admin</span>
       </a>
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-4 gap-y-1 text-meta text-ink-muted">
         <span className="min-w-0 truncate font-medium text-ink" data-testid="session-admin">{session.admin.username}</span>

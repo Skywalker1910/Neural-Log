@@ -5,6 +5,20 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## Unreleased
+
+### The admin center wears the Neural Log mark, and shows its devices
+
+- **Branding.** The sign-in page and the top bar carry the Neural Log logo, the same mark as the main app, with an "Admin" badge so the two are never mistaken for each other. The tab and home-screen icons match.
+- **Devices zone.** Read-only:
+  - this device's certificate: fingerprint, who issued it to whom, validity with days left, and key;
+  - the device each admin is enrolled to, and when (migration 044 adds `admins.device_enrolled_at`);
+  - every device that has had a session;
+  - sign-ins refused for the wrong device.
+
+  Enrolling stays CLI-only. Caddy now also passes the certificate (`X-Client-Cert-DER`); the app shows it only when it hashes to the fingerprint the handshake gave.
+- **Admin health check.** The compose health check sends the admin Host, which the admin app requires; without it the container read as unhealthy and a deploy's `up --wait` would fail.
+
 ## v2.7.0 - The admin center, on its own and on one device
 
 ### The admin center is its own application

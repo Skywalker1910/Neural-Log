@@ -22,7 +22,7 @@ Numbered SQL files, applied in filename order, recorded in a ledger table:
 ```
 migrations/
   001_baseline.sql      <- the five tables as they stood before the redesign
-  002_...sql .. 043_admins_are_not_users.sql   (038 was never used)
+  002_...sql .. 044_admin_device_enrolled_at.sql   (038 was never used)
 ```
 
 ```
@@ -164,7 +164,7 @@ noted where they change what a table means.
 | `email_preferences` [040] | Per account: the weekly letter `off`, `notice` or `full`, and product news on or off. No row means notice and on |
 | `email_suppressions` [040] | The do-not-send list: bounces, complaints and admin blocks. Outlives accounts |
 | `email_campaigns` [040] | Product news an admin sent: subject, body, recipient count, `created_by_name` [043] |
-| `admins` [042] | The admin center's accounts (not users): password hash, Fernet-encrypted TOTP secret and last accepted step, email, the one enrolled device's certificate fingerprint |
+| `admins` [042] | The admin center's accounts (not users): password hash, Fernet-encrypted TOTP secret and last accepted step, email, the one enrolled device's certificate fingerprint, and when it was enrolled [044] |
 | `admin_sessions` [042] | Admin sessions by token hash, bound to a device fingerprint; idle, absolute and step-up times; revocation |
 | `admin_audit` [042] | Every admin write and refusal: who, action, target, redacted detail, outcome, IP |
 | `admin_login_attempts` [042] | Failed admin sign-ins by username, IP and reason (device, password, code, step-up) |
