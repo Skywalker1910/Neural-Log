@@ -64,6 +64,7 @@ from urllib.parse import quote
 
 from flask import Blueprint, jsonify, redirect, request
 
+import email_policy
 import mailer
 import security
 
@@ -126,7 +127,11 @@ def clean_name(raw):
 def clean_email(raw):
     if not isinstance(raw, str) or not mailer.looks_like_email(raw):
         return None, 'Enter an email address like name@example.com.'
-    return mailer.normalise_address(raw), None
+    address = mailer.normalise_address(raw)
+    rejected = email_policy.problem(address)
+    if rejected:
+        return None, rejected
+    return address, None
 
 
 def clean_note(raw):

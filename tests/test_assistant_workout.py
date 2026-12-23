@@ -284,7 +284,7 @@ def test_the_same_session_in_either_unit_scores_the_same(app_module, client):
         ).fetchone()['total_volume']
 
     in_pounds = volume_for(100, 'lb', '2026-09-22')
-    in_kilos = volume_for(to_kg(100, 'lb'), 'kg', '2026-09-23')
+    in_kilos = volume_for(to_kg(100, 'lb'), 'kg', '2026-09-21')
 
     assert round(in_pounds, 3) == round(in_kilos, 3)
 

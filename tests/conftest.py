@@ -291,3 +291,16 @@ def assert_admin_only(main_client, path, method="GET"):
     response = fresh_admin_client().open(path, method=method)
     assert response.status_code == 401, (method, path, response.status_code)
     assert response.get_json()["error"] == "signed_out"
+
+
+@pytest.fixture(autouse=True)
+def _email_providers(request, monkeypatch):
+    """Keep the email provider rule (email_policy.py) out of tests not about it.
+
+    The suite signs everyone up as name@example.com, which the rule refuses by
+    design. Tests that are about it opt back in with @pytest.mark.email_policy.
+    """
+    if request.node.get_closest_marker("email_policy"):
+        return
+    import email_policy
+    monkeypatch.setattr(email_policy, "ENFORCED", False)

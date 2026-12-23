@@ -34,6 +34,7 @@ import json
 from datetime import date as _date
 
 import locks
+import time_zones
 from scoring.units import VOLUME_KG_SQL, to_kg
 
 TOOLS = {}
@@ -60,7 +61,9 @@ class ToolContext:
     def __init__(self, conn, user_id, today=None, username=None, record_checklist=None):
         self.conn = conn
         self.user_id = user_id
-        self.today = today or _date.today().strftime('%Y-%m-%d')
+        # The person's own date: the server's is UTC, already tomorrow for
+        # anyone in the Americas every evening.
+        self.today = today or time_zones.local_today(conn, user_id).isoformat()
         self.username = username or f'user_{user_id}'
         # app.record_checklist_day, injected. Answering the check-in has to run
         # the same code the Today page runs - see _apply_checkin - and tools.py
@@ -114,6 +117,25 @@ def _date_or_today(ctx, value):
     except ValueError:
         raise ToolError(f'"{day}" is not a date. Use YYYY-MM-DD.')
     return day
+
+
+class FutureLog(ToolError):
+    """A log dated after the person's today."""
+
+
+def ensure_not_future(day, today):
+    """A log is a record of what happened, so it cannot be dated after today.
+
+    Meals, workouts, sleep, lifestyle, study sessions and check-ins are logs;
+    plans, goals, tasks and routines are not and may be dated ahead. `today` is
+    the person's own date (time_zones.local_today), never the server's.
+    """
+    if str(day)[:10] > str(today)[:10]:
+        raise FutureLog(
+            f'{day} has not happened yet. Logs record what was done, so they go on '
+            f'today ({today}) or an earlier day. Use today unless the person named '
+            'a past date.'
+        )
 
 
 def _rows(ctx, table, where, params):
@@ -343,6 +365,8 @@ def _queue(ctx, action, summary):
     # person can edit the date on the card, and a day can lock overnight.
     if action.get('date') and locks.is_locked(action['date'], ctx.today):
         raise ToolError(str(locks.EntryLocked(action['date'])))
+    if action.get('type') in DATED_ACTIONS and action.get('date'):
+        ensure_not_future(action['date'], ctx.today)
     ctx.queued.append({'type': action.pop('type'), 'summary': summary, **action})
     if action.get('confirm'):
         return {
@@ -552,6 +576,8 @@ def apply_action(ctx, action, recompute=None):
         raise ToolError('That change needs a date as YYYY-MM-DD.')
     if action.get('date'):
         locks.ensure_editable(action['date'])
+    if kind in DATED_ACTIONS:
+        ensure_not_future(action['date'], ctx.today)
     return handler(ctx, action, recompute)
 
 

@@ -121,7 +121,7 @@ export function EmailAddressSettings() {
                   </Field>
                 </div>
                 <p className="text-meta text-ink-subtle">
-                  We send a confirmation link to the new address.
+                  Use Gmail, Outlook, iCloud, Yahoo, Proton or a similar provider, or a school or government address. We send a confirmation link to the new address.
                   {state.confirmed && ' The old one gets a note that it changed, and stops getting email.'}
                 </p>
                 <div className="flex flex-wrap gap-2">

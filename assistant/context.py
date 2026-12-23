@@ -47,7 +47,9 @@ def date_block(today):
         weekday = ''
     label = f'{weekday} {today}'.strip()
     return (f"Today's date is {label}. When someone says \"last night\" they usually mean "
-            'the sleep that ended this morning.')
+            'the sleep that ended this morning. Logs (meals, workouts, sleep, lifestyle, '
+            'study sessions, check-ins) go on today unless the person names an earlier '
+            'day, and never on a future date; plans, tasks and goals may be dated ahead.')
 
 
 def context_blocks(conn, user_id, today, feature='general'):

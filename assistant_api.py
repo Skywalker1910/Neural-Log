@@ -26,15 +26,16 @@ optional: an instance with no key is not a broken instance, it is an instance
 without a chat button.
 """
 import json
-from datetime import date as _date
+from datetime import datetime, timezone
 
-from flask import Blueprint, Response, jsonify, request, session, stream_with_context
+from flask import Blueprint, Response, g, jsonify, request, session, stream_with_context
 
 from assistant import actions as action_log, agent, cards, config, label, planning, proactive, recipes, store, study, tools, traces, usage
 from assistant import meal_photo
 from api_support import deferred
 import achievements
 import memory_api
+import time_zones
 
 assistant_bp = Blueprint('assistant', __name__)
 
@@ -67,7 +68,24 @@ _auth = deferred(lambda: _login_required)
 
 
 def _today():
-    return _date.today().strftime('%Y-%m-%d')
+    """The signed-in person's own date, in their account time zone.
+
+    The server runs in UTC, which is already tomorrow for anyone in the
+    Americas every evening: using the server's date here once logged an
+    8 PM lunch onto the next day. Worked out once per request, so a turn
+    that runs across midnight sees one date throughout.
+    """
+    if 'pulse_today' not in g:
+        user_id = session.get('user_id')
+        if not user_id:
+            g.pulse_today = datetime.now(timezone.utc).date().isoformat()
+        else:
+            conn = _get_db()
+            try:
+                g.pulse_today = time_zones.local_today(conn, user_id).isoformat()
+            finally:
+                conn.close()
+    return g.pulse_today
 
 
 # --- is this thing on ----------------------------------------------------------

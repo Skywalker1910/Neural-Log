@@ -54,6 +54,7 @@ from datetime import timedelta
 from flask import jsonify, make_response, render_template, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import email_policy
 import mailer
 import security
 import time_zones
@@ -277,6 +278,8 @@ def change_address():
     address = address.strip()
     if not mailer.looks_like_email(address):
         return jsonify({'success': False, 'message': 'Enter a whole email address, like name@example.com.'}), 400
+    if email_policy.problem(address):
+        return jsonify({'success': False, 'message': email_policy.PROBLEM}), 400
     if not password:
         return jsonify({'success': False, 'message': 'Enter your password to change your email.'}), 400
     address = mailer.normalise_address(address)
