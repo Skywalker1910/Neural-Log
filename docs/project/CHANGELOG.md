@@ -5,7 +5,7 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
-## Unreleased - Pulse logs on your own today, and only real mailboxes can join
+## v2.9.1 - Pulse logs on your own today, and only real mailboxes can join
 
 ### Pulse logged an evening meal onto tomorrow
 
