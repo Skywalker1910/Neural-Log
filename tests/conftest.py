@@ -4,10 +4,24 @@ Fixtures here (app_module, client) are auto-discovered by pytest for every test
 module in this directory. The register()/login() helpers are plain functions -
 import them explicitly where needed.
 """
+import os
 import shutil
 import sys
+import time
 
 import pytest
+
+# The suite's clock runs in the app's default time zone (time_zones.py).
+# Pulse and the logs use the account's own date, and a test user has the
+# default zone, while many tests take "today" from date.today(): on a UTC
+# CI runner the two disagree every evening (from 7 or 8 PM in New York), so
+# the suite would pass or fail by the hour. Pinning TZ makes date.today() the
+# same date the app uses. Only where tzset exists (Linux, macOS): Windows'
+# C runtime misreads an IANA name in TZ as UTC, so there the machine's own
+# zone applies, as it always has.
+if hasattr(time, "tzset"):
+    os.environ["TZ"] = "America/New_York"
+    time.tzset()
 from flask.testing import FlaskClient
 from werkzeug.datastructures import Headers
 
