@@ -12,6 +12,7 @@ from datetime import date as _date
 from flask import Blueprint, current_app, has_app_context, jsonify, request, session
 
 from api_support import deferred
+import time_zones
 from assistant import actions as action_log, memory
 
 memory_bp = Blueprint('memory', __name__)
@@ -30,7 +31,10 @@ def init_memory(app, get_db_connection, login_required):
 _auth = deferred(lambda: _login_required)
 
 
-def _today():
+def _today(conn=None, user_id=None):
+    """The person's own date (time_zones.py); the UTC date without an account."""
+    if conn is not None and user_id:
+        return time_zones.local_today(conn, user_id).isoformat()
     return _date.today().strftime('%Y-%m-%d')
 
 
@@ -66,7 +70,12 @@ def schedule_sweep(user_id):
     """
     if _get_db is None or not user_id:
         return
-    get_db, today = _get_db, _today()
+    get_db = _get_db
+    conn = get_db()
+    try:
+        today = _today(conn, user_id)
+    finally:
+        conn.close()
     _dispatch(lambda: _run_sweep(get_db, user_id, today))
 
 
@@ -85,7 +94,7 @@ def list_memories():
     user_id = session.get('user_id')
     conn = _get_db()
     try:
-        memory.detect_patterns(conn, user_id, _today())
+        memory.detect_patterns(conn, user_id, _today(conn, user_id))
         items = memory.list_memories(conn, user_id)
     finally:
         conn.close()

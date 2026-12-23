@@ -359,6 +359,8 @@ def read_plate(conn, user_id, image_bytes, media_type, meal=None, date=None, tod
         raise MealPhotoError('No food found in that photo. Try again with the plate filling the frame.')
     if locks.is_locked(day, ctx.today):
         raise MealPhotoError(str(locks.EntryLocked(day)))
+    if day > ctx.today:
+        raise MealPhotoError(f'{day} has not happened yet. A meal is logged on today or an earlier day.')
 
     dish_name = str(extracted.get('dish_name') or '').strip()[:80] or None
     as_dish = bool(dish_name) and len(logged) >= 2

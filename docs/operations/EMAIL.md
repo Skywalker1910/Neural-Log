@@ -222,6 +222,10 @@ templates, there are no separate mock designs to fall out of date.
 
 ## The flows
 
+Every address a person types (asking for access, signing up, changing it in
+Settings, or an admin inviting someone) must be on a mainstream provider or an
+institutional domain: see [Which addresses can join](#which-addresses-can-join).
+
 | Flow | Where | Notes |
 |---|---|---|
 | Request an account | The sign-in page's **Request access** tab (`/request-access` opens it), `account_requests.py` | Same answer every time; honeypot; 5 per IP and 50 overall a day; one pending request per address; admins told by email |
@@ -234,6 +238,27 @@ templates, there are no separate mock designs to fall out of date.
 | Product news | Admin center, Email zone (`admin/zones/mail.py`) | Preview, test to your admin address, then send against a fresh recipient count (needs a fresh code) |
 | Deletion notices | `account_api.py` | On request, 7 days before the purge, and on restore |
 | An app connected | `mcp_auth.py` | Once per new grant, not on token refresh |
+
+### Which addresses can join
+
+`email_policy.py` decides. An address is how an account is recovered and where
+every sign-in link goes, so throwaway domains (Mailinator and the like) and
+look-alikes are refused when an address is entered. Allowed:
+
+- **Mainstream providers**, matched exactly: Gmail, Outlook, Hotmail, Live and
+  MSN, iCloud, Yahoo, AOL, Proton, Fastmail, Tuta, HEY, Zoho, GMX, mail.com,
+  Rediffmail. `gmail.com.attacker.net` is not `gmail.com`.
+- **Institutional domains**, with any subdomain: `.edu`, `.gov`, `.mil`, and a
+  country's academic or government zone (`.ac.uk`, `.edu.au`, `.ac.in`, `.gov.in`).
+- **Anything in `NEURAL_LOG_EMAIL_ALLOWED_DOMAINS`**, a comma-separated list,
+  with subdomains, for someone whose employer runs its own mail.
+
+Addresses already on an account keep working; the rule applies when one is
+entered. Synthetic accounts are written straight to the database with
+`@example.invalid` addresses and never pass through it; they cannot receive
+mail or confirm an app connection anyway. Admin addresses are not checked.
+Tests turn the rule off unless marked `email_policy`, because the suite signs
+everyone up at `example.com`.
 
 ## Configuration
 
@@ -248,6 +273,7 @@ templates, there are no separate mock designs to fall out of date.
 | `NEURAL_LOG_EMAIL_RATE` | `1` | Messages a second |
 | `NEURAL_LOG_EMAIL_SENDER` | `1` | `0` stops the sender thread |
 | `PUBLIC_URL` | request host | The origin used in every link |
+| `NEURAL_LOG_EMAIL_ALLOWED_DOMAINS` | unset | Extra domains people may join with, beyond the built-in providers and institutions |
 
 Until SMTP is configured, production queues mail and sends none, so turning it
 on later sends what queued in the meantime. Tests always use the memory backend

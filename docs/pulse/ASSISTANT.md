@@ -38,6 +38,12 @@ to *around* it:
 - **Every change has Undo.** Created rows are deleted, overwritten ones are put
   back exactly as they were. Undo is refused once you have edited the row since,
   because it would silently throw your edit away, and on a day that has locked.
+- **Logs land on your own today, never tomorrow.** "Today" is the date in your
+  account's time zone, not the server's (UTC is already tomorrow in the
+  Americas every evening). Meals, workouts, sleep, lifestyle, study sessions
+  and check-ins are records of what happened, so a future date is refused
+  when proposed and again when applied; plans, tasks and goals may be dated
+  ahead. A past day is used only when you name it.
 - **Corrections are a sentence.** "Make the oats 60 g", "that was lunch",
   "remove the eggs" go through edit and delete tools on the same rows.
 - **Deleting still waits for a tap.** A wrong edit is visible on the page you

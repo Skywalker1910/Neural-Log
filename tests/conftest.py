@@ -4,10 +4,24 @@ Fixtures here (app_module, client) are auto-discovered by pytest for every test
 module in this directory. The register()/login() helpers are plain functions -
 import them explicitly where needed.
 """
+import os
 import shutil
 import sys
+import time
 
 import pytest
+
+# The suite's clock runs in the app's default time zone (time_zones.py).
+# Pulse and the logs use the account's own date, and a test user has the
+# default zone, while many tests take "today" from date.today(): on a UTC
+# CI runner the two disagree every evening (from 7 or 8 PM in New York), so
+# the suite would pass or fail by the hour. Pinning TZ makes date.today() the
+# same date the app uses. Only where tzset exists (Linux, macOS): Windows'
+# C runtime misreads an IANA name in TZ as UTC, so there the machine's own
+# zone applies, as it always has.
+if hasattr(time, "tzset"):
+    os.environ["TZ"] = "America/New_York"
+    time.tzset()
 from flask.testing import FlaskClient
 from werkzeug.datastructures import Headers
 
@@ -291,3 +305,16 @@ def assert_admin_only(main_client, path, method="GET"):
     response = fresh_admin_client().open(path, method=method)
     assert response.status_code == 401, (method, path, response.status_code)
     assert response.get_json()["error"] == "signed_out"
+
+
+@pytest.fixture(autouse=True)
+def _email_providers(request, monkeypatch):
+    """Keep the email provider rule (email_policy.py) out of tests not about it.
+
+    The suite signs everyone up as name@example.com, which the rule refuses by
+    design. Tests that are about it opt back in with @pytest.mark.email_policy.
+    """
+    if request.node.get_closest_marker("email_policy"):
+        return
+    import email_policy
+    monkeypatch.setattr(email_policy, "ENFORCED", False)

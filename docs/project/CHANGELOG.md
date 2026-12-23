@@ -5,6 +5,35 @@ Kept from Phase 1 onward. Format is loose - what changed and why, newest first.
 Grouped by release from v1.0.0 onward, and by development phase before that -
 which is how the work actually happened.
 
+## v2.9.1 - Pulse logs on your own today, and only real mailboxes can join
+
+### Pulse logged an evening meal onto tomorrow
+
+Said at 8:09 PM in New York, a lunch went onto the next day and did not show on
+the Nutrition page. Pulse took "today" from the server, which runs in UTC and is
+already tomorrow in the Americas every evening. (Connected apps over MCP were
+already right; the in-app panel was not.)
+
+- **Today is your date.** `assistant_api._today()` and `memory_api` use the
+  account's time zone (`time_zones.local_today`), worked out once per request so
+  a turn across midnight sees one date. `ToolContext` defaults to it too.
+- **No future logs.** Meals, workouts, sleep, lifestyle, study sessions and
+  check-ins are records, so `tools.ensure_not_future` refuses a date after
+  today when one is proposed and again when it is applied (the card's date can
+  be edited); meal photos too. Plans, tasks and goals may still be dated ahead.
+  The per-turn date message tells the model the same rule.
+- Tests: `tests/test_pulse_dates.py`.
+
+### Only mainstream providers and institutions can join
+
+Asking for access, signing up, changing an address and admin invites now need
+an address on a mainstream provider (Gmail, Outlook, iCloud, Yahoo, Proton and
+similar) or an institutional domain (`.edu`, `.gov`, `.mil`, `.ac.uk`,
+`.edu.au` and the like), in `email_policy.py`. `NEURAL_LOG_EMAIL_ALLOWED_DOMAINS`
+adds more. Existing addresses keep working, and synthetic accounts are
+untouched. The sign-in page and Settings say so under the email field. Tests:
+`tests/test_email_policy.py`; see docs/operations/EMAIL.md.
+
 ## v2.9.0 - Every email redesigned, and the weekly letter arrives as a newspaper
 
 ### Every email redesigned, and the weekly letter arrives as a newspaper

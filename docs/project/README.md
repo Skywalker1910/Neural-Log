@@ -89,6 +89,7 @@ timeline
         2026-12-21 : v2.8.0 : Admin branding : Devices zone
         2026-12-22 : v2.8.1 : Pulse notes expire
         2026-12-22 : v2.9.0 : Emails redesigned : Letter as a newspaper : Edition links
+        2026-12-22 : v2.9.1 : Pulse dates fixed : Trusted email providers
     section Next
         In progress : UI improvements : More pages, fewer boxes
 ```

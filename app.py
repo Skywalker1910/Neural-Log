@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 
 import scoring
 import habits
+import email_policy
 import security
 import xp
 import xp_config
@@ -883,6 +884,8 @@ def register():
             return jsonify({'success': False, 'message': 'Enter your email address. We send a link '
                             'to it to confirm it is yours.'}), 400
         email = mailer.normalise_address(email)
+        if email_policy.problem(email):
+            return jsonify({'success': False, 'message': email_policy.PROBLEM}), 400
 
         # No path to choose since migration 011. Everyone gets the shared daily
         # survey, and anything they want on top of it they add afterwards.
