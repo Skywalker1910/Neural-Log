@@ -1,8 +1,14 @@
+# Every six hours: 03:00, 09:00, 15:00 and 21:00 UTC.
+#
+# Was nightly, which meant a disk lost at 02:59 took nearly a day of entries
+# with it. A copy is ~2 MB compressed, so four a day for a year is ~3 GB in each
+# bucket - a few cents a month - and a run costs about three seconds of CPU.
+# Deploys also take one of their own first; see the deploy job in ci.yml.
 [Unit]
-Description=Nightly Neural Log database backup
+Description=Neural Log database backup, every six hours
 
 [Timer]
-OnCalendar=*-*-* 03:00:00 UTC
+OnCalendar=*-*-* 03,09,15,21:00:00 UTC
 Persistent=true
 RandomizedDelaySec=300
 

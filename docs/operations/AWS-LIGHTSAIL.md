@@ -121,8 +121,10 @@ At your DNS provider, create an A record for `neurallog.adityamore.dev` pointing
 to that static address. Use DNS-only mode initially if the provider offers a
 proxy. Do not add an AAAA record unless IPv6 routing and firewall rules are ready.
 
-Enable Lightsail automatic snapshots and a billing budget notification. Snapshots
-are billed separately and complement the SQLite backups below.
+Enable Lightsail automatic snapshots (production: daily at 07:00 UTC, seven
+kept) and a billing budget notification. Snapshots are billed by stored GB and
+complement the SQLite backups below; the deploy job prunes old images so they
+stay small.
 
 ## 3. Install dependencies and copy deployment files
 
@@ -282,7 +284,8 @@ write-only IAM user; follow it rather than improvising. Then run
 `sudo ./scripts/drill.sh` once to prove a backup restores.
 
 Subsequent releases go out through [push-to-deploy](#push-to-deploy). A manual
-redeploy or rollback is the same thing the deploy job does: take a backup, set
+redeploy or rollback is the same thing the deploy job does: take a backup
+(`sudo systemctl start neurallog-backup.service`), set
 `NEURAL_LOG_IMAGE` in `.env` to the wanted `sha-<full-commit-sha>` tag, then
 `sudo docker compose pull app` and
 `sudo docker compose up -d --wait --wait-timeout 120`. Preserve `data/`, `.env`,
