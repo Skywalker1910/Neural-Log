@@ -1,4 +1,4 @@
-# Nightly verified backup. Paired with neurallog-backup.timer.
+# Verified backup, every six hours and before each deploy. Paired with neurallog-backup.timer.
 #
 # There is deliberately no `Environment=NEURAL_LOG_BACKUP_LOCAL_ONLY=` default
 # here. scripts/backup.sh refuses to run unless it is told either a bucket or an
@@ -22,7 +22,8 @@ Description=Verified Neural Log SQLite backup
 [Service]
 Type=oneshot
 WorkingDirectory=/srv/neurallog
-Environment=NEURAL_LOG_KEEP_LOCAL=14
+# A week of copies on the instance at four a day (~2 MB each).
+Environment=NEURAL_LOG_KEEP_LOCAL=28
 EnvironmentFile=-/etc/neurallog-backup.env
 ExecStart=/bin/bash /srv/neurallog/scripts/backup.sh
 UMask=0077

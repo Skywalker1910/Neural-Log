@@ -15,8 +15,8 @@ going to happen.
 
 | Failure | How likely | What saves you |
 |---|---|---|
-| You delete the wrong thing, or a migration goes wrong | Most likely | Last night's snapshot, on the instance |
-| The instance is lost — terminated, disk corrupted, region trouble | Unlikely, total | A copy that is **not** on the instance |
+| You delete the wrong thing, or a migration goes wrong | Most likely | The pre-deploy copy, or one at most six hours old, on the instance |
+| The instance is lost — terminated, disk corrupted, region trouble | Unlikely, total | A copy that is **not** on the instance, and one in another region |
 | Someone gets into the instance | Least likely, worst | A copy the instance **cannot delete** |
 
 The third is the one that shapes the design, and it is the reason for the odd
@@ -25,10 +25,14 @@ or delete them.
 
 ## What runs
 
-`scripts/backup.sh`, nightly at 03:00 UTC (plus up to five minutes of random
-delay) via `neurallog-backup.timer`, which starts the oneshot
-`neurallog-backup.service`. The timer is `Persistent`, so a run missed while
-the instance was down happens when it comes back. Each run:
+`scripts/backup.sh`, every six hours at 03:00, 09:00, 15:00 and 21:00 UTC (plus
+up to five minutes of random delay) via `neurallog-backup.timer`, which starts
+the oneshot `neurallog-backup.service`. The timer is `Persistent`, so a run
+missed while the instance was down happens when it comes back.
+
+The deploy job starts the same unit before it switches images, and stops if the
+backup fails. Migrations only move forward, so the copy a bad one is undone from
+is minutes old, not hours. Each run:
 
 1. **Snapshots** with `sqlite3 .backup`, which uses SQLite's online backup API.
    Not `cp` — a copy of a live database can catch it mid-transaction and produce
@@ -38,8 +42,8 @@ the instance was down happens when it comes back. Each run:
    An unverified backup is a belief. The count is what catches a backup that
    quietly started copying an empty database.
 3. **Compresses** and keeps the newest copies in `/srv/neurallog/backups`: 14
-   under the systemd unit (`NEURAL_LOG_KEEP_LOCAL=14`), 3 if the script is run
-   by hand without it.
+   under the systemd unit: 28, a week at four a day (`NEURAL_LOG_KEEP_LOCAL=28`),
+   3 if the script is run by hand without it.
 4. **Uploads** to S3, then issues a `HEAD` to confirm the object landed at the
    size that was sent.
 5. **Writes a status file** next to the database, whether it succeeded or failed.
@@ -266,14 +270,39 @@ To restore from S3 you need read access, which the instance does not have by
 design. Run it with your own credentials, or download the object yourself and
 pass the path.
 
+## Beyond the database
+
+Three more layers, added in December 2026 once there were real users to lose.
+
+- **A second region.** The bucket replicates everything under `db/` to
+  `<bucket>-dr` in `us-west-2`, through the `neurallog-backup-replication` role,
+  in Standard-IA (cheaper to keep, and a restore is rare). The replica has the
+  same 365-day expiry, versioning, encryption and public-access block. Deletes
+  are deliberately **not** replicated, so removing an object in `us-east-1`
+  leaves the copy in Oregon. Turning this on only copies new objects, so the
+  existing ones were copied across once with `aws s3 sync`.
+- **The whole instance.** Lightsail automatic snapshots run daily at 07:00 UTC
+  and keep the last seven. They hold what the database backup does not: `.env`,
+  the Caddy certificates, the admin device CA, and `/etc/neurallog-backup.env`.
+  They are billed by stored GB, so the deploy job prunes images older than three
+  days. Fifty old images had piled up to 8 GB.
+- **Old one-off copies are archived, not left lying around.** A database copied
+  aside by hand (before a rename, say) goes to `db/archive/` in the bucket, where
+  the 365-day rule expires it, and is then deleted from the instance. A stray copy
+  on disk is user data with no expiry and no owner.
+
+The drill was last run on 2026-12-28 and passed: 15 users and 2,006 logged days
+served from the newest backup by the production image. The S3 copies of three
+backups were checked against the local ones by checksum (an S3 ETag is the MD5 of
+a single-part upload). The backup user's access key was rotated the same day.
+
 ## Known gaps
 
-- **One region.** The bucket and the instance are both in `us-east-1`. Losing the
-  region loses both. Cross-region replication is one bucket setting away if that
-  ever seems worth it; at this scale it does not.
-- **No off-site copy of the `.env`.** The database is backed up; the secret key
-  and invite code are not. Losing the instance means regenerating them, which
-  signs everybody out but loses no data. Worth a note in a password manager.
+- **Snapshots stay in one region.** The instance snapshots live in `us-east-1`
+  with the instance. Copying them out of region costs more than this is worth;
+  the database, the part that cannot be rebuilt, is already in two regions.
+- **Up to six hours of entries.** Between a scheduled run and a failure. Deploys
+  take their own copy first, which covers the likeliest failure.
 - **Nothing pages you.** The status shows on a page an admin has to open. For 2–5
   users that is the honest level of investment; a genuine alert would need
   somewhere to send it.

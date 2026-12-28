@@ -223,10 +223,23 @@ jobs:
           ssh -i ~/.ssh/lightsail_key -o IdentitiesOnly=yes "$LIGHTSAIL_USER@$LIGHTSAIL_HOST" "
             set -e
             cd /srv/neurallog
+            # A verified backup of the database exactly as it is now, before the
+            # new image starts and runs its migrations. Migrations only move
+            # forward, so this is the copy a bad one gets undone from - and it is
+            # minutes old rather than up to six hours. The same unit the timer
+            # runs: integrity-checked, sent to S3, replicated out of region. If
+            # it fails, set -e stops the deploy here and production keeps
+            # running the old image on the untouched database.
+            sudo systemctl start neurallog-backup.service
             sudo sed -i '/^NEURAL_LOG_IMAGE=/d' .env
             printf 'NEURAL_LOG_IMAGE=%s\n' '$image_tag' | sudo tee -a .env > /dev/null
             sudo docker compose pull app
             sudo docker compose up -d --wait --wait-timeout 120
+            # Every deploy leaves the previous ~400 MB image behind. Fifty of
+            # them had piled up to 8 GB, which the daily Lightsail snapshot
+            # would bill for. Images older than three days that nothing runs
+            # go; a rollback pulls its sha- tag from ghcr.io, not from here.
+            sudo docker image prune -af --filter until=72h > /dev/null || true
           "
 
       - name: Verify the deployed commit is the one we just built
